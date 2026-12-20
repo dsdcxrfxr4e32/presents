@@ -3,6 +3,7 @@ import { withTenantContext, schema } from "@/db";
 import { requireAdmin } from "@/lib/session";
 import { MODULES, MODULE_LABELS, ACTIONS, ACTION_LABELS, MODULE_ACTIONS } from "@/lib/permissions";
 import { Notice } from "@/components/auth-card";
+import { SettingsTabs } from "@/components/settings-tabs";
 import { inviteUser, updatePermissions, revokeUser, transferAdmin } from "./actions";
 
 const MSG: Record<string, string> = {
@@ -29,9 +30,10 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   return (
     <div className="max-w-[1040px] space-y-8">
       <div>
-        <h1 className="page-title">Team</h1>
+        <h1 className="page-title">Settings</h1>
         <p className="text-sm text-ink-secondary mt-1">Everyone signs in with their own work email, on one device at a time.</p>
       </div>
+      <SettingsTabs current="team" />
       <Notice error={error ? MSG[error] : undefined} ok={ok ? MSG[ok] : undefined} />
 
       <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-6">

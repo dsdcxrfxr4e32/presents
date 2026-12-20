@@ -75,8 +75,16 @@ export default async function CardPage({ params, searchParams }: { params: Promi
     const activity = await tx.select({ log: schema.cardActivityLogs, code: schema.projects.projectCode })
       .from(schema.cardActivityLogs).leftJoin(schema.projects, eq(schema.projects.id, schema.cardActivityLogs.projectId))
       .where(eq(schema.cardActivityLogs.productCardId, id)).orderBy(desc(schema.cardActivityLogs.createdAt), desc(schema.cardActivityLogs.id)).limit(60);
+    // Client notes show on the card everywhere in the workspace (spec 4.7), with the presentation they came from.
+    const c = schema.cardClientComments;
+    const clientNotes = await tx.select({
+      id: c.id, author: c.clientAuthorLabel, body: c.body, createdAt: c.createdAt, projectId: c.projectId, code: schema.projects.projectCode,
+      presentationId: schema.presentations.id, presentation: schema.presentations.title,
+    }).from(c).innerJoin(schema.projects, eq(schema.projects.id, c.projectId))
+      .leftJoin(schema.presentations, eq(schema.presentations.id, c.presentationId))
+      .where(eq(c.productCardId, id)).orderBy(desc(c.createdAt), desc(c.id)).limit(100);
     return {
-      ...row, links, linkAreas, activity,
+      ...row, links, linkAreas, activity, clientNotes,
       projects: projects.map((p) => ({ ...p, areas: areas.filter((a) => a.projectId === p.id).map(({ id: aid, name }) => ({ id: aid, name })) })),
     };
   });
@@ -179,6 +187,34 @@ export default async function CardPage({ params, searchParams }: { params: Promi
         </section>
       </div>
 
+      {data.clientNotes.length > 0 && (
+        <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-client-notes>
+          <div className="p-5 border-b border-hairline flex items-baseline justify-between">
+            <div>
+              <h2 className="section-title">Client notes</h2>
+              <p className="text-xs text-ink-muted mt-0.5">What clients wrote about this piece on their presentations, newest first.</p>
+            </div>
+            <span className="text-xs text-ink-muted num">{data.clientNotes.length}</span>
+          </div>
+          <ul className="divide-y divide-[var(--border-hairline)]">
+            {data.clientNotes.map((n) => (
+              <li key={n.id} className="px-5 py-3.5">
+                <p className="text-xs text-ink-muted">
+                  <span className="text-ink-secondary">{n.author}</span>
+                  {" · "}
+                  {n.presentationId
+                    ? <Link href={`/app/projects/${n.projectId}/presentations/${n.presentationId}`} className="hover:text-ink underline-offset-4 hover:underline"><span className="font-mono">{n.code}</span> {n.presentation}</Link>
+                    : <span className="font-mono">{n.code}</span>}
+                  {" · "}
+                  <LocalTime iso={n.createdAt.toISOString()} />
+                </p>
+                <p className="mt-1 text-sm whitespace-pre-line leading-relaxed">{n.body}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-2 items-start">
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
           <div className="p-5 border-b border-hairline flex items-baseline justify-between">
@@ -242,6 +278,8 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   );
 }
 
+const quoted = (v: unknown) => (typeof v === "string" && v ? `\u201c${v}\u201d` : "for the client");
+
 function describe(type: string, m: Record<string, unknown>, code: string | null): string {
   switch (type) {
     case "viewed": return "viewed the card";
@@ -251,7 +289,11 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       const n = Number(m.rooms ?? 0);
       return `added it to ${code ?? "a project"}${m.quantity ? `, quantity ${Number(m.quantity)}` : ""}${n ? `, in ${n} ${n === 1 ? "area" : "areas"}` : ""}`;
     }
+    case "presented": return `put it in the presentation ${quoted(m.presentation)}${code ? ` for ${code}` : ""}`;
+    case "approved": return `approved it on the presentation ${quoted(m.presentation)}`;
+    case "rejected": return `declined it on the presentation ${quoted(m.presentation)}`;
     case "updated": {
+      if (m.clientCleared) return `took back their answer on the presentation ${quoted(m.presentation)}`;
       if (m.removedFromProject) return `removed it from ${code ?? "a project"}`;
       const where = code ? ` in ${code}` : "";
       if (typeof m.removedFromArea === "string") return `took it out of ${m.removedFromArea}${where}`;

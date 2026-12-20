@@ -16,18 +16,23 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     <div className="min-h-screen flex">
       <aside className="w-[232px] shrink-0 border-r border-hairline bg-surface flex flex-col">
         <div className="h-14 px-4 flex items-center gap-2.5 border-b border-hairline">
-          {firm.logoBlobUrl
+          {firm.logoBlobUrl ? (
+            // The studio's logo usually carries its name, so it stands alone.
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={firm.logoBlobUrl} alt="" className="h-7 w-7 rounded-[7px] object-contain bg-subtle" />
-            : <span className="h-7 w-7 rounded-[7px] grid place-items-center text-[11px] font-semibold text-white" style={{ background: firm.brandPrimaryColor }}>{firm.name.slice(0, 1)}</span>}
-          <span className="font-display text-[19px] leading-none truncate">{firm.name}</span>
+            <img src={firm.logoBlobUrl} alt={firm.name} className="h-8 w-auto max-w-[196px] object-contain object-left" />
+          ) : (
+            <>
+              <span className="h-7 w-7 rounded-[7px] grid place-items-center text-[11px] font-semibold text-white" style={{ background: firm.brandPrimaryColor }}>{firm.name.slice(0, 1)}</span>
+              <span className="font-display text-[19px] leading-none truncate">{firm.name}</span>
+            </>
+          )}
         </div>
         <nav className="p-2 flex-1 space-y-0.5">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">{n.label}</Link>
           ))}
           {user.role === "admin" && (
-            <Link href="/app/settings/team" className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">Settings</Link>
+            <Link href="/app/settings/studio" className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">Settings</Link>
           )}
         </nav>
         <div className="p-3 border-t border-hairline">

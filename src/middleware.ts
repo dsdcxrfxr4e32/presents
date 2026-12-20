@@ -3,7 +3,7 @@ import { firmSlugFromHost } from "@/lib/hosts";
 
 /**
  * {firm}.presents.design serves ONLY the two public surfaces (spec 5.6):
- *   /p/{share_token}            client presentation
+ *   /p/{share_token}            client presentation (and /p/{share_token}/closed, its 410 page)
  *   /supplier-rfq/{token}       supplier upload page
  * Requests are rewritten to /sites/{firm}/..., where the page also checks that the
  * token's firm matches the subdomain. Everything else on a firm subdomain is a 404.
@@ -14,7 +14,7 @@ export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (slug) {
-    if (/^\/(p|supplier-rfq)\/[A-Za-z0-9_-]+\/?$/.test(pathname)) {
+    if (/^\/p\/[A-Za-z0-9_-]+(\/closed)?\/?$/.test(pathname) || /^\/supplier-rfq\/[A-Za-z0-9_-]+\/?$/.test(pathname)) {
       const url = req.nextUrl.clone();
       url.pathname = `/sites/${slug}${pathname}`;
       return NextResponse.rewrite(url);

@@ -157,3 +157,14 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
   border: 1px solid var(--border-hairline); box-shadow: var(--shadow-card);
 }
 .tile-btn:hover { color: var(--ink-primary); background: var(--bg-surface); }
+
+/* Client pages: primary buttons in the studio's brand colour (spec 6.3), set as --brand on the page. */
+.btn-primary.btn-brand {
+  background: linear-gradient(180deg, color-mix(in oklch, var(--brand) 86%, white) 0%, color-mix(in oklch, var(--brand) 90%, black) 100%);
+}
+.btn-primary.btn-brand:hover {
+  background: linear-gradient(180deg, color-mix(in oklch, var(--brand) 80%, white) 0%, color-mix(in oklch, var(--brand) 94%, black) 100%);
+}
+.btn-primary.btn-brand:active {
+  background: linear-gradient(180deg, color-mix(in oklch, var(--brand) 80%, black) 0%, var(--brand) 100%);
+}

@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
 import { Notice } from "@/components/auth-card";
 import { ProductCard, type ProductCardData } from "@/components/product-card";
+import { ProjectTabs } from "@/components/project-tabs";
 import { NEXT_STATUS, ROLE_LABEL, STATUS_LABEL, STATUS_PILL, TRANSITION_LABEL } from "@/lib/projects";
 import {
   addTeamMember, addZone, changeStatus, deleteZone, moveZone, removeTeamMember, renameZone, startNextPhase, updateDetails,
@@ -104,10 +105,7 @@ export default async function ProjectPage({ params, searchParams }: {
             </form>
           )}
         </div>
-        <nav aria-label="Project" className="mt-6 flex gap-1 border-b border-hairline">
-          <span aria-current="page" className="px-3 pb-2.5 -mb-px border-b-2 border-ink text-sm font-medium">Overview</span>
-          <Link href={`/app/projects/${p.id}/board`} className="px-3 pb-2.5 text-sm text-ink-secondary hover:text-ink">Board</Link>
-        </nav>
+        <ProjectTabs projectId={p.id} current="overview" />
       </div>
 
       <Notice error={error ? ERR[error] ?? "Something went wrong." : undefined}
