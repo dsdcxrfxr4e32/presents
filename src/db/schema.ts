@@ -348,6 +348,10 @@ export const projectLinkZones = pgTable("project_link_zones", {
   projectLinkId: uuid("project_link_id").notNull().references(() => projectLinks.id, { onDelete: "cascade" }),
   zoneId: uuid("zone_id").notNull().references(() => zones.id, { onDelete: "cascade" }),
   isHistoricalArchiveRef: boolean("is_historical_archive_ref").notNull().default(false),
+  // Where this card sits inside the area's frame on the board, relative to the frame's corner.
+  // Each area keeps its own position, so a card in two areas can sit differently in each. Null: auto-placed.
+  canvasX: doublePrecision("canvas_x"),
+  canvasY: doublePrecision("canvas_y"),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex("plz_link_zone_uq").on(t.firmId, t.projectLinkId, t.zoneId),

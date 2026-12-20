@@ -58,6 +58,8 @@ export async function linkCard(tx: Tx, s: Session, card: Card, projectId: string
     : [];
   const [link] = await tx.insert(schema.projectLinks).values({
     firmId: s.firm.id, projectId, productCardId: card.id, quantity, linkedBy: s.user.id, ...snapshot(card),
+    // Placed straight into an area it is on the working board; otherwise it waits in the unsorted dump (spec 4.3).
+    linkStatus: zones.length ? "active" : "dump",
   }).returning({ id: schema.projectLinks.id });
   if (zones.length) {
     await tx.insert(schema.projectLinkZones).values(zones.map((z) => ({ firmId: s.firm.id, projectId, projectLinkId: link.id, zoneId: z.id })));

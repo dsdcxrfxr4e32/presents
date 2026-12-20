@@ -104,6 +104,10 @@ export default async function ProjectPage({ params, searchParams }: {
             </form>
           )}
         </div>
+        <nav aria-label="Project" className="mt-6 flex gap-1 border-b border-hairline">
+          <span aria-current="page" className="px-3 pb-2.5 -mb-px border-b-2 border-ink text-sm font-medium">Overview</span>
+          <Link href={`/app/projects/${p.id}/board`} className="px-3 pb-2.5 text-sm text-ink-secondary hover:text-ink">Board</Link>
+        </nav>
       </div>
 
       <Notice error={error ? ERR[error] ?? "Something went wrong." : undefined}
@@ -255,6 +259,7 @@ function ProductsByArea({ projectId, canAdd, zones, items, placements }: {
           <h2 className="section-title">Products</h2>
           <p className="text-xs text-ink-muted mt-0.5 num">{items.length} {items.length === 1 ? "product" : "products"}{zones.length > 0 ? ", shown by area" : ""}</p>
         </div>
+        {items.length > 0 && <Link href={`/app/projects/${projectId}/board`} className="btn-quiet">Open the board</Link>}
         {canAdd && (
           <>
             <Link href={`/app/library?to=${projectId}`} className="btn-quiet">From the library</Link>

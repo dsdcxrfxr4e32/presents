@@ -1,13 +1,14 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, count, eq, max, sql } from "drizzle-orm";
+import { and, count, eq, inArray, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { can } from "@/lib/access";
 import { NEXT_STATUS, type ProjectStatus } from "@/lib/projects";
 import type { Action } from "@/lib/permissions";
+import { NEW_H, NEW_W, drawnRect, freeSpot, gridSlot, type Rect } from "@/lib/board-geometry";
 
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 const UUID = z.string().uuid();
@@ -23,6 +24,21 @@ function uniqueNames(raw: string) {
     seen.add(k);
     return true;
   }).slice(0, 50);
+}
+
+/** The project's area frames as the board draws them, grown to fit the products on the board. */
+async function boardRects(tx: Tx, projectId: string): Promise<Rect[]> {
+  const frames = await tx.select({
+    id: schema.zones.id, name: schema.zones.name, x: schema.zones.canvasX, y: schema.zones.canvasY, w: schema.zones.canvasWidth, h: schema.zones.canvasHeight,
+  }).from(schema.zones).where(eq(schema.zones.projectId, projectId));
+  const placements = await tx.select({
+    id: schema.projectLinkZones.id, linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId,
+    x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY,
+  }).from(schema.projectLinkZones)
+    .innerJoin(schema.projectLinks, eq(schema.projectLinks.id, schema.projectLinkZones.projectLinkId))
+    .where(and(eq(schema.projectLinkZones.projectId, projectId), inArray(schema.projectLinks.linkStatus, ["dump", "active", "approved"])))
+    .orderBy(schema.projectLinkZones.id);
+  return frames.map((f) => drawnRect(f, placements));
 }
 
 /** Loads the project inside the tenant transaction; RLS makes other firms' ids invisible. */
@@ -92,10 +108,14 @@ export async function addZone(form: FormData) {
     if (!fresh.length) return "duplicate";
     const [{ top }] = await tx.select({ top: max(schema.zones.sortOrder) }).from(schema.zones).where(eq(schema.zones.projectId, projectId));
     const start = (top ?? -1) + 1;
-    await tx.insert(schema.zones).values(fresh.map((name, i) => ({
-      firmId: s.firm.id, projectId, name, sortOrder: start + i,
-      canvasX: ((start + i) % 3) * 520, canvasY: Math.floor((start + i) / 3) * 400,
-    })));
+    // New frames take the next tidy grid slot, or the nearest free spot if the board has been rearranged.
+    const rects = await boardRects(tx, projectId);
+    await tx.insert(schema.zones).values(fresh.map((name, i) => {
+      const slot = gridSlot(start + i);
+      const spot = freeSpot(rects, { x: slot.x + NEW_W / 2, y: slot.y + NEW_H / 2 });
+      rects.push({ ...spot, w: NEW_W, h: NEW_H });
+      return { firmId: s.firm.id, projectId, name, sortOrder: start + i, canvasX: spot.x, canvasY: spot.y };
+    }));
     await tx.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
     return "ok";
   });

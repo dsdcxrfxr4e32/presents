@@ -1,0 +1,212 @@
+"use server";
+import { and, count, eq, inArray, max, sql } from "drizzle-orm";
+import { z } from "zod";
+import { withTenantContext, schema } from "@/db";
+import { requireSession } from "@/lib/session";
+import { can } from "@/lib/access";
+import { logCard } from "@/lib/cards";
+import type { Action } from "@/lib/permissions";
+
+/**
+ * Board changes (spec 4.3 and 6.5). Each one is small and returns a result instead of redirecting,
+ * because the board updates itself straight away and only rolls back when the server says no.
+ */
+
+type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
+type Session = Awaited<ReturnType<typeof requireSession>>;
+export type BoardResult = { ok: true } | { ok: false; error: string };
+
+const MSG = {
+  permission: "You don't have permission to change areas. Ask your studio admin.",
+  archived: "This project is completed, so its board is read-only.",
+  missing: "That area or product is no longer on this project. Reload the board.",
+  duplicate: "An area with that name already exists in this project.",
+  invalid: "That change couldn't be read. Reload the board and try again.",
+  failed: "That change couldn't be saved. Try again.",
+} as const;
+
+class Refused extends Error {}
+
+const ID = z.string().uuid();
+const coord = z.number().min(-1_000_000).max(1_000_000);
+const size = z.number().min(200).max(20_000);
+const inside = z.number().min(0).max(20_000);
+const name = z.string().trim().min(1).max(120);
+
+/** Runs a change inside the tenant transaction once the person may edit areas and the project isn't completed (spec 5.2, 5.4). */
+async function onBoard(projectId: string, action: Action, fn: (tx: Tx, s: Session) => Promise<void>): Promise<BoardResult> {
+  const s = await requireSession();
+  if (!(await can(s, "zones", action))) return { ok: false, error: MSG.permission };
+  try {
+    await withTenantContext(s.firm.id, async (tx) => {
+      const [p] = await tx.select({ status: schema.projects.status }).from(schema.projects)
+        .where(eq(schema.projects.id, projectId)).limit(1);
+      if (!p) throw new Refused(MSG.missing);
+      if (p.status === "completed") throw new Refused(MSG.archived);
+      await fn(tx, s);
+    });
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof Refused) return { ok: false, error: e.message };
+    console.error("board: change failed", e);
+    return { ok: false, error: MSG.failed };
+  }
+}
+
+const touch = (tx: Tx, projectId: string) =>
+  tx.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
+
+/** A product in at least one area is on the working board ("active"); in none, it is back in the unsorted dump. */
+async function syncStatus(tx: Tx, link: { id: string; status: string }) {
+  if (link.status !== "dump" && link.status !== "active") return;
+  const [{ n }] = await tx.select({ n: count() }).from(schema.projectLinkZones)
+    .where(eq(schema.projectLinkZones.projectLinkId, link.id));
+  const next = n > 0 ? "active" : "dump";
+  if (next !== link.status) {
+    await tx.update(schema.projectLinks).set({ linkStatus: next, updatedAt: new Date() }).where(eq(schema.projectLinks.id, link.id));
+  }
+}
+
+async function loadLink(tx: Tx, projectId: string, linkId: string) {
+  const [link] = await tx.select({ id: schema.projectLinks.id, cardId: schema.projectLinks.productCardId, status: schema.projectLinks.linkStatus })
+    .from(schema.projectLinks).where(and(eq(schema.projectLinks.id, linkId), eq(schema.projectLinks.projectId, projectId))).limit(1);
+  if (!link) throw new Refused(MSG.missing);
+  return link;
+}
+
+async function nameClash(tx: Tx, projectId: string, wanted: string, except?: string) {
+  const rows = await tx.select({ id: schema.zones.id }).from(schema.zones).where(and(
+    eq(schema.zones.projectId, projectId), sql`lower(${schema.zones.name}) = lower(${wanted})`,
+    except ? sql`${schema.zones.id} <> ${except}` : undefined,
+  )).limit(1);
+  return rows.length > 0;
+}
+
+/* ---------- area frames ---------- */
+
+const FrameInput = z.object({ projectId: ID, zoneId: ID, x: coord, y: coord, w: size, h: size });
+
+/** Saves where an area's frame sits on the board and how big it is. */
+export async function saveFrame(input: z.input<typeof FrameInput>): Promise<BoardResult> {
+  const d = FrameInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, zoneId, x, y, w, h } = d.data;
+  return onBoard(projectId, "canEdit", async (tx) => {
+    const done = await tx.update(schema.zones).set({ canvasX: x, canvasY: y, canvasWidth: w, canvasHeight: h, updatedAt: new Date() })
+      .where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId))).returning({ id: schema.zones.id });
+    if (!done.length) throw new Refused(MSG.missing);
+  });
+}
+
+const CreateInput = z.object({ projectId: ID, zoneId: ID, name, x: coord, y: coord });
+
+/** Adds an area as a new frame where the person is looking. The board picks the id so it can show the frame at once. */
+export async function createFrame(input: z.input<typeof CreateInput>): Promise<BoardResult> {
+  const d = CreateInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, zoneId, x, y } = d.data;
+  return onBoard(projectId, "canCreate", async (tx, s) => {
+    if (await nameClash(tx, projectId, d.data.name)) throw new Refused(MSG.duplicate);
+    const [{ top }] = await tx.select({ top: max(schema.zones.sortOrder) }).from(schema.zones).where(eq(schema.zones.projectId, projectId));
+    await tx.insert(schema.zones).values({
+      id: zoneId, firmId: s.firm.id, projectId, name: d.data.name, sortOrder: (top ?? -1) + 1, canvasX: x, canvasY: y,
+    });
+    await touch(tx, projectId);
+  });
+}
+
+const RenameInput = z.object({ projectId: ID, zoneId: ID, name });
+
+export async function renameFrame(input: z.input<typeof RenameInput>): Promise<BoardResult> {
+  const d = RenameInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, zoneId } = d.data;
+  return onBoard(projectId, "canEdit", async (tx) => {
+    if (await nameClash(tx, projectId, d.data.name, zoneId)) throw new Refused(MSG.duplicate);
+    const done = await tx.update(schema.zones).set({ name: d.data.name, updatedAt: new Date() })
+      .where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId))).returning({ id: schema.zones.id });
+    if (!done.length) throw new Refused(MSG.missing);
+  });
+}
+
+/* ---------- products in areas ---------- */
+
+const PlaceInput = z.object({
+  projectId: ID, linkId: ID, toZoneId: ID, fromZoneId: ID.nullable(), placementId: ID, x: inside, y: inside, copy: z.boolean(),
+});
+
+/**
+ * Puts a product into an area at a spot in its frame (spec 4.3). Coming from another area it moves,
+ * unless `copy` (Alt while dropping), which adds a reference and leaves the first area as it was (spec 3.4.2).
+ */
+export async function placeProduct(input: z.input<typeof PlaceInput>): Promise<BoardResult> {
+  const d = PlaceInput.safeParse(input);
+  if (!d.success || d.data.fromZoneId === d.data.toZoneId) return { ok: false, error: MSG.invalid };
+  const { projectId, linkId, toZoneId, fromZoneId, placementId, x, y, copy } = d.data;
+  return onBoard(projectId, "canEdit", async (tx, s) => {
+    const link = await loadLink(tx, projectId, linkId);
+    // Rejected and substituted products live in the project archive; a board opened before that happened can't place them.
+    if (link.status !== "dump" && link.status !== "active" && link.status !== "approved") throw new Refused(MSG.missing);
+    const zoneRows = await tx.select({ id: schema.zones.id, name: schema.zones.name }).from(schema.zones)
+      .where(and(eq(schema.zones.projectId, projectId), inArray(schema.zones.id, fromZoneId ? [toZoneId, fromZoneId] : [toZoneId])));
+    const to = zoneRows.find((z) => z.id === toZoneId);
+    const from = fromZoneId ? zoneRows.find((z) => z.id === fromZoneId) : null;
+    if (!to || (fromZoneId && !from)) throw new Refused(MSG.missing);
+
+    const [already] = await tx.select({ id: schema.projectLinkZones.id }).from(schema.projectLinkZones)
+      .where(and(eq(schema.projectLinkZones.projectLinkId, linkId), eq(schema.projectLinkZones.zoneId, toZoneId))).limit(1);
+    if (already) {
+      await tx.update(schema.projectLinkZones).set({ canvasX: x, canvasY: y }).where(eq(schema.projectLinkZones.id, already.id));
+    } else {
+      await tx.insert(schema.projectLinkZones).values({
+        id: placementId, firmId: s.firm.id, projectId, projectLinkId: linkId, zoneId: toZoneId, canvasX: x, canvasY: y,
+      });
+    }
+    const moving = from && !copy;
+    if (moving) {
+      await tx.delete(schema.projectLinkZones)
+        .where(and(eq(schema.projectLinkZones.projectLinkId, linkId), eq(schema.projectLinkZones.zoneId, from.id)));
+    }
+    await syncStatus(tx, link);
+    if (!already || moving) {
+      await logCard(tx, s, link.cardId, "updated", projectId, moving ? { area: to.name, fromArea: from.name } : { area: to.name, also: Boolean(from) });
+    }
+    await touch(tx, projectId);
+  });
+}
+
+const MoveInput = z.object({ projectId: ID, placementId: ID, x: inside, y: inside });
+
+/** Moves a product to another spot inside the same area. Layout only, so the card's timeline isn't touched. */
+export async function movePlacement(input: z.input<typeof MoveInput>): Promise<BoardResult> {
+  const d = MoveInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, placementId, x, y } = d.data;
+  return onBoard(projectId, "canEdit", async (tx) => {
+    const done = await tx.update(schema.projectLinkZones).set({ canvasX: x, canvasY: y })
+      .where(and(eq(schema.projectLinkZones.id, placementId), eq(schema.projectLinkZones.projectId, projectId)))
+      .returning({ id: schema.projectLinkZones.id });
+    if (!done.length) throw new Refused(MSG.missing);
+  });
+}
+
+const OutInput = z.object({ projectId: ID, linkId: ID, zoneId: ID });
+
+/** Takes a product out of one area only; it stays in its other areas and in the project (spec 3.4.2). */
+export async function takeOutOfArea(input: z.input<typeof OutInput>): Promise<BoardResult> {
+  const d = OutInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, linkId, zoneId } = d.data;
+  return onBoard(projectId, "canEdit", async (tx, s) => {
+    const link = await loadLink(tx, projectId, linkId);
+    const [zone] = await tx.select({ name: schema.zones.name }).from(schema.zones)
+      .where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId))).limit(1);
+    const gone = await tx.delete(schema.projectLinkZones)
+      .where(and(eq(schema.projectLinkZones.projectLinkId, linkId), eq(schema.projectLinkZones.zoneId, zoneId)))
+      .returning({ id: schema.projectLinkZones.id });
+    if (!zone || !gone.length) throw new Refused(MSG.missing);
+    await syncStatus(tx, link);
+    await logCard(tx, s, link.cardId, "updated", projectId, { removedFromArea: zone.name });
+    await touch(tx, projectId);
+  });
+}

@@ -253,6 +253,12 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
     }
     case "updated": {
       if (m.removedFromProject) return `removed it from ${code ?? "a project"}`;
+      const where = code ? ` in ${code}` : "";
+      if (typeof m.removedFromArea === "string") return `took it out of ${m.removedFromArea}${where}`;
+      if (typeof m.area === "string") {
+        if (typeof m.fromArea === "string") return `moved it from ${m.fromArea} to ${m.area}${where}`;
+        return `${m.also ? "also put it in" : "put it in"} ${m.area}${where}`;
+      }
       if (Array.isArray(m.checked)) return "confirmed the fields marked Check";
       const fields = Array.isArray(m.fields) ? [...new Set(m.fields.map((f) => CHANGE_LABEL[String(f)]).filter(Boolean))] : [];
       return fields.length ? `changed the ${fields.join(", ")}` : "edited the card";

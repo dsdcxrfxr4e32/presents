@@ -1,0 +1,502 @@
+"use client";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type Dispatch, type RefObject, type SetStateAction,
+} from "react";
+import type { Can } from "./board";
+import {
+  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, clampInside, contentSize, displaySize, fitCamera, resolvePositions, toWorld, zoomAt,
+  type Camera, type Frame, type Item, type Placement, type Point,
+} from "@/lib/board-geometry";
+
+type Target = { kind: "tray" } | { kind: "frame"; id: string } | null;
+type Dragging = { linkId: string; placementId: string | null; zoneId: string | null; grab: Point; start: Point };
+type Gesture =
+  | { kind: "pan"; sx: number; sy: number; cam: Camera }
+  | { kind: "frame"; id: string; sx: number; sy: number; start: Frame; moved: boolean }
+  | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; min: { w: number; h: number } }
+  | { kind: "card"; linkId: string; from: { zoneId: string; placementId: string } | null; sx: number; sy: number; grab: Point; active: boolean; lastX: number; tilt: number };
+
+const EMPTY: Placement[] = [];
+const sameTarget = (a: Target, b: Target) => (a?.kind ?? null) === (b?.kind ?? null) && (a?.kind !== "frame" || (b?.kind === "frame" && a.id === b.id));
+const camKey = (projectId: string) => `presents-board-camera:${projectId}`;
+
+function savedCamera(projectId: string): Camera | null {
+  try {
+    const c = JSON.parse(window.localStorage.getItem(camKey(projectId)) ?? "null") as Camera | null;
+    if (c && [c.x, c.y, c.z].every(Number.isFinite) && c.z >= ZOOM_MIN && c.z <= ZOOM_MAX) return c;
+  } catch { /* nothing saved */ }
+  return null;
+}
+
+function useReducedMotion() {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduce(m.matches);
+    sync();
+    m.addEventListener("change", sync);
+    return () => m.removeEventListener("change", sync);
+  }, []);
+  return reduce;
+}
+
+export function CanvasView({
+  projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
+  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea,
+}: {
+  projectId: string;
+  zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
+  items: Item[]; placements: Placement[];
+  can: Can; cam: Camera | null; setCam: Dispatch<SetStateAction<Camera | null>>;
+  viewport: RefObject<HTMLDivElement | null>; fitSignal: number;
+  onFrameChanged: (next: Frame, before: Frame) => void;
+  onRename: (zoneId: string, name: string) => void;
+  onReposition: (placementId: string, x: number, y: number) => void;
+  onPlace: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean) => void;
+  onTakeOut: (linkId: string, zoneId: string) => void;
+  onAddArea: () => void;
+}) {
+  const router = useRouter();
+  const reduce = useReducedMotion();
+  const tray = useRef<HTMLElement>(null);
+  const ghost = useRef<HTMLDivElement>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const space = useRef(false);
+  const dropRef = useRef<Target>(null);
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const [panning, setPanning] = useState(false);
+  const [dragging, setDragging] = useState<Dragging | null>(null);
+  const [drop, setDrop] = useState<Target>(null);
+  const [copyHint, setCopyHint] = useState(false);
+  const [hoverLink, setHoverLink] = useState<string | null>(null);
+
+  const itemsById = useMemo(() => new Map(items.map((it) => [it.linkId, it])), [items]);
+  const byZone = useMemo(() => {
+    const m = new Map<string, Placement[]>();
+    for (const p of [...placements].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      if (!itemsById.has(p.linkId)) continue;
+      m.set(p.zoneId, [...(m.get(p.zoneId) ?? []), p]);
+    }
+    return m;
+  }, [placements, itemsById]);
+  const areasCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of placements) m.set(p.linkId, (m.get(p.linkId) ?? 0) + 1);
+    return m;
+  }, [placements]);
+  const unsorted = useMemo(() => items.filter((it) => !areasCount.has(it.linkId)), [items, areasCount]);
+
+  /** A frame's spot and visible size on the board, grown to fit its products. */
+  const frameRect = useCallback((f: Frame) => {
+    const pos = resolvePositions(f.w, byZone.get(f.id) ?? EMPTY);
+    return { x: f.x, y: f.y, ...displaySize(f, pos.values()), pos };
+  }, [byZone]);
+
+  /* ---------- camera: restore, fit, remember ---------- */
+
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (cam || !el) return;
+    setCam(savedCamera(projectId) ?? fitCamera(zones.map(frameRect), el.clientWidth, el.clientHeight));
+  }, [cam, projectId, zones, frameRect, setCam, viewport]);
+
+  const lastFit = useRef(fitSignal);
+  useEffect(() => {
+    const el = viewport.current;
+    if (fitSignal === lastFit.current || !el) return;
+    lastFit.current = fitSignal;
+    setCam(fitCamera(zones.map(frameRect), el.clientWidth, el.clientHeight));
+  }, [fitSignal, zones, frameRect, setCam, viewport]);
+
+  useEffect(() => {
+    if (!cam) return;
+    const t = window.setTimeout(() => { try { window.localStorage.setItem(camKey(projectId), JSON.stringify(cam)); } catch { /* private mode */ } }, 400);
+    return () => window.clearTimeout(t);
+  }, [cam, projectId]);
+
+  /* ---------- wheel, pinch and keys ---------- */
+
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const k = e.deltaMode === 1 ? 16 : 1;
+      setCam((c) => {
+        if (!c) return c;
+        if (e.ctrlKey || e.metaKey) {
+          const d = Math.max(-40, Math.min(40, e.deltaY * k));
+          return zoomAt(c, e.clientX - r.left, e.clientY - r.top, c.z * Math.exp(-d * 0.006));
+        }
+        return { ...c, x: c.x - e.deltaX * k, y: c.y - e.deltaY * k };
+      });
+    };
+    // Safari reports trackpad pinches as gesture events rather than ctrl + wheel.
+    let pinchFrom: Camera | null = null;
+    const onGestureStart = (e: Event) => { e.preventDefault(); setCam((c) => { pinchFrom = c; return c; }); };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      const r = el.getBoundingClientRect();
+      if (pinchFrom && g.scale) setCam(zoomAt(pinchFrom, (g.clientX ?? r.left + r.width / 2) - r.left, (g.clientY ?? r.top + r.height / 2) - r.top, pinchFrom.z * g.scale));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("gesturestart", onGestureStart);
+    el.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", onGestureStart);
+      el.removeEventListener("gesturechange", onGestureChange);
+    };
+  }, [setCam, viewport]);
+
+  const cancel = useCallback(() => {
+    const g = gesture.current;
+    gesture.current = null;
+    if (g?.kind === "frame" || g?.kind === "resize") setZones((zs) => zs.map((z) => (z.id === g.id ? g.start : z)));
+    setDragging(null); setDrop(null); dropRef.current = null; setPanning(false); setCopyHint(false);
+  }, [setZones]);
+
+  useEffect(() => {
+    const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    const down = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && gesture.current) cancel();
+      if (e.code === "Space" && !typing(e.target)) { e.preventDefault(); space.current = true; setSpaceHeld(true); }
+      if (e.key === "Alt" && gesture.current?.kind === "card" && gesture.current.from) setCopyHint(true);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Space") { space.current = false; setSpaceHeld(false); }
+      if (e.key === "Alt") setCopyHint(false);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+  }, [cancel]);
+
+  /* ---------- pointer gestures ---------- */
+
+  const hitTarget = (clientX: number, clientY: number): Target => {
+    const t = tray.current?.getBoundingClientRect();
+    if (t && clientX >= t.left && clientX <= t.right && clientY >= t.top && clientY <= t.bottom) return { kind: "tray" };
+    const el = viewport.current;
+    if (!el || !cam) return null;
+    const r = el.getBoundingClientRect();
+    if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
+    const w = toWorld(cam, clientX - r.left, clientY - r.top);
+    for (let i = zones.length - 1; i >= 0; i--) {
+      const f = frameRect(zones[i]);
+      if (w.x >= f.x && w.x <= f.x + f.w && w.y >= f.y && w.y <= f.y + f.h) return { kind: "frame", id: zones[i].id };
+    }
+    return null;
+  };
+
+  const moveGhost = (clientX: number, clientY: number, g: Extract<Gesture, { kind: "card" }>) => {
+    if (!ghost.current || !cam) return;
+    const speed = clientX - g.lastX;
+    g.lastX = clientX;
+    g.tilt = reduce ? 0 : g.tilt * 0.75 + Math.max(-1.5, Math.min(1.5, speed * 0.3)) * 0.25;
+    ghost.current.style.transform = `translate3d(${clientX - g.grab.x}px, ${clientY - g.grab.y}px, 0) scale(${cam.z * (reduce ? 1 : 1.03)}) rotate(${g.tilt.toFixed(2)}deg)`;
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.button !== 0 && e.button !== 1) || !cam) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("button, a, input, textarea, select, [data-no-gesture]")) return;
+    const el = viewport.current;
+    if (!el) return;
+    const inViewport = el.contains(t);
+    const r = el.getBoundingClientRect();
+    const tile = t.closest<HTMLElement>("[data-tile]");
+    const trayItem = t.closest<HTMLElement>("[data-tray-item]");
+    const resize = t.closest<HTMLElement>("[data-resize]");
+    const header = t.closest<HTMLElement>("[data-frame-header]");
+    const frameEl = t.closest<HTMLElement>("[data-frame]");
+    const frame = frameEl ? zones.find((z) => z.id === frameEl.dataset.frame) : undefined;
+    let g: Gesture | null = null;
+
+    if (e.button === 1 || space.current) {
+      if (inViewport) g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam };
+    } else if (can.edit && resize && frame) {
+      const rect = frameRect(frame);
+      g = { kind: "resize", id: frame.id, sx: e.clientX, sy: e.clientY, start: { ...frame, w: rect.w, h: rect.h }, min: contentSize(rect.pos.values()) };
+      setZones((zs) => zs.map((z) => (z.id === frame.id ? { ...z, w: rect.w, h: rect.h } : z)));
+    } else if (can.edit && tile && frame) {
+      const at = frameRect(frame).pos.get(tile.dataset.placement ?? "");
+      if (at) {
+        const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
+        g = {
+          kind: "card", linkId: tile.dataset.link ?? "", from: { zoneId: frame.id, placementId: tile.dataset.placement ?? "" },
+          sx: e.clientX, sy: e.clientY, grab: { x: w.x - frame.x - at.x, y: w.y - frame.y - at.y }, active: false, lastX: e.clientX, tilt: 0,
+        };
+      }
+    } else if (can.edit && trayItem) {
+      g = { kind: "card", linkId: trayItem.dataset.link ?? "", from: null, sx: e.clientX, sy: e.clientY, grab: { x: TILE_W / 2, y: TILE_IMG_H / 2 }, active: false, lastX: e.clientX, tilt: 0 };
+    } else if (can.edit && header && frame) {
+      g = { kind: "frame", id: frame.id, sx: e.clientX, sy: e.clientY, start: frame, moved: false };
+    } else if (inViewport && !tile) {
+      g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam };
+    }
+    if (!g) return;
+    gesture.current = g;
+    if (g.kind === "pan") setPanning(true);
+    // Cards and frames capture the pointer only once they really move (see onPointerMove), because a captured
+    // pointer sends its double-click to the board instead of the title or card underneath it.
+    if (g.kind === "pan" || g.kind === "resize") e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    if (!g || !cam) return;
+    const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
+    if (g.kind === "pan") {
+      setCam({ ...g.cam, x: g.cam.x + dx, y: g.cam.y + dy });
+    } else if (g.kind === "frame") {
+      if (!g.moved) {
+        if (Math.hypot(dx, dy) < 3) return;
+        g.moved = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      setZones((zs) => zs.map((z) => (z.id === g.id ? { ...z, x: Math.round(g.start.x + dx / cam.z), y: Math.round(g.start.y + dy / cam.z) } : z)));
+    } else if (g.kind === "resize") {
+      setZones((zs) => zs.map((z) => (z.id === g.id
+        ? { ...z, w: Math.round(Math.max(g.min.w, g.start.w + dx / cam.z)), h: Math.round(Math.max(g.min.h, g.start.h + dy / cam.z)) }
+        : z)));
+    } else {
+      if (!g.active) {
+        if (Math.hypot(dx, dy) < 4) return;
+        g.active = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDragging({ linkId: g.linkId, placementId: g.from?.placementId ?? null, zoneId: g.from?.zoneId ?? null, grab: g.grab, start: { x: e.clientX, y: e.clientY } });
+      }
+      moveGhost(e.clientX, e.clientY, g);
+      const target = hitTarget(e.clientX, e.clientY);
+      if (!sameTarget(target, dropRef.current)) { dropRef.current = target; setDrop(target); }
+      const copy = e.altKey && g.from != null;
+      setCopyHint((was) => (was === copy ? was : copy));
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    gesture.current = null;
+    setPanning(false);
+    if (!g || !cam) return;
+    if (g.kind === "frame" || g.kind === "resize") {
+      const now = zones.find((z) => z.id === g.id);
+      if (now && (g.kind === "resize" || g.moved)) onFrameChanged(now, g.start);
+      return;
+    }
+    if (g.kind !== "card" || !g.active) return;
+    const target = hitTarget(e.clientX, e.clientY);
+    setDragging(null); setDrop(null); dropRef.current = null; setCopyHint(false);
+    if (!target) return; // dropped on bare canvas: it goes back where it was
+    if (target.kind === "tray") {
+      if (g.from) onTakeOut(g.linkId, g.from.zoneId);
+      return;
+    }
+    const frame = zones.find((z) => z.id === target.id);
+    const el = viewport.current;
+    if (!frame || !el) return;
+    const r = el.getBoundingClientRect();
+    const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
+    const spot = clampInside({ x: w.x - frame.x - g.grab.x, y: w.y - frame.y - g.grab.y });
+    if (g.from && g.from.zoneId === frame.id) onReposition(g.from.placementId, spot.x, spot.y);
+    else onPlace(g.linkId, frame.id, g.from?.zoneId ?? null, spot.x, spot.y, e.altKey);
+  };
+
+  const onOpen = useCallback((cardId: string) => router.push(`/app/library/${cardId}`), [router]);
+  const dot = cam ? 22 * cam.z : 22;
+  const dragItem = dragging ? itemsById.get(dragging.linkId) : undefined;
+  const fromName = dragging?.zoneId ? zones.find((z) => z.id === dragging.zoneId)?.name : undefined;
+
+  return (
+    <div className="absolute inset-0 flex" style={{ touchAction: "none" }}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={cancel}>
+      {can.seeProducts && (
+        <aside ref={tray} aria-label="Products not in an area yet"
+          className={`relative w-[260px] shrink-0 border-r border-hairline flex flex-col ${drop?.kind === "tray" ? "bg-hover" : "bg-surface/70"}`}>
+          <div className="px-4 pt-4 pb-3 border-b border-hairline">
+            <h2 className="font-display text-[19px] leading-tight">Not in an area yet</h2>
+            <p className="text-[12px] text-ink-muted mt-1">
+              <span className="num">{unsorted.length}</span> {unsorted.length === 1 ? "product" : "products"}{unsorted.length && can.edit ? ". Drag one onto an area." : ""}
+            </p>
+          </div>
+          <ul className="flex-1 overflow-y-auto p-2 space-y-0.5">
+            {unsorted.map((it) => (
+              <li key={it.linkId} data-tray-item data-link={it.linkId}
+                className={`flex items-center gap-3 rounded-[10px] p-2 select-none hover:bg-hover ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId ? "opacity-35" : ""}`}
+                onDoubleClick={() => onOpen(it.cardId)}>
+                <span className="relative h-12 w-12 shrink-0 rounded-[8px] bg-matte overflow-hidden">
+                  {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="96px" draggable={false} className="object-contain p-1 mix-blend-multiply pointer-events-none" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] leading-snug truncate">{it.title}</span>
+                  <span className="block text-[12px] text-ink-muted truncate">{it.brand ?? "Brand not set"}</span>
+                </span>
+                <Link href={`/app/library/${it.cardId}`} aria-label={`Open ${it.title}`} className="tile-btn opacity-60 hover:opacity-100">↗</Link>
+              </li>
+            ))}
+            {unsorted.length === 0 && (
+              <li className="px-3 py-4 text-[13px] text-ink-muted">
+                {items.length ? "Every product is in an area." : can.edit ? "No products yet. New products land here first, ready to drag into an area." : "No products in this project."}
+              </li>
+            )}
+          </ul>
+          {can.addProduct && (
+            <div className="p-3 border-t border-hairline">
+              <Link href={`/app/library?to=${projectId}`} className="btn-quiet w-full">From the library</Link>
+            </div>
+          )}
+          {dragging?.zoneId && (
+            <div className={`pointer-events-none absolute inset-2 rounded-[14px] border-2 border-dashed grid place-items-center p-6 text-center text-[13px] ${drop?.kind === "tray" ? "border-[var(--ink-secondary)] text-ink bg-surface/80" : "border-strong text-ink-secondary bg-surface/60"}`}>
+              Drop here to take it out of {fromName ?? "this area"}
+            </div>
+          )}
+        </aside>
+      )}
+
+      <div ref={viewport} className="relative flex-1 overflow-hidden select-none"
+        style={{
+          backgroundImage: "radial-gradient(circle, rgba(74, 58, 44, 0.16) 1px, transparent 1.4px)",
+          backgroundSize: `${dot}px ${dot}px`,
+          backgroundPosition: cam ? `${cam.x}px ${cam.y}px` : undefined,
+          cursor: panning ? "grabbing" : spaceHeld ? "grab" : undefined,
+        }}>
+        <div className="absolute left-0 top-0 origin-top-left will-change-transform"
+          style={{ transform: cam ? `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.z})` : undefined, visibility: cam ? "visible" : "hidden" }}>
+          {zones.map((f) => (
+            <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} areasCount={areasCount}
+              hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
+              draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} />
+          ))}
+        </div>
+
+        {zones.length === 0 && (
+          <div className="absolute inset-0 grid place-items-center pointer-events-none p-6">
+            <div className="pointer-events-auto max-w-[400px] text-center rounded-[24px] bg-surface border border-hairline shadow-card p-8">
+              <h2 className="font-display text-[26px] leading-tight">Start with your areas</h2>
+              <p className="mt-2 text-[14px] text-ink-secondary">
+                Add a frame for each room or part of the project, such as a living room, a terrace or the curtains. Then drag products into them.
+              </p>
+              {can.createArea && <button className="btn-primary mt-5" onClick={onAddArea}>+ Area</button>}
+            </div>
+          </div>
+        )}
+
+        {zones.length > 0 && (
+          <p className="pointer-events-none absolute left-4 bottom-3 max-w-[640px] text-[11px] leading-relaxed text-ink-muted">
+            Drag the background to move around; pinch, or hold Ctrl or ⌘ and scroll, to zoom.
+            {can.edit && " Drag an area by its title. Hold Alt as you drop a product to put it in a second area too."}
+          </p>
+        )}
+      </div>
+
+      {dragging && dragItem && cam && (
+        <div ref={ghost} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[60]"
+          style={{
+            width: TILE_W, transformOrigin: `${dragging.grab.x}px ${dragging.grab.y}px`,
+            transform: `translate3d(${dragging.start.x - dragging.grab.x}px, ${dragging.start.y - dragging.grab.y}px, 0) scale(${cam.z * (reduce ? 1 : 1.03)})`,
+          }}>
+          <TileFace item={dragItem} count={0} lifted />
+          {copyHint && <span className="absolute -right-3 -top-3 rounded-full bg-ink text-surface text-[11px] font-medium px-2.5 h-6 inline-flex items-center shadow-card">+ second area</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const FrameView = memo(function FrameView({
+  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, onRename, onTakeOut, onOpen,
+}: {
+  frame: Frame; list: Placement[]; items: Map<string, Item>; areasCount: Map<string, number>;
+  hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
+  canEdit: boolean; onRename: (zoneId: string, name: string) => void; onTakeOut: (linkId: string, zoneId: string) => void; onOpen: (cardId: string) => void;
+}) {
+  const pos = useMemo(() => resolvePositions(frame.w, list), [frame.w, list]);
+  const size = displaySize(frame, pos.values());
+  const [renaming, setRenaming] = useState(false);
+  return (
+    <section data-frame={frame.id} aria-label={frame.name}
+      className={`absolute rounded-[20px] border transition-[background-color,border-color,box-shadow] duration-150 ${isTarget ? "bg-surface border-[var(--ink-secondary)] shadow-lift" : "bg-surface/85 border-strong shadow-card"}`}
+      style={{ left: frame.x, top: frame.y, width: size.w, height: size.h }}>
+      <div data-frame-header className={`absolute inset-x-0 top-0 px-[22px] pt-[18px] flex items-start gap-3 rounded-t-[20px] ${canEdit ? "cursor-grab active:cursor-grabbing" : ""}`}
+        style={{ height: HEADER_H - 8 }} onDoubleClick={() => canEdit && setRenaming(true)}>
+        {renaming ? (
+          <input data-no-gesture autoFocus defaultValue={frame.name} maxLength={120} aria-label="Area name"
+            className="input h-8 max-w-[260px] font-display text-[17px]"
+            onBlur={(e) => { setRenaming(false); onRename(frame.id, e.currentTarget.value); }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") { e.currentTarget.value = frame.name; e.currentTarget.blur(); }
+            }} />
+        ) : (
+          <h2 className="font-display text-[18px] leading-none pb-[7px] border-b border-strong truncate max-w-[75%]" title={canEdit ? "Drag to move. Double-click to rename." : undefined}>
+            {frame.name}
+          </h2>
+        )}
+        <span className="ml-auto pt-0.5 text-[11px] text-ink-muted num">{list.length || ""}</span>
+      </div>
+      {list.map((p) => {
+        const item = items.get(p.linkId);
+        const at = pos.get(p.id);
+        if (!item || !at) return null;
+        return (
+          <div key={p.id} data-tile data-placement={p.id} data-link={p.linkId}
+            className={`group absolute ${canEdit ? "cursor-grab" : ""} ${draggingPlacement === p.id ? "opacity-30" : ""}`}
+            style={{ left: at.x, top: at.y, width: TILE_W }}
+            onPointerEnter={() => setHoverLink(p.linkId)} onPointerLeave={() => setHoverLink(null)}
+            onDoubleClick={() => onOpen(item.cardId)}>
+            <TileFace item={item} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} />
+            <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+              <Link href={`/app/library/${item.cardId}`} aria-label={`Open ${item.title}`} className="tile-btn">↗</Link>
+              {canEdit && (
+                <button type="button" aria-label={`Take ${item.title} out of ${frame.name}`} title={`Take it out of ${frame.name}`}
+                  onClick={() => onTakeOut(p.linkId, p.zoneId)} className="tile-btn">×</button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {list.length === 0 && (
+        <p className="pointer-events-none absolute left-[22px] right-[22px] font-display italic text-[15px] text-ink-muted" style={{ top: HEADER_H + 6 }}>
+          {canEdit ? "Drag products here." : "No products in this area yet."}
+        </p>
+      )}
+      {canEdit && (
+        <div data-resize aria-hidden className="absolute right-0 bottom-0 h-6 w-6 cursor-nwse-resize grid place-items-center text-ink-muted hover:text-ink-secondary">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2"><path d="M9 3 3 9M9 6.5 6.5 9" /></svg>
+        </div>
+      )}
+    </section>
+  );
+});
+
+/** The photo-print look of a product on the board (design reference 03): warm mat, soft shadow, quiet caption. */
+function TileFace({ item, count, highlighted = false, lifted = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean }) {
+  const qty = Number(item.quantity);
+  return (
+    <>
+      <div className={`relative rounded-[12px] bg-matte overflow-hidden ${lifted ? "shadow-lift" : "shadow-card"} ${highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
+        style={{ height: TILE_IMG_H }}>
+        {item.imageUrl ? (
+          <Image src={item.imageUrl} alt="" fill sizes="296px" draggable={false} className="object-contain p-3 mix-blend-multiply pointer-events-none" />
+        ) : (
+          <span className="absolute inset-0 grid place-items-center p-4 text-center font-display italic text-[15px] leading-snug text-ink-muted">{item.title}</span>
+        )}
+        {count > 1 && (
+          <span className="absolute left-2 top-2 rounded-full bg-surface/90 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary num">{count} areas</span>
+        )}
+      </div>
+      <p className="mt-2 text-[12.5px] leading-snug text-ink truncate">{item.title}</p>
+      <p className="text-[11.5px] leading-snug text-ink-muted truncate">
+        {qty > 1 && <span className="num">{qty} × </span>}{item.brand ?? ""}
+      </p>
+    </>
+  );
+}

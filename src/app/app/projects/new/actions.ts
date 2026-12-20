@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
+import { gridSlot } from "@/lib/board-geometry";
 
 export type NewProjectState = { error?: string; values?: Record<string, string> };
 
@@ -46,7 +47,7 @@ export async function createProject(_prev: NewProjectState, form: FormData): Pro
           description: d.description, defaultCurrency: d.currency, createdBy: user.id,
         }).returning({ id: schema.projects.id });
         if (rooms.length) await tx.insert(schema.zones).values(rooms.map((name, i) => ({
-          firmId: firm.id, projectId: p.id, name, sortOrder: i, canvasX: (i % 3) * 520, canvasY: Math.floor(i / 3) * 400,
+          firmId: firm.id, projectId: p.id, name, sortOrder: i, canvasX: gridSlot(i).x, canvasY: gridSlot(i).y,
         })));
         await tx.insert(schema.projectTeamMembers).values({
           firmId: firm.id, projectId: p.id, userId: user.id, projectRole: "design_lead", assignedBy: user.id,
