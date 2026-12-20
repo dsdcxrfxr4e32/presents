@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, like } from "drizzle-orm";
 import { schema, systemDb, withTenantContext } from "@/db";
+import { leadText, onQuoteInUse } from "./boq";
 import { logCard } from "./cards";
 import { sha256 } from "./crypto";
 import { firmUrl } from "./hosts";
@@ -208,11 +209,11 @@ export type ConfirmOutcome = "confirmed" | "missing" | "not_draft" | "project_lo
  * One transaction: the quote becomes confirmed, newest-quote-wins is worked out again for each of its products by
  * (quote_date DESC, confirmed_at DESC), and where this quote wins its price, currency, availability and lead time
  * are written onto the project's product, with the client price worked out again unless it is a custom price.
- * BOQ price-change flags (OD-02) join this step once the BOQ exists.
+ * A product already on the BOQ gets the exclamation mark when its client price changes (OD-02), never a new price.
  */
 export async function confirmQuote(tx: Tx, s: Session, quoteId: string): Promise<ConfirmOutcome> {
   const q = schema.quotes;
-  const [quote] = await tx.select({ id: q.id, status: q.status, projectId: q.projectId, number: q.quoteNumber, supplier: schema.suppliers.name })
+  const [quote] = await tx.select({ id: q.id, status: q.status, projectId: q.projectId, number: q.quoteNumber, supplierId: q.supplierId, supplier: schema.suppliers.name })
     .from(q).innerJoin(schema.suppliers, eq(schema.suppliers.id, q.supplierId)).where(eq(q.id, quoteId)).for("update", { of: q }).limit(1);
   if (!quote) return "missing";
   if (quote.status !== "draft_ai_review") return "not_draft";
@@ -248,6 +249,10 @@ export async function confirmQuote(tx: Tx, s: Session, quoteId: string): Promise
         activeQuoteLineId: winner.id, snapshotTradePrice: winner.price, currency: winner.currency, finishStatus: winner.finish,
         finishNotes: winner.finishNotes, leadTimeDays: winner.leadDays, leadTimeText: winner.leadText, snapshotClientPrice: price, updatedAt: now,
       }).where(eq(schema.projectLinks.id, link.id));
+      await onQuoteInUse(tx, { firmId: s.firm.id, userId: s.user.id, label: s.user.fullName, kind: "user" }, quote.projectId, link.id, {
+        quoteLineId: winner.id, quoteId, quoteNumber: quote.number, supplierId: quote.supplierId, supplierName: quote.supplier,
+        finish: winner.finish, finishNotes: winner.finishNotes, leadText: leadText(winner.leadText, winner.leadDays),
+      });
     }
     const own = lines.find((x) => x.linkId === link.id);
     await logCard(tx, s, link.productCardId, "quote_received", quote.projectId, {

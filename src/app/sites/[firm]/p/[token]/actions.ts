@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
+import { approveIntoBoq, removeFromDraft } from "@/lib/boq";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { notifyTeam, resolveShareToken, TOKEN_RE, type ClientComment, type SharedPresentation } from "@/lib/presentations";
 
@@ -66,6 +67,7 @@ export async function decide(input: z.input<typeof DecideInput>): Promise<Client
       // The project's product follows the client's latest answer (spec 4.7 step 3); a substituted one stays as it is.
       const [link] = await tx.select({ status: schema.projectLinks.linkStatus }).from(schema.projectLinks)
         .where(eq(schema.projectLinks.id, item.linkId)).limit(1);
+      let boq: Record<string, number> = {};
       if (link && link.status !== "substituted") {
         let status: "approved" | "rejected" | "active" | "dump";
         if (next === "pending") {
@@ -75,12 +77,24 @@ export async function decide(input: z.input<typeof DecideInput>): Promise<Client
         if (status !== link.status) {
           await tx.update(schema.projectLinks).set({ linkStatus: status, updatedAt: new Date() }).where(eq(schema.projectLinks.id, item.linkId));
         }
+        // Approving puts the product on the draft BOQ; taking an approval back takes it off the draft (spec 3.6.1).
+        // An archived project's BOQ doesn't change.
+        const [project] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, p.projectId)).limit(1);
+        if (project && project.status !== "completed") {
+          if (next === "approved") {
+            const v = await approveIntoBoq(tx, { firmId: p.firmId, userId: p.createdBy, label: "Client", kind: "client" }, p.projectId, item.linkId);
+            if (v) boq = { boq: v };
+          } else if (item.decision === "approved") {
+            const v = await removeFromDraft(tx, p.projectId, item.linkId);
+            if (v) boq = { boqRemoved: v };
+          }
+        }
       }
 
       await tx.insert(schema.cardActivityLogs).values({
         firmId: p.firmId, productCardId: item.cardId, projectId: p.projectId, eventType: next === "pending" ? "updated" : next,
         actorType: "client", actorUserId: null, actorLabel: "Client",
-        metadata: next === "pending" ? { presentation: p.title, clientCleared: true } : { presentation: p.title },
+        metadata: next === "pending" ? { presentation: p.title, clientCleared: true, ...boq } : { presentation: p.title, ...boq },
       });
       await notifyTeam(tx, {
         firmId: p.firmId, projectId: p.projectId, createdBy: p.createdBy, body: p.title, actionUrl: answerUrl(p),

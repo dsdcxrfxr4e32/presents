@@ -28,7 +28,7 @@ const OK: Record<string, string> = {
   product: "Product added to the project.",
 };
 const LOCK_NOTE = {
-  upcoming: "Upcoming: you can collect products, set up areas and add documents. Quotes, RFQs, the BOQ and tracking unlock once the client signs and you make the project active.",
+  upcoming: "Upcoming: you can collect products, set up areas, add documents and start a draft BOQ. Quotes, RFQs, a final BOQ and tracking unlock once the client signs and you make the project active.",
   active: null,
   completed: "Completed: this project is a read-only archive. Client links that are still live keep working. Reopen it for a new phase of the same work, or start a new linked project.",
 } as const;

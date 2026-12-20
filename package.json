@@ -16,6 +16,7 @@
     "ai": "^7.1.15",
     "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
+    "exceljs": "4.4.0",
     "geist": "^1.10.0",
     "guarded-fetch": "^0.3.0",
     "next": "15.5.31",

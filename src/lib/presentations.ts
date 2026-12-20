@@ -9,12 +9,16 @@ type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 /** randomToken(32) is 43 URL-safe characters. Anything else is not a share token. */
 export const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
-/** Live links can be answered; every other state is closed for good (spec 4.7, OD-04, OD-21). */
-export type LinkState = "live" | "submitted" | "expired" | "revoked";
+/**
+ * Live links can be answered; every other state is closed for good (spec 4.7, OD-04, OD-21). "finalized" is a link
+ * that closed because the project's BOQ became final before the client sent their choices.
+ */
+export type LinkState = "live" | "submitted" | "finalized" | "expired" | "revoked";
 
 export function linkState(p: { isLinkActive: boolean; expiresAt: Date; submittedAt: Date | null; isLockedBySubmission: boolean }, now = new Date()): LinkState {
   if (!p.isLinkActive) return "revoked";
-  if (p.submittedAt || p.isLockedBySubmission) return "submitted";
+  if (p.submittedAt) return "submitted";
+  if (p.isLockedBySubmission) return "finalized";
   if (p.expiresAt.getTime() <= now.getTime()) return "expired";
   return "live";
 }
@@ -97,7 +101,7 @@ export async function loadClientView(p: SharedPresentation): Promise<{ items: Cl
  */
 export async function notifyTeam(tx: Tx, a: {
   firmId: string; projectId: string; createdBy: string; eventKey: string; title: string; body: string; actionUrl: string;
-  module?: "presentations" | "quotes" | "rfq";
+  module?: "presentations" | "quotes" | "rfq" | "boq";
 }) {
   const [rule] = await tx.select({ inApp: schema.notificationRules.notifyInApp }).from(schema.notificationRules)
     .where(and(eq(schema.notificationRules.module, a.module ?? "presentations"), eq(schema.notificationRules.eventKey, a.eventKey))).limit(1);

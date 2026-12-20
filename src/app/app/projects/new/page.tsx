@@ -6,7 +6,7 @@ export default async function NewProjectPage() {
   return (
     <div className="max-w-[640px]">
       <h1 className="page-title">New project</h1>
-      <p className="text-sm text-ink-secondary mt-1">It starts as Upcoming. Make it Active once the client signs, which unlocks quotes, the BOQ and tracking.</p>
+      <p className="text-sm text-ink-secondary mt-1">It starts as Upcoming. Make it Active once the client signs, which unlocks quotes, a final BOQ and tracking.</p>
       <section className="mt-6 rounded-[24px] bg-surface border border-hairline shadow-card p-6">
         <NewProjectForm currency={firm.defaultCurrency} />
       </section>

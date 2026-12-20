@@ -22,6 +22,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ firm
   const studio = esc(b.name);
   const [heading, text] =
     p.state === "submitted" ? ["Thank you", `Your choices for ${esc(p.description)} are with ${studio}. This link is now closed, so your answers stay exactly as you sent them.`]
+    : p.state === "finalized" ? ["This selection is settled", `${studio} has finalised the selection for this project, so this link is now closed. Your answers were saved.`]
     : p.state === "expired" ? ["This presentation link has expired", `Please contact ${studio} if you would like to see the selection again.`]
     : ["This presentation link is no longer active", `Please contact ${studio} for a new link.`];
   const web = b.website_url ? (/^https?:\/\//i.test(b.website_url) ? b.website_url : `https://${b.website_url}`) : null;

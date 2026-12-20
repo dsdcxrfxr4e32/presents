@@ -116,6 +116,7 @@ export default async function PresentationPage({ params, searchParams }: {
             <h2 className="section-title">The link is closed</h2>
             <p className="text-sm text-ink-secondary mt-2">
               {state === "submitted" ? "Your client sent their choices, so the link closed and their answers below are final."
+                : state === "finalized" ? "The project's BOQ became final, so the link closed and the answers below are final."
                 : state === "expired" ? "The link reached its closing time. Create a new presentation to ask again."
                 : "An admin revoked the link. Create a new presentation to ask again."}
             </p>

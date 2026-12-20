@@ -314,6 +314,8 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   );
 }
 
+const BOQ_FIELD: Record<string, string> = { quantity: "quantity", price: "price", whoOrders: "who orders" };
+
 const quoted = (v: unknown) => (typeof v === "string" && v ? `\u201c${v}\u201d` : "for the client");
 
 function describe(type: string, m: Record<string, unknown>, code: string | null): string {
@@ -326,10 +328,16 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       return `added it to ${code ?? "a project"}${m.quantity ? `, quantity ${Number(m.quantity)}` : ""}${n ? `, in ${n} ${n === 1 ? "area" : "areas"}` : ""}`;
     }
     case "presented": return `put it in the presentation ${quoted(m.presentation)}${code ? ` for ${code}` : ""}`;
-    case "approved": return `approved it on the presentation ${quoted(m.presentation)}`;
-    case "rejected": return `declined it on the presentation ${quoted(m.presentation)}`;
+    case "approved": return `approved it on the presentation ${quoted(m.presentation)}${typeof m.boq === "number" ? `, which put it on the BOQ, version ${m.boq}` : ""}`;
+    case "rejected": return `declined it on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
     case "updated": {
-      if (m.clientCleared) return `took back their answer on the presentation ${quoted(m.presentation)}`;
+      if (m.clientCleared) return `took back their answer on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
+      if (typeof m.removedFromBoq === "number") return `took it off the BOQ${code ? ` of ${code}` : ""}, version ${m.removedFromBoq}`;
+      if (Array.isArray(m.boqFields)) {
+        const what = m.boqFields.map((f) => BOQ_FIELD[String(f)]).filter(Boolean);
+        const from = typeof m.quote === "string" ? ` from quote ${m.quote}` : "";
+        return `changed the ${what.join(", ") || "line"}${from} on the BOQ${code ? ` of ${code}` : ""}`;
+      }
       if (m.removedFromProject) return `removed it from ${code ?? "a project"}`;
       const where = code ? ` in ${code}` : "";
       if (typeof m.removedFromArea === "string") return `took it out of ${m.removedFromArea}${where}`;
@@ -341,6 +349,8 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       const fields = Array.isArray(m.fields) ? [...new Set(m.fields.map((f) => CHANGE_LABEL[String(f)]).filter(Boolean))] : [];
       return fields.length ? `changed the ${fields.join(", ")}` : "edited the card";
     }
+    case "boq_added": return `added it to the BOQ${code ? ` of ${code}` : ""}${typeof m.boq === "number" ? `, version ${m.boq}` : ""}${typeof m.replaced === "string" ? `, in place of ${quoted(m.replaced)}` : ""}`;
+    case "substituted": return `replaced it with ${quoted(m.by)} on the BOQ${code ? ` of ${code}` : ""}`;
     case "rfq_sent": return `asked for a quote in ${typeof m.rfq === "string" ? m.rfq : "a request"}${code ? ` for ${code}` : ""}`;
     case "quote_received": {
       const what = `confirmed the quote${typeof m.quote === "string" ? ` ${m.quote}` : ""}${typeof m.supplier === "string" ? ` from ${m.supplier}` : ""}`;
