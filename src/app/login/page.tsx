@@ -1,0 +1,22 @@
+import Link from "next/link";
+import { AuthCard, Notice } from "@/components/auth-card";
+import { requestCode } from "./actions";
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
+  return (
+    <AuthCard title="Sign in" subtitle="We'll email you a 6-digit code.">
+      <Notice error={error === "email" ? "Please enter a valid email address." : undefined} />
+      <form action={requestCode} className="space-y-4">
+        <label className="block">
+          <span className="field-label">Work email</span>
+          <input className="input" type="email" name="email" required autoFocus autoComplete="email" />
+        </label>
+        <button className="btn-primary w-full">Email me a code</button>
+      </form>
+      <p className="mt-6 text-sm text-ink-secondary text-center">
+        New studio? <Link href="/onboarding" className="text-ink underline underline-offset-4">Create your workspace</Link>
+      </p>
+    </AuthCard>
+  );
+}
