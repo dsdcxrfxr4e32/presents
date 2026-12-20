@@ -3,6 +3,7 @@ import { withTenantContext } from "@/db";
 import { unreadCount } from "@/lib/notifications";
 import { requireSession } from "@/lib/session";
 import { signOut } from "@/app/login/actions";
+import { CommandBar } from "@/components/command-bar";
 
 const NAV = [
   { href: "/app", label: "Projects" },
@@ -46,10 +47,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       </aside>
       <div className="flex-1 min-w-0">
         <header className="relative h-14 border-b border-hairline bg-surface/70 backdrop-blur pl-6 pr-20 flex items-center">
-          <div className="mx-auto w-full max-w-[520px] h-9 rounded-[10px] border border-hairline bg-subtle px-3 flex items-center justify-between text-sm text-ink-muted">
-            <span>Search projects, products, suppliers, quotes</span>
-            <kbd className="font-mono text-[11px] border border-hairline rounded px-1.5 bg-surface">⌘K</kbd>
-          </div>
+          <CommandBar />
           <Link href="/app/notifications" className="absolute right-5 top-1/2 -translate-y-1/2 h-9 w-9 grid place-items-center rounded-[10px] text-ink-secondary hover:text-ink hover:bg-hover"
             aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} data-bell>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

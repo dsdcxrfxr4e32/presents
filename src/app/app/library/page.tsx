@@ -1,13 +1,13 @@
 import Link from "next/link";
-import { and, asc, count, desc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, type SQL } from "drizzle-orm";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
 import { ProductCard } from "@/components/product-card";
+import { everyWord, productFields, searchTerms } from "@/lib/search";
 
 type SP = Promise<{ group?: string; q?: string; view?: string; to?: string }>;
 
-const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 export default async function LibraryPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
@@ -31,7 +31,8 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
     const group = groups.find((g) => g.slug === sp.group) ?? null;
     const where: SQL[] = [eq(c.status, archive ? "archived" : "active")];
     if (group) where.push(eq(c.selectionGroupId, group.id));
-    if (q) where.push(or(ilike(c.title, like(q)), ilike(c.brand, like(q)), ilike(c.skuCode, like(q)), ilike(c.materialsText, like(q)), ilike(c.finishSpecText, like(q)))!);
+    // The same matching as the top bar's search: every word, anywhere in the card's fields.
+    if (q && searchTerms(q).length) where.push(everyWord(searchTerms(q), (like) => productFields(like))!);
     const cards = await tx.select({
       card: c, supplierName: schema.suppliers.name, groupName: schema.selectionGroups.name,
     }).from(c)
