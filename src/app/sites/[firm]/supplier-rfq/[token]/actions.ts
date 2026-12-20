@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { and, desc, eq, gt } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { firmSlugFromHost } from "@/lib/hosts";
-import { notifyTeam } from "@/lib/presentations";
+import { notifyTeam } from "@/lib/notifications";
 import {
   RFQ_TOKEN_RE, localDay, quoteNotes, readQuoteFile, readQuoteForm, resolveRfqToken, rfqState, writeQuoteLines, type QuoteSaveResult,
 } from "@/lib/quotes";

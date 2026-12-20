@@ -3,6 +3,7 @@ import Link from "next/link";
 const TABS = [
   { key: "studio", href: "/app/settings/studio", label: "Studio" },
   { key: "team", href: "/app/settings/team", label: "Team" },
+  { key: "notifications", href: "/app/settings/notifications", label: "Notifications" },
 ] as const;
 
 export function SettingsTabs({ current }: { current: (typeof TABS)[number]["key"] }) {

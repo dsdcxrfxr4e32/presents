@@ -5,7 +5,8 @@ import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
 import { approveIntoBoq, removeFromDraft } from "@/lib/boq";
 import { firmSlugFromHost } from "@/lib/hosts";
-import { notifyTeam, resolveShareToken, TOKEN_RE, type ClientComment, type SharedPresentation } from "@/lib/presentations";
+import { notifyTeam } from "@/lib/notifications";
+import { resolveShareToken, TOKEN_RE, type ClientComment, type SharedPresentation } from "@/lib/presentations";
 
 /**
  * What a client may do on a live presentation link (spec 5.6): answer each product and leave notes, then send

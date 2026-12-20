@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, max, ne, sql } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import { schema, withTenantContext } from "@/db";
 import { formatMoney } from "./money";
-import { notifyTeam } from "./presentations";
+import { notifyTeam } from "./notifications";
 
 /**
  * The bill of quantities (spec 2.6.3 to 2.6.5, 3.6, 4.8). A project has at most one draft at a time; promoting it
@@ -208,7 +208,7 @@ export async function onQuoteInUse(tx: Tx, a: BoqActor, projectId: string, linkI
   if (boq.status === "draft") await touchBoq(tx, boq.id);
   const now = link?.price != null ? formatMoney(link.price, link.currency) : null;
   await notifyTeam(tx, {
-    firmId: a.firmId, projectId, createdBy: a.userId, module: "quotes", eventKey: "quote.price_changed", actionUrl: boqUrl(projectId, line.id),
+    firmId: a.firmId, projectId, createdBy: a.userId, actorId: a.kind === "user" ? a.userId : undefined, module: "quotes", eventKey: "quote.price_changed", actionUrl: boqUrl(projectId, line.id),
     title: `New price to check for ${line.productTitle} on the BOQ`,
     body: now
       ? `${w.supplierName}'s quote ${w.quoteNumber} puts the client price at ${now}. The BOQ shows ${formatMoney(line.unitPrice, line.currency)}.`
@@ -265,7 +265,7 @@ export async function promoteDraft(tx: Tx, a: BoqActor, projectId: string, boqId
     .returning({ id: schema.presentations.id });
   const sums = subtotals(lines).map((t) => formatMoney(t.total, t.currency)).join(", ");
   await notifyTeam(tx, {
-    firmId: a.firmId, projectId, createdBy: a.userId, module: "boq", eventKey: "boq.promoted_final", actionUrl: boqUrl(projectId),
+    firmId: a.firmId, projectId, createdBy: a.userId, actorId: a.kind === "user" ? a.userId : undefined, module: "boq", eventKey: "boq.promoted_final", actionUrl: boqUrl(projectId),
     title: `BOQ version ${draft.versionNumber} is final`,
     body: `${a.label} promoted it with ${lines.length} ${lines.length === 1 ? "line" : "lines"}${sums ? `: ${sums}` : ""}.`,
   });

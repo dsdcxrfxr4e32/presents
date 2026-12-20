@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { currentBoq } from "./boq";
-import { notifyTeam } from "./presentations";
+import { notifyTeam } from "./notifications";
 
 /**
  * Order, shipment and delivery tracking (spec 4.9, rules 3.6.4). The dates are the team's own entries: nothing here
@@ -129,7 +129,7 @@ const EVENT: Partial<Record<Tracking, "ordered" | "shipped" | "delivered">> = { 
  * project tracks. The product's timeline records the change, a shipment tells the team (tracking.item_shipped).
  */
 export async function updateTracking(tx: Tx, a: TrackingActor, projectId: string, linkId: string, c: TrackingChange) {
-  const [p] = await tx.select({ status: schema.projects.status, code: schema.projects.projectCode })
+  const [p] = await tx.select({ status: schema.projects.status })
     .from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
   if (!p) throw new TrackingRefused("missing");
   if (p.status === "completed") throw new TrackingRefused("archived");
@@ -170,9 +170,9 @@ export async function updateTracking(tx: Tx, a: TrackingActor, projectId: string
       .leftJoin(schema.quotes, eq(schema.quotes.id, schema.quoteLines.quoteId))
       .leftJoin(schema.suppliers, supplierJoin()).where(eq(L.id, linkId)).limit(1);
     await notifyTeam(tx, {
-      firmId: a.firmId, projectId, createdBy: a.userId, module: "tracking", eventKey: "tracking.item_shipped",
+      firmId: a.firmId, projectId, createdBy: a.userId, actorId: a.userId, module: "tracking", eventKey: "tracking.item_shipped",
       title: `${link.snapshotTitle} has shipped`,
-      body: [p.code, s?.name, c.deliveryDate ? `expected ${formatDay(c.deliveryDate)}` : null].filter(Boolean).join(" · "),
+      body: [s?.name, c.deliveryDate ? `Expected ${formatDay(c.deliveryDate)}` : "No delivery date yet"].filter(Boolean).join(" · "),
       actionUrl: trackingUrl(projectId, linkId),
     });
   }

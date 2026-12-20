@@ -28,7 +28,7 @@ export const MODULE_ACTIONS: Record<Module, Action[]> = {
 /** Default notification events per module, all in-app, created at onboarding (spec 2.6.9). */
 export const DEFAULT_NOTIFICATION_EVENTS: Array<[Module, string]> = [
   ["quotes", "quote.arrived"], ["quotes", "quote.price_changed"],
-  ["presentations", "presentation.item_approved"], ["presentations", "presentation.item_rejected"],
+  ["presentations", "presentation.item_approved"], ["presentations", "presentation.item_rejected"], ["presentations", "presentation.item_cleared"],
   ["presentations", "presentation.client_commented"], ["presentations", "presentation.submitted"],
   ["boq", "boq.promoted_final"], ["tracking", "tracking.item_shipped"],
 ];

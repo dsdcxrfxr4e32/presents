@@ -1,10 +1,8 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { schema, systemDb, withTenantContext } from "@/db";
 import type { FirmBrandingSnapshot } from "@/db/schema";
 import { firmUrl } from "./hosts";
-
-type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 
 /** randomToken(32) is 43 URL-safe characters. Anything else is not a share token. */
 export const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -95,24 +93,3 @@ export async function loadClientView(p: SharedPresentation): Promise<{ items: Cl
   });
 }
 
-/**
- * Every client change tells the team (spec 4.7, OD-04): an in-app notification for each active member of the
- * project team and the person who made the presentation, unless the studio switched that event off.
- */
-export async function notifyTeam(tx: Tx, a: {
-  firmId: string; projectId: string; createdBy: string; eventKey: string; title: string; body: string; actionUrl: string;
-  module?: "presentations" | "quotes" | "rfq" | "boq" | "tracking";
-}) {
-  const [rule] = await tx.select({ inApp: schema.notificationRules.notifyInApp }).from(schema.notificationRules)
-    .where(and(eq(schema.notificationRules.module, a.module ?? "presentations"), eq(schema.notificationRules.eventKey, a.eventKey))).limit(1);
-  if (rule && !rule.inApp) return;
-  const team = await tx.select({ id: schema.projectTeamMembers.userId }).from(schema.projectTeamMembers)
-    .where(eq(schema.projectTeamMembers.projectId, a.projectId));
-  const ids = [...new Set([...team.map((m) => m.id), a.createdBy])];
-  const people = await tx.select({ id: schema.users.id }).from(schema.users)
-    .where(and(inArray(schema.users.id, ids), eq(schema.users.status, "active")));
-  if (!people.length) return;
-  await tx.insert(schema.notifications).values(people.map((u) => ({
-    firmId: a.firmId, recipientUserId: u.id, projectId: a.projectId, eventKey: a.eventKey, title: a.title, body: a.body, actionUrl: a.actionUrl,
-  })));
-}

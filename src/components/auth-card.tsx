@@ -14,7 +14,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
 }
 
 export function Notice({ error, ok }: { error?: string; ok?: string }) {
-  if (error) return <p className="notice mb-4">{error}</p>;
-  if (ok) return <p className="notice notice-ok mb-4">{ok}</p>;
+  if (error) return <p className="notice mb-4" role="alert" data-flash="error">{error}</p>;
+  if (ok) return <p className="notice notice-ok mb-4" role="status" data-flash="ok">{ok}</p>;
   return null;
 }
