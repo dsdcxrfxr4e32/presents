@@ -15,9 +15,9 @@ export function NewProjectForm({ currency }: { currency: string }) {
         <input className="input" name="clientName" defaultValue={v.clientName} /></label>
       <label className="block"><span className="field-label">Short description (optional)</span>
         <textarea className="input min-h-[80px] py-2" name="description" defaultValue={v.description} /></label>
-      <label className="block"><span className="field-label">Rooms (optional)</span>
-        <textarea className="input min-h-[96px] py-2" name="rooms" defaultValue={v.rooms} placeholder={"One per line, for example\nLiving room\nKitchen\nMain bedroom"} />
-        <span className="mt-1.5 block text-xs text-ink-muted">You can add, rename and remove rooms later.</span></label>
+      <label className="block"><span className="field-label">Areas (optional)</span>
+        <textarea className="input min-h-[96px] py-2" name="rooms" defaultValue={v.rooms} placeholder={"One per line, for example\nLiving room\nOutdoor spaces\nCurtains"} />
+        <span className="mt-1.5 block text-xs text-ink-muted">Organise the project by room or by any other area. You can add, rename and remove areas later.</span></label>
       <label className="block w-40"><span className="field-label">Currency</span>
         <input className="input font-mono" name="currency" required defaultValue={v.currency ?? currency} maxLength={3} /></label>
       <div className="flex items-center gap-3 pt-2">

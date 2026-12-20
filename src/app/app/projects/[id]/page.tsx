@@ -16,16 +16,16 @@ const ERR: Record<string, string> = {
   archived: "This project is completed, so it's read-only. Reopen it to make changes.",
   status: "That status change isn't allowed.",
   details: "Check the project details: the name needs at least 2 letters and the currency a 3-letter code.",
-  zone: "Enter a room name.",
-  duplicate: "A room with that name already exists in this project.",
-  notempty: "That room still has products in it. Move or remove them first.",
+  zone: "Enter an area name.",
+  duplicate: "An area with that name already exists in this project.",
+  notempty: "That area still has products in it. Move or remove them first.",
 };
 const OK: Record<string, string> = {
-  status: "Status updated.", details: "Details saved.", zone: "Rooms updated.", zonedeleted: "Room removed.",
+  status: "Status updated.", details: "Details saved.", zone: "Areas updated.", zonedeleted: "Area removed.",
   team: "Team updated.", phase: "New phase created and linked to the previous project.",
 };
 const LOCK_NOTE = {
-  upcoming: "Upcoming: you can collect products, set up rooms and add documents. Quotes, RFQs, the BOQ and tracking unlock once the client signs and you make the project active.",
+  upcoming: "Upcoming: you can collect products, set up areas and add documents. Quotes, RFQs, the BOQ and tracking unlock once the client signs and you make the project active.",
   active: null,
   completed: "Completed: this project is a read-only archive. Client links that are still live keep working. Reopen it for a new phase of the same work, or start a new linked project.",
 } as const;
@@ -97,11 +97,11 @@ export default async function ProjectPage({ params, searchParams }: {
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
           <div className="p-5 border-b border-hairline flex items-baseline justify-between">
-            <h2 className="section-title">Rooms</h2>
+            <h2 className="section-title">Areas</h2>
             <span className="text-xs text-ink-muted num">{zones.length}</span>
           </div>
           {zones.length === 0 ? (
-            <p className="p-5 text-sm text-ink-secondary">No rooms yet. Add the rooms or areas you&apos;re designing, such as a living room, a kitchen or a terrace.</p>
+            <p className="p-5 text-sm text-ink-secondary">No areas yet. Organise the project the way you work: by room, such as a living room or a kitchen, or by any other area, such as outdoor spaces or curtains.</p>
           ) : (
             <ul className="divide-y divide-[var(--border-hairline)]">
               {zones.map((zn, i) => {
@@ -111,7 +111,7 @@ export default async function ProjectPage({ params, searchParams }: {
                     {z_.canEdit && !readOnly ? (
                       <form action={renameZone} className="flex-1 flex items-center gap-2">
                         <input type="hidden" name="projectId" value={p.id} /><input type="hidden" name="zoneId" value={zn.id} />
-                        <input className="input h-9 flex-1" name="name" defaultValue={zn.name} aria-label="Room name" required maxLength={120} />
+                        <input className="input h-9 flex-1" name="name" defaultValue={zn.name} aria-label="Area name" required maxLength={120} />
                         <button className="btn-quiet">Save</button>
                       </form>
                     ) : <span className="flex-1 text-sm">{zn.name}</span>}
@@ -126,7 +126,7 @@ export default async function ProjectPage({ params, searchParams }: {
                     )}
                     {z_.canDelete && !readOnly && (
                       <form action={deleteZone}><input type="hidden" name="projectId" value={p.id} /><input type="hidden" name="zoneId" value={zn.id} />
-                        <button className="btn-quiet btn-danger" disabled={n > 0} title={n > 0 ? "Only empty rooms can be removed" : undefined}>Remove</button></form>
+                        <button className="btn-quiet btn-danger" disabled={n > 0} title={n > 0 ? "Only empty areas can be removed" : undefined}>Remove</button></form>
                     )}
                   </li>
                 );
@@ -136,8 +136,8 @@ export default async function ProjectPage({ params, searchParams }: {
           {z_.canCreate && !readOnly && (
             <form action={addZone} className="p-5 border-t border-hairline flex gap-3 items-end">
               <input type="hidden" name="projectId" value={p.id} />
-              <label className="flex-1"><span className="field-label">Add rooms</span>
-                <input className="input" name="name" placeholder="One room, or several separated by commas" required /></label>
+              <label className="flex-1"><span className="field-label">Add areas</span>
+                <input className="input" name="name" placeholder="One area, or several separated by commas" required /></label>
               <button className="btn-primary">Add</button>
             </form>
           )}

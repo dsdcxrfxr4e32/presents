@@ -49,7 +49,7 @@ export default async function ProjectsHome({ searchParams }: { searchParams: Pro
         <div className="mt-8 rounded-[24px] border border-dashed border-strong bg-surface p-14 text-center">
           <p className="section-title">{total === 0 ? "No projects yet" : "Nothing here"}</p>
           <p className="text-sm text-ink-secondary mt-1">
-            {total === 0 ? "Start your first project. You can add rooms and your team straight away."
+            {total === 0 ? "Start your first project. You can add its areas and your team straight away."
               : tab === "mine" ? "Projects where you're on the team will show here." : `No ${STATUS_LABEL[tab as ProjectStatus].toLowerCase()} projects.`}
           </p>
           {total === 0 && <Link href="/app/projects/new" className="btn-primary mt-5 inline-flex">New project</Link>}
@@ -63,7 +63,7 @@ export default async function ProjectsHome({ searchParams }: { searchParams: Pro
                 <p className="font-display text-[21px] leading-tight truncate">{p.name}</p>
                 <p className="text-xs text-ink-muted truncate">{p.clientName ?? "No client name yet"}</p>
               </div>
-              <span className="text-xs text-ink-muted num">{p.zones} {p.zones === 1 ? "room" : "rooms"}</span>
+              <span className="text-xs text-ink-muted num">{p.zones} {p.zones === 1 ? "area" : "areas"}</span>
               <span className={STATUS_PILL[p.status]}>{STATUS_LABEL[p.status]}</span>
             </Link>
           ))}
