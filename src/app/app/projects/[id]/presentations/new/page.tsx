@@ -38,7 +38,7 @@ export default async function NewPresentationPage({ params, searchParams }: {
     const links = await tx.select({
       linkId: l.id, title: l.snapshotTitle, brand: l.snapshotBrand, imageUrl: l.snapshotImageBlobUrl, clientPrice: l.snapshotClientPrice,
       currency: l.currency, quantity: l.quantity, status: l.linkStatus,
-    }).from(l).where(and(eq(l.projectId, id), inArray(l.linkStatus, ["dump", "active", "approved"]))).orderBy(asc(l.linkedAt));
+    }).from(l).where(and(eq(l.projectId, id), inArray(l.linkStatus, ["dump", "active", "approved"]))).orderBy(asc(l.linkedAt), asc(l.id));
     const placements = links.length
       ? await tx.select({ linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId }).from(schema.projectLinkZones)
         .where(eq(schema.projectLinkZones.projectId, id))

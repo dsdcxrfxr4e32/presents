@@ -60,7 +60,7 @@ export async function createPresentation(form: FormData) {
       .innerJoin(schema.productCards, eq(schema.productCards.id, schema.projectLinks.productCardId))
       .innerJoin(schema.selectionGroups, eq(schema.selectionGroups.id, schema.productCards.selectionGroupId))
       .where(and(eq(schema.projectLinks.projectId, projectId), inArray(schema.projectLinks.id, linkIds), inArray(schema.projectLinks.linkStatus, [...PRESENTABLE])))
-      .orderBy(asc(schema.projectLinks.linkedAt));
+      .orderBy(asc(schema.projectLinks.linkedAt), asc(schema.projectLinks.id));
     if (!rows.length) return { error: "products" } as const;
 
     const areas = await tx.select({ linkId: schema.projectLinkZones.projectLinkId, name: schema.zones.name, sort: schema.zones.sortOrder })
