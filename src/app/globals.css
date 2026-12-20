@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+/* Design tokens: spec section 6.2 (Programa-Plus). Light is primary. */
+:root {
+  --bg-canvas: #F8F8F7;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3F3F1;
+  --bg-hover: #EFEFED;
+
+  --border-hairline: rgba(15, 23, 42, 0.07);
+  --border-strong: rgba(15, 23, 42, 0.13);
+
+  --ink-primary: #141413;
+  --ink-secondary: #575753;
+  --ink-muted: #8C8C86;
+
+  --pill-green-bg: rgba(22, 163, 74, 0.09);   --pill-green-ink: #15803D;
+  --pill-yellow-bg: rgba(202, 138, 4, 0.10);  --pill-yellow-ink: #A16207;
+  --pill-red-bg: rgba(220, 38, 38, 0.09);     --pill-red-ink: #B91C1C;
+  --pill-neutral-bg: rgba(15, 23, 42, 0.05);  --pill-neutral-ink: #475569;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-lift: 0 8px 24px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #111110;
+  --bg-surface: #191918;
+  --bg-subtle: #222220;
+  --bg-hover: #2A2A28;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --ink-primary: #F5F5F4;
+  --ink-secondary: #A8A8A2;
+  --ink-muted: #6E6E68;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-hover: var(--bg-hover);
+  --color-hairline: var(--border-hairline);
+  --color-strong: var(--border-strong);
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --shadow-card: var(--shadow-card);
+  --shadow-lift: var(--shadow-lift);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html, body {
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Every price, quantity, date and KPI uses tabular numerals (spec 6.1). */
+.num { font-variant-numeric: tabular-nums; }
+
+/* Quiet status pills (spec 6.1). */
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 22px; padding: 0 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 500;
+  background: var(--pill-neutral-bg); color: var(--pill-neutral-ink);
+}
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+.pill-green { background: var(--pill-green-bg); color: var(--pill-green-ink); }
+.pill-yellow { background: var(--pill-yellow-bg); color: var(--pill-yellow-ink); }
+.pill-red { background: var(--pill-red-bg); color: var(--pill-red-ink); }
+
+/* Tactile primary button (spec 6.3). */
+.btn-primary {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  color: #FFFFFF;
+  font-weight: 500;
+  background: linear-gradient(180deg, #2B2B29 0%, #181817 100%);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 -1.5px 1px rgba(0, 0, 0, 0.42),
+    0 1px 2px rgba(0, 0, 0, 0.18),
+    0 6px 16px -4px rgba(24, 24, 23, 0.28);
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+              box-shadow 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.btn-primary:hover { background: linear-gradient(180deg, #333330 0%, #1E1E1D 100%); }
+.btn-primary:active {
+  transform: translateY(0.5px) scale(0.99);
+  background: linear-gradient(180deg, #161615 0%, #232321 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10),
+    0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary { transition: none; }
+}
