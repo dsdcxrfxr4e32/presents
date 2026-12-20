@@ -8,8 +8,8 @@ const clean = (v: FormDataEntryValue | null) => String(v ?? "").trim().toLowerCa
 export async function requestCode(form: FormData) {
   const email = clean(form.get("email"));
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) redirect("/login?error=email");
-  await issueOtp(email);
-  redirect(`/login/verify?email=${encodeURIComponent(email)}`);
+  const sent = await issueOtp(email).then(() => true, (e) => { console.error("sign-in email failed", e); return false; });
+  redirect(`/login/verify?email=${encodeURIComponent(email)}${sent ? "" : "&error=send"}`);
 }
 
 export async function checkCode(form: FormData) {

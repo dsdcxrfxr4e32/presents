@@ -4,6 +4,7 @@ import { checkCode } from "../actions";
 
 const ERRORS: Record<string, string> = {
   code: "That code didn't work. Check it, or ask for a new one.",
+  send: "We couldn't send the code email just now. Please try again in a few minutes with “resend” below.",
   device: "Sign-in couldn't be completed on this device. Please contact your studio administrator.",
 };
 

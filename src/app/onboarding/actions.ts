@@ -86,6 +86,7 @@ export async function createWorkspace(_prev: OnboardingState, form: FormData): P
     return { error: "Something went wrong creating your workspace. Please try again.", values };
   }
 
-  await issueOtp(d.email);
-  redirect(`/login/verify?email=${encodeURIComponent(d.email)}`);
+  // The studio exists now; if the code email fails, the verify page says so and offers a resend.
+  const sent = await issueOtp(d.email).then(() => true, (e) => { console.error("sign-in email failed", e); return false; });
+  redirect(`/login/verify?email=${encodeURIComponent(d.email)}${sent ? "" : "&error=send"}`);
 }
