@@ -43,10 +43,10 @@ export function OnboardingForm() {
       <section className="space-y-4">
         <h2 className="text-sm font-semibold">Your studio</h2>
         <Field label="Studio name">
-          <input className="input" name="companyName" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Stones & Walls" />
+          <input className="input" name="companyName" required value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="Client link address" hint={<>Client links will look like <span className="font-mono text-ink">{shownSlug}.presents.design</span></>}>
-          <input className="input font-mono" name="slug" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={slugPreview(name) || "stonesandwalls"} />
+          <input className="input font-mono" name="slug" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={slugPreview(name) || "yourstudio"} />
         </Field>
         <Field label="Logo (optional)" hint="PNG, SVG, WebP or JPG, up to 2 MB">
           <input className="input pt-2 text-sm" type="file" name="logo" accept="image/png,image/svg+xml,image/webp,image/jpeg" />

@@ -6,7 +6,7 @@ export const RESERVED_SUBDOMAINS = new Set([
   "www", "app", "api", "admin", "inbound", "mail", "status", "docs", "help", "support", "static", "assets",
 ]);
 
-/** Returns the firm slug for a host like "stonesandwalls.presents.design", or null for the workspace host. */
+/** Returns the firm slug for a host like "yourstudio.presents.design", or null for the workspace host. */
 export function firmSlugFromHost(host: string | null): string | null {
   if (!host) return null;
   const h = host.split(":")[0].toLowerCase();

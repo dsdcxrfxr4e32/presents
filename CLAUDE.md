@@ -10,6 +10,7 @@ FF&E procurement and client presentation platform for interior design firms. The
 - Client links live on firm subdomains: `{firm-slug}.presents.design/p/{token}` and `/supplier-rfq/{token}`. The middleware rewrites them to `/sites/{firm}/...`; pages must check the token's firm slug equals the subdomain.
 - Public presentation pages read only `presentations`, `presentation_items`, and `card_client_comments` filtered by `presentation_id` (never by card), so one client never sees another client's comments.
 - Never expose supplier identity, `source_url`, `trade_price`, or `designer_comments` on public pages.
+- Never show a real firm or person name anywhere in the UI, emails, placeholders or sample data. Use neutral text such as "yourstudio".
 - No AI confidence scores anywhere; only per-field `needsHumanCheck` booleans.
 - Design tokens are in `src/app/globals.css` (spec 6.2). Use `.num` for every price, quantity and date.
 
