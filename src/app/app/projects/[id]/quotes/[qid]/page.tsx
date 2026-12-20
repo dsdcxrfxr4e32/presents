@@ -1,0 +1,178 @@
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { alias } from "drizzle-orm/pg-core";
+import { and, asc, eq } from "drizzle-orm";
+import { z } from "zod";
+import { schema, withTenantContext } from "@/db";
+import { Notice } from "@/components/auth-card";
+import { LocalTime } from "@/components/local-time";
+import { getPermissions } from "@/lib/access";
+import { formatMoney } from "@/lib/money";
+import { FINISH, QUOTE_STATUS, SOURCE_LABEL } from "@/lib/quotes";
+import { requireSession } from "@/lib/session";
+import { confirmQuoteAction, declineQuoteAction } from "../actions";
+
+export const metadata = { title: "Quote · presents.design" };
+
+const OK: Record<string, string> = {
+  confirmed: "Quote confirmed. Its prices, lead times and availability are now on the project's products where it is the newest quote.",
+  entered: "Quote saved. Check it once more, then confirm it.", saved: "Changes saved.", declined: "Quote declined.",
+};
+const ERR: Record<string, string> = {
+  permission: "You don't have permission to confirm or decline quotes. Ask your admin.", missing: "That quote no longer exists.",
+  decided: "This quote was already confirmed or declined.", locked: "Quotes can only be confirmed while the project is active.",
+  empty: "This quote has no priced products to confirm.",
+};
+
+const day = (d: string) => <LocalTime iso={`${d}T12:00:00Z`} withTime={false} />;
+const lineTotal = (price: string, qty: string) => (Math.round(Number(price) * 100 * Number(qty)) / 100).toFixed(2);
+
+/** One quote: what the supplier offered per product, and the confirm or decline step (spec 4.6 step 4). */
+export default async function QuotePage({ params, searchParams }: { params: Promise<{ id: string; qid: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const { id, qid } = await params;
+  const sp = await searchParams;
+  if (!z.string().uuid().safeParse(id).success || !z.string().uuid().safeParse(qid).success) notFound();
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.quotes.canView && !perms.rfq.canView) notFound();
+
+  const data = await withTenantContext(s.firm.id, async (tx) => {
+    const q = schema.quotes;
+    const confirmer = alias(schema.users, "confirmer");
+    const [quote] = await tx.select({
+      id: q.id, number: q.quoteNumber, date: q.quoteDate, validUntil: q.validUntil, status: q.status, source: q.sourceChannel, notes: q.notes,
+      hasFile: q.sourceBlobUrl, confirmedAt: q.confirmedAt, confirmedBy: confirmer.fullName, rfqId: q.rfqId, updatedAt: q.updatedAt,
+      supplierId: q.supplierId, supplier: schema.suppliers.name, code: schema.projects.projectCode, projectName: schema.projects.name, projectStatus: schema.projects.status,
+    }).from(q).innerJoin(schema.suppliers, eq(schema.suppliers.id, q.supplierId)).innerJoin(schema.projects, eq(schema.projects.id, q.projectId))
+      .leftJoin(confirmer, eq(confirmer.id, q.confirmedBy)).where(and(eq(q.id, qid), eq(q.projectId, id))).limit(1);
+    if (!quote) return null;
+    const l = schema.quoteLines, L = schema.projectLinks;
+    const lines = await tx.select({
+      id: l.id, linkId: l.projectLinkId, price: l.unitTradePrice, currency: l.currency, lead: l.leadTimeText, finish: l.finishStatus, note: l.finishNotes,
+      winning: l.isWinningLine, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, linkQty: L.quantity,
+    }).from(l).innerJoin(L, eq(L.id, l.projectLinkId)).where(eq(l.quoteId, qid)).orderBy(asc(L.snapshotTitle), asc(l.id));
+    const items = quote.rfqId ? await tx.select({ linkId: schema.rfqItems.projectLinkId, title: schema.rfqItems.snapshotTitle, qty: schema.rfqItems.requestedQuantity })
+      .from(schema.rfqItems).where(eq(schema.rfqItems.rfqId, quote.rfqId)) : [];
+    const [rfq] = quote.rfqId ? await tx.select({ number: schema.rfqs.rfqNumber }).from(schema.rfqs).where(eq(schema.rfqs.id, quote.rfqId)).limit(1) : [];
+    return { quote, lines, items, rfq };
+  });
+  if (!data) notFound();
+  const { quote, lines, items } = data;
+  const draft = quote.status === "draft_ai_review";
+  const qtyOf = (linkId: string, fallback: string) => items.find((x) => x.linkId === linkId)?.qty ?? fallback;
+  const unpriced = items.filter((it) => !lines.some((l) => l.linkId === it.linkId));
+  const totals = new Map<string, number>();
+  for (const l of lines) totals.set(l.currency, (totals.get(l.currency) ?? 0) + Number(lineTotal(l.price, qtyOf(l.linkId, l.linkQty))));
+
+  return (
+    <div className="max-w-[1040px] space-y-6">
+      <div>
+        <Link href={`/app/projects/${id}/quotes`} className="text-xs text-ink-muted hover:text-ink">← Quotes</Link>
+        <p className="text-xs text-ink-muted mt-3 mb-1.5"><span className="font-mono">{quote.code}</span> · {quote.projectName}</p>
+        <div className="flex items-start gap-4">
+          <div className="flex-1 min-w-0">
+            <h1 className="page-title"><Link href={`/app/suppliers/${quote.supplierId}`} className="hover:underline underline-offset-4">{quote.supplier}</Link></h1>
+            <p className="text-sm text-ink-secondary mt-1.5">
+              Quote <span className="font-mono">{quote.number}</span> · {day(quote.date)}
+              {quote.validUntil && <> · valid until {day(quote.validUntil)}</>} · {SOURCE_LABEL[quote.source]}
+              {quote.rfqId && data.rfq && <> · for request <Link href={`/app/projects/${id}/quotes/requests/${quote.rfqId}`} className="font-mono underline underline-offset-4">{data.rfq.number}</Link></>}
+            </p>
+          </div>
+          <span className={QUOTE_STATUS[quote.status].pill} data-quote-status={quote.status}>{QUOTE_STATUS[quote.status].label}</span>
+        </div>
+      </div>
+      <Notice error={sp.error ? ERR[sp.error] ?? "Something went wrong." : undefined} ok={sp.ok ? OK[sp.ok] : undefined} />
+
+      <section className="rounded-[24px] bg-surface border border-hairline shadow-card overflow-x-auto">
+        <table className="w-full text-sm min-w-[760px]" data-quote-lines>
+          <thead>
+            <tr className="text-left text-[11px] uppercase tracking-[0.12em] text-ink-muted">
+              <th className="px-5 py-3 font-normal">Product</th><th className="px-3 py-3 font-normal text-right">Qty</th>
+              <th className="px-3 py-3 font-normal text-right">Unit price</th><th className="px-3 py-3 font-normal text-right">Total</th>
+              <th className="px-3 py-3 font-normal">Lead time</th><th className="px-5 py-3 font-normal">Availability</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.id} className="border-t border-hairline align-top" data-line={l.linkId}>
+                <td className="px-5 py-3">
+                  <div className="flex items-start gap-3">
+                    <span className="relative h-11 w-11 shrink-0 rounded-[10px] bg-matte overflow-hidden">
+                      {l.image && <Image src={l.image} alt="" fill sizes="44px" className="object-contain p-1 mix-blend-multiply" />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block">{l.title}</span>
+                      {l.sku && <span className="block text-xs text-ink-muted font-mono">{l.sku}</span>}
+                      {l.note && <span className="block text-xs text-ink-secondary mt-1 whitespace-pre-line">{l.note}</span>}
+                      {quote.status === "confirmed" && (
+                        <span className="block text-xs mt-1 text-ink-muted" data-use={l.winning ? "in-use" : "newer"}>{l.winning ? "This price is in use on the project." : "A newer quote is in use for this product."}</span>
+                      )}
+                    </span>
+                  </div>
+                </td>
+                <td className="px-3 py-3 text-right num">{Number(qtyOf(l.linkId, l.linkQty))}</td>
+                <td className="px-3 py-3 text-right num">{formatMoney(l.price, l.currency)}</td>
+                <td className="px-3 py-3 text-right num">{formatMoney(lineTotal(l.price, qtyOf(l.linkId, l.linkQty)), l.currency)}</td>
+                <td className="px-3 py-3 text-ink-secondary">{l.lead ?? "Not given"}</td>
+                <td className="px-5 py-3"><span className={FINISH[l.finish].pill}>{FINISH[l.finish].label}</span></td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            {[...totals.entries()].map(([cur, sum]) => (
+              <tr key={cur} className="border-t border-hairline">
+                <td className="px-5 py-3 text-ink-muted" colSpan={3}>Total in {cur}</td>
+                <td className="px-3 py-3 text-right num font-medium" data-total={cur}>{formatMoney(sum.toFixed(2), cur)}</td>
+                <td colSpan={2} />
+              </tr>
+            ))}
+          </tfoot>
+        </table>
+        {unpriced.length > 0 && (
+          <p className="px-5 py-3 border-t border-hairline text-xs text-ink-muted" data-unpriced>Not priced: {unpriced.map((u) => u.title).join(", ")}.</p>
+        )}
+      </section>
+
+      <div className="grid gap-6 md:grid-cols-2 items-start">
+        <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-5 space-y-3">
+          <h2 className="section-title">Notes and file</h2>
+          {quote.notes ? <p className="text-sm text-ink-secondary whitespace-pre-line" data-quote-notes>{quote.notes}</p> : <p className="text-sm text-ink-muted">No notes.</p>}
+          {quote.hasFile ? <a href={`/api/quotes/${quote.id}/file`} target="_blank" rel="noopener" className="btn-quiet border border-hairline inline-flex" data-quote-file>Open their file</a>
+            : <p className="text-xs text-ink-muted">No file attached.</p>}
+        </section>
+
+        <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-5 space-y-4">
+          <h2 className="section-title">Decision</h2>
+          {quote.status === "confirmed" ? (
+            <p className="text-sm text-ink-secondary">Confirmed{quote.confirmedBy ? ` by ${quote.confirmedBy}` : ""}{quote.confirmedAt && <> on <LocalTime iso={quote.confirmedAt.toISOString()} /></>}.</p>
+          ) : quote.status === "rejected" ? (
+            <p className="text-sm text-ink-secondary">Declined. Its prices never reached the project.</p>
+          ) : (
+            <>
+              <p className="text-sm text-ink-secondary">
+                Confirming puts these prices, lead times and availability on the project&apos;s products, and works out the client prices again unless one is set by hand.
+                When products have more than one confirmed quote, the newest one is used.
+              </p>
+              {quote.projectStatus !== "active" ? <p className="text-xs text-ink-muted">Quotes can only be confirmed while the project is active.</p>
+                : perms.quotes.canApprove ? (
+                  <div className="flex flex-wrap gap-2">
+                    <form action={confirmQuoteAction}>
+                      <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} />
+                      <button className="btn-primary" data-confirm>Confirm quote</button>
+                    </form>
+                    <form action={declineQuoteAction}>
+                      <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} />
+                      <button className="btn-quiet border border-hairline" data-decline>Decline</button>
+                    </form>
+                    {perms.quotes.canEdit && quote.rfqId && <Link href={`/app/projects/${id}/quotes/${qid}/edit`} className="btn-quiet border border-hairline">Correct it</Link>}
+                  </div>
+                ) : <p className="text-xs text-ink-muted">Someone with permission to approve quotes confirms it.</p>}
+              {draft && quote.source === "supplier_portal" && <p className="text-xs text-ink-muted">The supplier can still change their answer until you confirm it.</p>}
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
@@ -10,6 +10,7 @@ import { logView } from "@/lib/cards";
 import { checksFromColumns, FIELD_LABEL, type CheckField } from "@/lib/capture/fields";
 import { FORMULA_LABEL, formatMoney } from "@/lib/money";
 import { STATUS_LABEL, STATUS_PILL } from "@/lib/projects";
+import { FINISH, QUOTE_STATUS } from "@/lib/quote-labels";
 import { Notice } from "@/components/auth-card";
 import { LocalTime } from "@/components/local-time";
 import { acknowledgeChecks, archiveCard, restoreCard, unlinkFromProject } from "../actions";
@@ -83,8 +84,16 @@ export default async function CardPage({ params, searchParams }: { params: Promi
     }).from(c).innerJoin(schema.projects, eq(schema.projects.id, c.projectId))
       .leftJoin(schema.presentations, eq(schema.presentations.id, c.presentationId))
       .where(eq(c.productCardId, id)).orderBy(desc(c.createdAt), desc(c.id)).limit(100);
+    // Every quote for this product across projects and suppliers, side by side (spec 4.6 step 5).
+    const ql = schema.quoteLines, qq = schema.quotes;
+    const quoteLines = perms.quotes.canView || perms.rfq.canView ? await tx.select({
+      id: ql.id, quoteId: qq.id, projectId: qq.projectId, code: schema.projects.projectCode, supplier: schema.suppliers.name, date: qq.quoteDate,
+      status: qq.status, price: ql.unitTradePrice, currency: ql.currency, lead: ql.leadTimeText, finish: ql.finishStatus, winning: ql.isWinningLine,
+    }).from(ql).innerJoin(qq, eq(qq.id, ql.quoteId)).innerJoin(schema.projects, eq(schema.projects.id, qq.projectId))
+      .innerJoin(schema.suppliers, eq(schema.suppliers.id, qq.supplierId))
+      .where(and(eq(ql.productCardId, id), ne(qq.status, "rejected"))).orderBy(desc(qq.quoteDate), desc(qq.confirmedAt)).limit(60) : [];
     return {
-      ...row, links, linkAreas, activity, clientNotes,
+      ...row, links, linkAreas, activity, clientNotes, quoteLines,
       projects: projects.map((p) => ({ ...p, areas: areas.filter((a) => a.projectId === p.id).map(({ id: aid, name }) => ({ id: aid, name })) })),
     };
   });
@@ -186,6 +195,33 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           </div>
         </section>
       </div>
+
+      {data.quoteLines.length > 0 && (
+        <section className="rounded-[24px] bg-surface border border-hairline shadow-card overflow-x-auto" data-card-quotes>
+          <div className="p-5 border-b border-hairline flex items-baseline justify-between">
+            <div>
+              <h2 className="section-title">Quotes</h2>
+              <p className="text-xs text-ink-muted mt-0.5">Every supplier&apos;s quote for this piece, newest first. In use marks the price a project works with.</p>
+            </div>
+            <span className="text-xs text-ink-muted num">{data.quoteLines.length}</span>
+          </div>
+          <table className="w-full text-sm min-w-[640px]">
+            <tbody>
+              {data.quoteLines.map((q) => (
+                <tr key={q.id} className="border-t border-hairline first:border-t-0">
+                  <td className="px-5 py-2.5"><Link href={`/app/projects/${q.projectId}/quotes/${q.quoteId}`} className="hover:underline underline-offset-4">{q.supplier}</Link></td>
+                  <td className="px-3 py-2.5 font-mono text-xs text-ink-muted">{q.code}</td>
+                  <td className="px-3 py-2.5 text-xs text-ink-muted"><LocalTime iso={`${q.date}T12:00:00Z`} withTime={false} /></td>
+                  <td className="px-3 py-2.5 text-right num">{formatMoney(q.price, q.currency)}</td>
+                  <td className="px-3 py-2.5 text-xs text-ink-secondary">{q.lead ?? ""}</td>
+                  <td className="px-3 py-2.5"><span className={FINISH[q.finish].pill}>{FINISH[q.finish].label}</span></td>
+                  <td className="px-5 py-2.5 text-right">{q.winning ? <span className="pill pill-green">In use</span> : <span className={QUOTE_STATUS[q.status].pill}>{QUOTE_STATUS[q.status].label}</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {data.clientNotes.length > 0 && (
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-client-notes>
@@ -304,6 +340,12 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       if (Array.isArray(m.checked)) return "confirmed the fields marked Check";
       const fields = Array.isArray(m.fields) ? [...new Set(m.fields.map((f) => CHANGE_LABEL[String(f)]).filter(Boolean))] : [];
       return fields.length ? `changed the ${fields.join(", ")}` : "edited the card";
+    }
+    case "rfq_sent": return `asked for a quote in ${typeof m.rfq === "string" ? m.rfq : "a request"}${code ? ` for ${code}` : ""}`;
+    case "quote_received": {
+      const what = `confirmed the quote${typeof m.quote === "string" ? ` ${m.quote}` : ""}${typeof m.supplier === "string" ? ` from ${m.supplier}` : ""}`;
+      const price = typeof m.price === "string" && typeof m.currency === "string" ? ` at ${formatMoney(m.price, m.currency)}` : "";
+      return `${what}${price}${m.inUse ? ", now the price in use" : ", while a newer quote stays in use"}`;
     }
     case "archived": return "moved it to the office archive";
     case "restored": return "restored it to the library";

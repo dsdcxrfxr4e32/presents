@@ -4,6 +4,7 @@ const TABS = [
   { key: "overview", label: "Overview", path: "" },
   { key: "board", label: "Board", path: "/board" },
   { key: "presentations", label: "Presentations", path: "/presentations" },
+  { key: "quotes", label: "Quotes", path: "/quotes" },
 ] as const;
 
 /** The project workspace tabs (spec 6.7). The current tab is marked for screen readers too. */

@@ -1,0 +1,326 @@
+"use server";
+import { redirect } from "next/navigation";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { schema, withTenantContext } from "@/db";
+import { getPermissions } from "@/lib/access";
+import { logCard } from "@/lib/cards";
+import { randomToken, sha256 } from "@/lib/crypto";
+import { sendEmail } from "@/lib/email";
+import {
+  REQUESTABLE, RFQ_TTL_MS, confirmQuote, localDay, nextRfqNumbers, quoteNotes, readQuantity, readQuoteFile, readQuoteForm, rfqSubject, rfqUrl,
+  writeQuoteLines, type QuoteFormError, type QuoteSaveResult,
+} from "@/lib/quotes";
+import { rfqMail } from "@/lib/rfq-email";
+import { requireSession } from "@/lib/session";
+import { storeImage } from "@/lib/storage";
+
+const UUID = z.string().uuid();
+type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
+type Session = Awaited<ReturnType<typeof requireSession>>;
+
+export type SentRfq = {
+  id: string; number: string; supplier: string; email: string | null; link: string; subject: string; message: string;
+  emailed: boolean; emailFailed: boolean;
+};
+export type RfqResult = { ok: false; error: string } | { ok: true; created: SentRfq[] };
+
+const list = (names: string[]) => names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+
+/** What a request's email or copied message says; the same text either way. */
+async function mailFor(tx: Tx, s: Session, rfqId: string, token: string) {
+  const [r] = await tx.select({
+    number: schema.rfqs.rfqNumber, expiresAt: schema.rfqs.uploadTokenExpiresAt, message: schema.rfqs.emailBody, email: schema.rfqs.recipientEmail,
+    code: schema.projects.projectCode, supplier: schema.suppliers.name, contactName: schema.suppliers.contactName, supplierEmail: schema.suppliers.contactEmail,
+  }).from(schema.rfqs).innerJoin(schema.projects, eq(schema.projects.id, schema.rfqs.projectId))
+    .innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.rfqs.supplierId)).where(eq(schema.rfqs.id, rfqId)).limit(1);
+  const i = schema.rfqItems;
+  const items = await tx.select({ title: i.snapshotTitle, sku: i.snapshotSkuCode, imageUrl: i.snapshotImageBlobUrl, quantity: i.requestedQuantity })
+    .from(i).where(eq(i.rfqId, rfqId)).orderBy(asc(i.snapshotTitle), asc(i.id));
+  const link = rfqUrl(s.firm.slug, token);
+  const mail = rfqMail({
+    studio: { name: s.firm.name, logoUrl: s.firm.logoBlobUrl, phone: s.firm.contactPhone, email: s.firm.contactEmail, website: s.firm.websiteUrl },
+    greeting: r.contactName ?? r.supplier, projectCode: r.code, rfqNumber: r.number, link, expiresAt: r.expiresAt, message: r.message, items,
+  });
+  return { ...mail, link, to: r.supplierEmail ?? r.email, supplier: r.supplier, number: r.number };
+}
+
+/** Marks a request sent and records rfq_sent on each of its products (spec 4.5 step 5). */
+async function markSent(tx: Tx, s: Session, rfqId: string) {
+  const [r] = await tx.update(schema.rfqs).set({ status: "sent", sentAt: new Date(), sentBy: s.user.id, updatedAt: new Date() })
+    .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.status, "draft"))).returning({ number: schema.rfqs.rfqNumber, projectId: schema.rfqs.projectId });
+  if (!r) return;
+  const items = await tx.select({ cardId: schema.rfqItems.productCardId }).from(schema.rfqItems).where(eq(schema.rfqItems.rfqId, rfqId));
+  for (const cardId of new Set(items.map((x) => x.cardId))) await logCard(tx, s, cardId, "rfq_sent", r.projectId, { rfq: r.number });
+}
+
+/** Sends the request by email. A failed send leaves it unsent, so the designer can pass the link on themselves. */
+async function emailRfq(s: Session, rfqId: string, token: string): Promise<boolean> {
+  const mail = await withTenantContext(s.firm.id, (tx) => mailFor(tx, s, rfqId, token));
+  if (!mail.to) return false;
+  try {
+    await sendEmail({ to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, fromName: s.firm.name, replyTo: s.firm.contactEmail ?? s.user.email });
+  } catch (e) {
+    console.error("rfq email failed", rfqId, e instanceof Error ? e.message : e);
+    return false;
+  }
+  await withTenantContext(s.firm.id, (tx) => markSent(tx, s, rfqId));
+  return true;
+}
+
+/**
+ * Spec 4.5: the chosen products are grouped by supplier and each supplier gets one request with only their products
+ * and a private link. The product's own supplier is the default; the designer can send a product to another supplier
+ * for this request, and a product without one must be given one first.
+ */
+export async function createRfqs(projectId: string, _prev: RfqResult | null, form: FormData): Promise<RfqResult> {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.rfq.canCreate) return { ok: false, error: "You don't have permission to request quotes. Ask your admin." };
+  if (!UUID.safeParse(projectId).success) return { ok: false, error: "That project no longer exists." };
+  const linkIds = [...new Set(form.getAll("link").map(String))].filter((x) => UUID.safeParse(x).success).slice(0, 300);
+  if (!linkIds.length) return { ok: false, error: "Choose at least one product." };
+  const wantEmail = form.get("mode") === "auto_email";
+  if (wantEmail && !perms.rfq.canSendExternal) return { ok: false, error: "Your admin hasn't let you email suppliers. Choose to send the links yourself." };
+  const message = String(form.get("message") ?? "").trim();
+  if (message.length > 2000) return { ok: false, error: "Keep the message under 2,000 characters." };
+
+  const made = await withTenantContext(s.firm.id, async (tx): Promise<RfqResult | { ok: true; rows: Array<{ id: string; token: string; email: string | null }> }> => {
+    const [p] = await tx.select({ id: schema.projects.id, code: schema.projects.projectCode, status: schema.projects.status })
+      .from(schema.projects).where(eq(schema.projects.id, projectId)).for("update").limit(1);
+    if (!p) return { ok: false, error: "That project no longer exists." };
+    if (p.status === "upcoming") return { ok: false, error: "Quote requests open once the project is active. Change its status on the Overview tab." };
+    if (p.status === "completed") return { ok: false, error: "This project is completed, so it can't send quote requests." };
+
+    const L = schema.projectLinks;
+    const links = await tx.select({ id: L.id, cardId: L.productCardId, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, qty: L.quantity, supplierId: L.snapshotSupplierId, status: L.linkStatus })
+      .from(L).where(and(eq(L.projectId, projectId), inArray(L.id, linkIds)));
+    if (links.length !== linkIds.length || links.some((l) => !(REQUESTABLE as readonly string[]).includes(l.status))) {
+      return { ok: false, error: "Some of those products are no longer in this project. Reload the page and choose again." };
+    }
+    const sups = await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name, email: schema.suppliers.contactEmail })
+      .from(schema.suppliers).where(isNull(schema.suppliers.deletedAt));
+
+    const groups = new Map<string, Array<(typeof links)[number] & { requested: string }>>();
+    const missing: string[] = [], badQty: string[] = [];
+    const adopt: Array<{ linkId: string; cardId: string; supplierId: string }> = [];
+    for (const l of links) {
+      const chosen = String(form.get(`supplier:${l.id}`) ?? "");
+      const sup = sups.find((x) => x.id === chosen) ?? (chosen ? undefined : sups.find((x) => x.id === l.supplierId));
+      if (!sup) { missing.push(l.title); continue; }
+      const requested = readQuantity(String(form.get(`qty:${l.id}`) ?? ""), l.qty);
+      if (!requested) { badQty.push(l.title); continue; }
+      // A product that had no supplier (or an archived one) takes the one chosen here for good.
+      if (!sups.some((x) => x.id === l.supplierId)) adopt.push({ linkId: l.id, cardId: l.cardId, supplierId: sup.id });
+      groups.set(sup.id, [...(groups.get(sup.id) ?? []), { ...l, requested }]);
+    }
+    if (missing.length) return { ok: false, error: `Choose a supplier for ${list(missing)}.` };
+    if (badQty.length) return { ok: false, error: `The quantity for ${list(badQty)} should be a number above zero.` };
+
+    for (const a of adopt) {
+      await tx.update(L).set({ snapshotSupplierId: a.supplierId, updatedAt: new Date() }).where(eq(L.id, a.linkId));
+      const [card] = await tx.update(schema.productCards).set({ supplierId: a.supplierId, updatedAt: new Date() })
+        .where(and(eq(schema.productCards.id, a.cardId), isNull(schema.productCards.supplierId))).returning({ id: schema.productCards.id });
+      if (card) await logCard(tx, s, card.id, "updated", projectId, { fields: ["supplierId"] });
+    }
+
+    const numbers = await nextRfqNumbers(tx, p.code, groups.size);
+    const rows: Array<{ id: string; token: string; email: string | null }> = [];
+    // Numbered in supplier name order, so the same choice always gives the same numbers.
+    const ordered = [...groups.entries()].map(([id, items]) => ({ sup: sups.find((x) => x.id === id)!, items }))
+      .sort((a, b) => a.sup.name.localeCompare(b.sup.name));
+    let n = 0;
+    for (const { sup, items } of ordered) {
+      const supplierId = sup.id;
+      const token = randomToken(32);
+      const number = numbers[n++];
+      const [rfq] = await tx.insert(schema.rfqs).values({
+        firmId: s.firm.id, projectId, supplierId, rfqNumber: number, sendMode: wantEmail && sup.email ? "auto_email" : "manual_link",
+        status: "draft", emailSubject: rfqSubject(p.code, number), emailBody: message || null, recipientEmail: sup.email,
+        uploadTokenHash: sha256(token), uploadTokenExpiresAt: new Date(Date.now() + RFQ_TTL_MS), createdBy: s.user.id,
+      }).returning({ id: schema.rfqs.id });
+      await tx.insert(schema.rfqItems).values(items.map((l) => ({
+        firmId: s.firm.id, rfqId: rfq.id, projectLinkId: l.id, productCardId: l.cardId, requestedQuantity: l.requested,
+        snapshotTitle: l.title, snapshotSkuCode: l.sku, snapshotImageBlobUrl: l.image,
+      })));
+      rows.push({ id: rfq.id, token, email: wantEmail ? sup.email : null });
+    }
+    await tx.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
+    return { ok: true, rows };
+  });
+  if (!made.ok) return made;
+  if (!("rows" in made)) return made;
+
+  const created: SentRfq[] = [];
+  for (const r of made.rows) {
+    const emailed = r.email ? await emailRfq(s, r.id, r.token) : false;
+    const mail = await withTenantContext(s.firm.id, (tx) => mailFor(tx, s, r.id, r.token));
+    created.push({
+      id: r.id, number: mail.number, supplier: mail.supplier, email: mail.to ?? null, link: mail.link, subject: mail.subject, message: mail.text,
+      emailed, emailFailed: !!r.email && !emailed,
+    });
+  }
+  return { ok: true, created };
+}
+
+/* ---------- one request ---------- */
+
+async function rfqEditor(form: FormData) {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  const projectId = String(form.get("projectId") ?? ""), rfqId = String(form.get("rfqId") ?? "");
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(rfqId).success) redirect("/app");
+  return { s, perms, projectId, rfqId, back: `/app/projects/${projectId}/quotes/requests/${rfqId}` };
+}
+
+/** Manual mode (spec 4.5): the designer sent the link from their own email, then marks the request sent. */
+export async function markRfqSent(form: FormData) {
+  const { s, perms, rfqId, back } = await rfqEditor(form);
+  if (!perms.rfq.canEdit && !perms.rfq.canCreate) redirect(`${back}?error=permission`);
+  await withTenantContext(s.firm.id, (tx) => markSent(tx, s, rfqId));
+  redirect(`${back}?ok=sent`);
+}
+
+/** Closing stops the supplier's page from taking answers; reopening lets it take them again. */
+export async function setRfqClosed(form: FormData) {
+  const { s, perms, projectId, rfqId, back } = await rfqEditor(form);
+  if (!perms.rfq.canEdit) redirect(`${back}?error=permission`);
+  const close = form.get("close") === "1";
+  const outcome = await withTenantContext(s.firm.id, async (tx) => {
+    const [r] = await tx.select({ status: schema.rfqs.status, sentAt: schema.rfqs.sentAt, answered: schema.quotes.id })
+      .from(schema.rfqs).leftJoin(schema.quotes, eq(schema.quotes.rfqId, schema.rfqs.id))
+      .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.projectId, projectId))).limit(1);
+    if (!r) return "missing";
+    const status = close ? "closed" : r.answered ? "replied" : r.sentAt ? "sent" : "draft";
+    await tx.update(schema.rfqs).set({ status, updatedAt: new Date() }).where(eq(schema.rfqs.id, rfqId));
+    return close ? "closed" : "reopened";
+  });
+  redirect(outcome === "missing" ? `/app/projects/${projectId}/quotes` : `${back}?ok=${outcome}`);
+}
+
+export type LinkResult = { ok: false; error: string } | { ok: true; link: string; subject: string; message: string; emailed: boolean; emailFailed: boolean; to: string | null };
+
+/**
+ * Only the token's hash is stored, so a lost link can't be shown again. A new link replaces it (the old one stops
+ * working) and opens for another 30 days; it can go to the supplier by email at once.
+ */
+export async function newRfqLink(projectId: string, rfqId: string, _prev: LinkResult | null, form: FormData): Promise<LinkResult> {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.rfq.canEdit && !perms.rfq.canCreate) return { ok: false, error: "You don't have permission to change quote requests. Ask your admin." };
+  const wantEmail = form.get("email") === "1";
+  if (wantEmail && !perms.rfq.canSendExternal) return { ok: false, error: "Your admin hasn't let you email suppliers." };
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(rfqId).success) return { ok: false, error: "That request no longer exists." };
+  const token = randomToken(32);
+  const ok = await withTenantContext(s.firm.id, async (tx) => {
+    const [r] = await tx.update(schema.rfqs).set({ uploadTokenHash: sha256(token), uploadTokenExpiresAt: new Date(Date.now() + RFQ_TTL_MS), updatedAt: new Date() })
+      .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.projectId, projectId))).returning({ id: schema.rfqs.id });
+    return !!r;
+  });
+  if (!ok) return { ok: false, error: "That request no longer exists." };
+  const emailed = wantEmail ? await emailRfq(s, rfqId, token) : false;
+  const mail = await withTenantContext(s.firm.id, (tx) => mailFor(tx, s, rfqId, token));
+  return { ok: true, link: mail.link, subject: mail.subject, message: mail.text, emailed, emailFailed: wantEmail && !emailed, to: mail.to ?? null };
+}
+
+/* ---------- quotes ---------- */
+
+async function quoteItems(tx: Tx, rfqId: string) {
+  const i = schema.rfqItems;
+  return tx.select({ id: i.id, linkId: i.projectLinkId, cardId: i.productCardId, title: i.snapshotTitle }).from(i).where(eq(i.rfqId, rfqId));
+}
+
+async function storeQuoteFile(firmId: string, rfqId: string, form: FormData): Promise<string | null | QuoteFormError> {
+  const file = await readQuoteFile(form);
+  if (!file || "error" in file) return file;
+  return storeImage(`firms/${firmId}/quotes/${rfqId}/quote.${file.ext}`, file.bytes, file.type);
+}
+
+/** Channel C (spec 4.6): a supplier answered by email or phone, and the designer types their quote in. */
+export async function enterQuote(projectId: string, rfqId: string, form: FormData): Promise<QuoteSaveResult> {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.quotes.canCreate) return { ok: false, error: "You don't have permission to add quotes. Ask your admin." };
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(rfqId).success) return { ok: false, error: "That request no longer exists." };
+  const items = await withTenantContext(s.firm.id, (tx) => quoteItems(tx, rfqId));
+  const read = readQuoteForm(form, items);
+  if ("error" in read) return { ok: false, ...read };
+  const file = await storeQuoteFile(s.firm.id, rfqId, form);
+  if (file && typeof file === "object") return { ok: false, ...file };
+  const id = await withTenantContext(s.firm.id, async (tx) => {
+    const [r] = await tx.select({ number: schema.rfqs.rfqNumber, supplierId: schema.rfqs.supplierId, status: schema.rfqs.status, projectStatus: schema.projects.status })
+      .from(schema.rfqs).innerJoin(schema.projects, eq(schema.projects.id, schema.rfqs.projectId))
+      .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.projectId, projectId))).limit(1);
+    if (!r) return { error: "That request no longer exists." };
+    if (r.projectStatus !== "active") return { error: "Quotes can only be added while the project is active." };
+    const [q] = await tx.insert(schema.quotes).values({
+      firmId: s.firm.id, projectId, supplierId: r.supplierId, rfqId, quoteNumber: read.data.reference ?? r.number,
+      quoteDate: localDay(String(form.get("localDate") ?? "")), validUntil: read.data.validUntil, sourceChannel: "manual_entry",
+      status: "draft_ai_review", sourceBlobUrl: typeof file === "string" ? file : null, notes: quoteNotes(read.data, items), createdBy: s.user.id,
+    }).returning({ id: schema.quotes.id });
+    await writeQuoteLines(tx, s.firm.id, q.id, read.data, items);
+    if (r.status !== "closed") await tx.update(schema.rfqs).set({ status: "replied", updatedAt: new Date() }).where(eq(schema.rfqs.id, rfqId));
+    return { id: q.id };
+  });
+  if ("error" in id) return { ok: false, error: id.error ?? "That didn't save." };
+  redirect(`/app/projects/${projectId}/quotes/${id.id}?ok=entered`);
+}
+
+/** A quote waiting for review can be corrected before it is confirmed. */
+export async function updateQuote(projectId: string, quoteId: string, form: FormData): Promise<QuoteSaveResult> {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.quotes.canEdit) return { ok: false, error: "You don't have permission to change quotes. Ask your admin." };
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(quoteId).success) return { ok: false, error: "That quote no longer exists." };
+  const head = await withTenantContext(s.firm.id, async (tx) => {
+    const [q] = await tx.select({ rfqId: schema.quotes.rfqId, status: schema.quotes.status, file: schema.quotes.sourceBlobUrl })
+      .from(schema.quotes).where(and(eq(schema.quotes.id, quoteId), eq(schema.quotes.projectId, projectId))).limit(1);
+    return q && q.rfqId ? { ...q, rfqId: q.rfqId, items: await quoteItems(tx, q.rfqId) } : null;
+  });
+  if (!head) return { ok: false, error: "That quote no longer exists." };
+  if (head.status !== "draft_ai_review") return { ok: false, error: "Only a quote waiting for review can be changed." };
+  const read = readQuoteForm(form, head.items);
+  if ("error" in read) return { ok: false, ...read };
+  const file = await storeQuoteFile(s.firm.id, head.rfqId, form);
+  if (file && typeof file === "object") return { ok: false, ...file };
+  const done = await withTenantContext(s.firm.id, async (tx) => {
+    const [q] = await tx.update(schema.quotes).set({
+      quoteNumber: read.data.reference ?? undefined, validUntil: read.data.validUntil, notes: quoteNotes(read.data, head.items),
+      ...(typeof file === "string" ? { sourceBlobUrl: file } : {}), updatedAt: new Date(),
+    }).where(and(eq(schema.quotes.id, quoteId), eq(schema.quotes.status, "draft_ai_review"))).returning({ id: schema.quotes.id });
+    if (!q) return false;
+    await writeQuoteLines(tx, s.firm.id, quoteId, read.data, head.items);
+    return true;
+  });
+  if (!done) return { ok: false, error: "Only a quote waiting for review can be changed." };
+  redirect(`/app/projects/${projectId}/quotes/${quoteId}?ok=saved`);
+}
+
+const CONFIRM_ERRORS = { missing: "missing", not_draft: "decided", project_locked: "locked", no_lines: "empty" } as const;
+
+/** Spec 4.6 step 4: someone with quotes approval confirms, and the prices flow onto the project's products. */
+export async function confirmQuoteAction(form: FormData) {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  const projectId = String(form.get("projectId") ?? ""), quoteId = String(form.get("quoteId") ?? "");
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(quoteId).success) redirect("/app");
+  const back = `/app/projects/${projectId}/quotes/${quoteId}`;
+  if (!perms.quotes.canApprove) redirect(`${back}?error=permission`);
+  const outcome = await withTenantContext(s.firm.id, (tx) => confirmQuote(tx, s, quoteId));
+  redirect(outcome === "confirmed" ? `${back}?ok=confirmed` : `${back}?error=${CONFIRM_ERRORS[outcome]}`);
+}
+
+export async function declineQuoteAction(form: FormData) {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  const projectId = String(form.get("projectId") ?? ""), quoteId = String(form.get("quoteId") ?? "");
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(quoteId).success) redirect("/app");
+  const back = `/app/projects/${projectId}/quotes/${quoteId}`;
+  if (!perms.quotes.canApprove) redirect(`${back}?error=permission`);
+  const ok = await withTenantContext(s.firm.id, async (tx) => {
+    const [q] = await tx.update(schema.quotes).set({ status: "rejected", updatedAt: new Date() })
+      .where(and(eq(schema.quotes.id, quoteId), eq(schema.quotes.projectId, projectId), eq(schema.quotes.status, "draft_ai_review"))).returning({ id: schema.quotes.id });
+    return !!q;
+  });
+  redirect(ok ? `${back}?ok=declined` : `${back}?error=decided`);
+}

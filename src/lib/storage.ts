@@ -1,6 +1,6 @@
 import "server-only";
-import { put } from "@vercel/blob";
-import { mkdir, writeFile } from "node:fs/promises";
+import { del, put } from "@vercel/blob";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -17,4 +17,14 @@ export async function storeImage(pathname: string, bytes: Uint8Array, contentTyp
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, bytes);
   return `/_dev-blob/${pathname}`;
+}
+
+/** Removes a file this app stored, when a newer one replaces it. A failure only leaves an unused file behind. */
+export async function removeStored(url: string) {
+  try {
+    if (process.env.BLOB_READ_WRITE_TOKEN && /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//i.test(url)) await del(url);
+    else if (process.env.VERCEL !== "1" && url.startsWith("/_dev-blob/") && !url.includes("..")) await unlink(path.join(process.cwd(), "public", url));
+  } catch (e) {
+    console.error("could not remove stored file", e instanceof Error ? e.message : e);
+  }
 }
