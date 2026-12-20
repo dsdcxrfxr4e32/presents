@@ -13,8 +13,8 @@ import { formatMoney } from "@/lib/money";
 import { FINISH } from "@/lib/quote-labels";
 import { requireSession } from "@/lib/session";
 import { addLineNote, keepPrice, removeLine, saveLine, startDraft, usePendingPrice } from "./actions";
-import { ExportLink } from "./export-link";
-import { Submit } from "./submit";
+import { ExportLink } from "@/components/export-link";
+import { Submit } from "@/components/submit";
 
 export const metadata = { title: "BOQ · presents.design" };
 

@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { linkState } from "@/lib/presentations";
 import { requireSession } from "@/lib/session";
 import { promote } from "../actions";
-import { Submit } from "../submit";
+import { Submit } from "@/components/submit";
 
 export const metadata = { title: "Promote the BOQ · presents.design" };
 

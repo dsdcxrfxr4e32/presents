@@ -9,7 +9,7 @@ import { candidates, currentBoq } from "@/lib/boq";
 import { requireSession } from "@/lib/session";
 import { addProducts } from "../actions";
 import { ProductOption } from "../product-option";
-import { Submit } from "../submit";
+import { Submit } from "@/components/submit";
 
 export const metadata = { title: "Add to the BOQ · presents.design" };
 

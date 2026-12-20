@@ -101,7 +101,7 @@ export async function loadClientView(p: SharedPresentation): Promise<{ items: Cl
  */
 export async function notifyTeam(tx: Tx, a: {
   firmId: string; projectId: string; createdBy: string; eventKey: string; title: string; body: string; actionUrl: string;
-  module?: "presentations" | "quotes" | "rfq" | "boq";
+  module?: "presentations" | "quotes" | "rfq" | "boq" | "tracking";
 }) {
   const [rule] = await tx.select({ inApp: schema.notificationRules.notifyInApp }).from(schema.notificationRules)
     .where(and(eq(schema.notificationRules.module, a.module ?? "presentations"), eq(schema.notificationRules.eventKey, a.eventKey))).limit(1);

@@ -10,6 +10,7 @@ import { logView } from "@/lib/cards";
 import { checksFromColumns, FIELD_LABEL, type CheckField } from "@/lib/capture/fields";
 import { FORMULA_LABEL, formatMoney } from "@/lib/money";
 import { STATUS_LABEL, STATUS_PILL } from "@/lib/projects";
+import { formatDay } from "@/lib/tracking";
 import { FINISH, QUOTE_STATUS } from "@/lib/quote-labels";
 import { Notice } from "@/components/auth-card";
 import { LocalTime } from "@/components/local-time";
@@ -315,6 +316,25 @@ export default async function CardPage({ params, searchParams }: { params: Promi
 }
 
 const BOQ_FIELD: Record<string, string> = { quantity: "quantity", price: "price", whoOrders: "who orders" };
+const TRACK_STATE: Record<string, string> = {
+  not_ordered: "not ordered", ordered: "ordered", in_production: "in production", in_transit: "in transit", delivered: "delivered", issue: "issue",
+};
+const TRACK_DATE: Record<string, string> = { order: "order date", ship: "ship date", delivery: "delivery date" };
+
+/** Order, shipment and delivery changes on a project's tracking, with the dates and note that came with them. */
+function trackingText(type: string, m: Record<string, unknown>, code: string | null) {
+  const where = code ? ` in ${code}` : "";
+  const dates = m.dates && typeof m.dates === "object" ? Object.entries(m.dates as Record<string, string | null>).filter(([k]) => TRACK_DATE[k]) : [];
+  let text = type === "ordered" ? `marked it as ordered${where}`
+    : type === "shipped" ? `marked it as shipped${where}`
+    : type === "delivered" ? `marked it as delivered${where}`
+    : m.from && m.tracking === "issue" ? `flagged an issue with it${where}`
+    : m.from ? `set its tracking to ${TRACK_STATE[String(m.tracking)] ?? "a new status"}${where}`
+    : dates.length ? `changed its tracking${where}` : `added a tracking note${where}`;
+  if (dates.length) text += ` (${dates.map(([k, v]) => v ? `${TRACK_DATE[k]} ${formatDay(v)}` : `${TRACK_DATE[k]} cleared`).join(", ")})`;
+  if (typeof m.note === "string" && m.note) text += `: ${quoted(m.note)}`;
+  return text;
+}
 
 const quoted = (v: unknown) => (typeof v === "string" && v ? `\u201c${v}\u201d` : "for the client");
 
@@ -331,6 +351,7 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
     case "approved": return `approved it on the presentation ${quoted(m.presentation)}${typeof m.boq === "number" ? `, which put it on the BOQ, version ${m.boq}` : ""}`;
     case "rejected": return `declined it on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
     case "updated": {
+      if (typeof m.tracking === "string") return trackingText(type, m, code);
       if (m.clientCleared) return `took back their answer on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
       if (typeof m.removedFromBoq === "number") return `took it off the BOQ${code ? ` of ${code}` : ""}, version ${m.removedFromBoq}`;
       if (Array.isArray(m.boqFields)) {
@@ -357,6 +378,7 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       const price = typeof m.price === "string" && typeof m.currency === "string" ? ` at ${formatMoney(m.price, m.currency)}` : "";
       return `${what}${price}${m.inUse ? ", now the price in use" : ", while a newer quote stays in use"}`;
     }
+    case "ordered": case "shipped": case "delivered": return trackingText(type, m, code);
     case "archived": return "moved it to the office archive";
     case "restored": return "restored it to the library";
     default: return type.replace(/_/g, " ");

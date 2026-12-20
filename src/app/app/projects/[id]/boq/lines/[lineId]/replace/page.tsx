@@ -9,7 +9,7 @@ import { candidates, draftOf } from "@/lib/boq";
 import { requireSession } from "@/lib/session";
 import { replaceLine } from "../../../actions";
 import { ProductOption } from "../../../product-option";
-import { Submit } from "../../../submit";
+import { Submit } from "@/components/submit";
 
 export const metadata = { title: "Replace a product · presents.design" };
 
