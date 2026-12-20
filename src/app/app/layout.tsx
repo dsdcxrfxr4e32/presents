@@ -20,7 +20,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={firm.logoBlobUrl} alt="" className="h-7 w-7 rounded-[7px] object-contain bg-subtle" />
             : <span className="h-7 w-7 rounded-[7px] grid place-items-center text-[11px] font-semibold text-white" style={{ background: firm.brandPrimaryColor }}>{firm.name.slice(0, 1)}</span>}
-          <span className="text-sm font-semibold truncate">{firm.name}</span>
+          <span className="font-display text-[19px] leading-none truncate">{firm.name}</span>
         </div>
         <nav className="p-2 flex-1 space-y-0.5">
           {NAV.map((n) => (

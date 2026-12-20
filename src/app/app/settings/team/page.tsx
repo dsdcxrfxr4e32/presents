@@ -29,12 +29,12 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   return (
     <div className="max-w-[1040px] space-y-8">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Team</h1>
+        <h1 className="page-title">Team</h1>
         <p className="text-sm text-ink-secondary mt-1">Everyone signs in with their own work email, on one device at a time.</p>
       </div>
       <Notice error={error ? MSG[error] : undefined} ok={ok ? MSG[ok] : undefined} />
 
-      <section className="rounded-[18px] bg-surface border border-hairline shadow-card p-6">
+      <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-6">
         <h2 className="text-sm font-semibold">Invite a team member</h2>
         <form action={inviteUser} className="mt-4 flex gap-3 items-end">
           <label className="flex-1"><span className="field-label">Full name</span><input className="input" name="fullName" required /></label>
@@ -44,7 +44,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       </section>
 
       {users.map((u) => (
-        <section key={u.id} className="rounded-[18px] bg-surface border border-hairline shadow-card">
+        <section key={u.id} className="rounded-[24px] bg-surface border border-hairline shadow-card">
           <div className="p-5 flex items-center gap-3 border-b border-hairline">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold">{u.fullName} {u.role === "admin" && <span className="pill ml-2">Admin</span>}</p>
@@ -94,7 +94,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         </section>
       ))}
 
-      <section className="rounded-[18px] bg-surface border border-hairline shadow-card p-6">
+      <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-6">
         <h2 className="text-sm font-semibold">Access history</h2>
         <ul className="mt-3 divide-y divide-[var(--border-hairline)] text-sm">
           {audit.length === 0 && <li className="py-2 text-ink-muted">No changes yet.</li>}

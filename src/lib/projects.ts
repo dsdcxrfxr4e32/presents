@@ -1,0 +1,16 @@
+export const STATUS_LABEL = { upcoming: "Upcoming", active: "Active", completed: "Completed" } as const;
+export const STATUS_PILL = { upcoming: "pill pill-yellow", active: "pill pill-green", completed: "pill" } as const;
+export const ROLE_LABEL = {
+  design_lead: "Design lead", procurement_controller: "Procurement controller", presenter: "Presenter",
+} as const;
+export type ProjectStatus = keyof typeof STATUS_LABEL;
+
+/** Allowed transitions (spec 3.2). Moving forward past completed is a new related project, not a status. */
+export const NEXT_STATUS: Record<ProjectStatus, ProjectStatus[]> = {
+  upcoming: ["active"], active: ["completed"], completed: ["active"],
+};
+export const TRANSITION_LABEL: Record<string, string> = {
+  "upcoming>active": "Client signed: make active",
+  "active>completed": "Mark completed",
+  "completed>active": "Reopen for a new phase of work",
+};

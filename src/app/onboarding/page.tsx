@@ -12,7 +12,7 @@ export default function OnboardingPage() {
         <p className="mt-1.5 text-sm text-ink-secondary">
           Your workspace starts empty. We only add the standard product groups and document tags.
         </p>
-        <div className="mt-8 rounded-[18px] bg-surface border border-hairline shadow-card p-8">
+        <div className="mt-8 rounded-[24px] bg-surface border border-hairline shadow-card p-8">
           <OnboardingForm />
         </div>
         <p className="mt-6 text-sm text-ink-secondary text-center">

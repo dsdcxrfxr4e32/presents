@@ -1,5 +1,5 @@
 import "server-only";
-import { Pool } from "@neondatabase/serverless";
+import { Pool, neonConfig } from "@neondatabase/serverless";
 import { drizzle, type NeonDatabase } from "drizzle-orm/neon-serverless";
 import { sql } from "drizzle-orm";
 import * as schema from "./schema";
@@ -8,6 +8,16 @@ type DB = NeonDatabase<typeof schema>;
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 
 let db: DB | undefined;
+
+// Local development only: talk to a plain Postgres through a WebSocket-to-TCP proxy
+// (for example `websockify 5433 localhost:5432`). Never set NEON_LOCAL_WS_PROXY on Vercel.
+if (process.env.NEON_LOCAL_WS_PROXY && process.env.VERCEL !== "1") {
+  const proxy = process.env.NEON_LOCAL_WS_PROXY;
+  neonConfig.wsProxy = () => proxy;
+  neonConfig.useSecureWebSocket = false;
+  neonConfig.pipelineTLS = false;
+  neonConfig.pipelineConnect = false;
+}
 
 function conn(): DB {
   if (!db) {
