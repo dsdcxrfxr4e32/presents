@@ -4,8 +4,9 @@ FF&E procurement and client presentation platform for interior design firms. The
 
 ## Rules
 - Stack: Next.js 15 App Router, TypeScript strict, Tailwind v4, Drizzle + Neon Postgres, Vercel Blob. Package manager: pnpm.
-- Every tenant query runs inside `withTenantContext(firmId, tx => ...)` from `src/db/index.ts`. RLS is forced on all tenant tables (`drizzle/0001_rls.sql`).
-- `systemDb()` bypasses RLS. Use it only for pre-tenant lookups: login email, onboarding, presentation/supplier token resolution, inbound email routing.
+- Every tenant query runs inside `withTenantContext(firmId, tx => ...)` from `src/db/index.ts`, which switches to the role `presents_app` that RLS applies to (`drizzle/0001_rls.sql`).
+- `systemDb()` is the owner connection and is not subject to RLS. Use it only for pre-tenant lookups: login email, onboarding, presentation/supplier token resolution, inbound email routing.
+- Database: Neon `presents` in Frankfurt; app functions run in `fra1`. Migrations run automatically during production builds (`package.json` build script).
 - Client links live on firm subdomains: `{firm-slug}.presents.design/p/{token}` and `/supplier-rfq/{token}`. The middleware rewrites them to `/sites/{firm}/...`; pages must check the token's firm slug equals the subdomain.
 - Public presentation pages read only `presentations`, `presentation_items`, and `card_client_comments` filtered by `presentation_id` (never by card), so one client never sees another client's comments.
 - Never expose supplier identity, `source_url`, `trade_price`, or `designer_comments` on public pages.
@@ -14,4 +15,4 @@ FF&E procurement and client presentation platform for interior design firms. The
 
 ## Commands
 - `pnpm dev` / `pnpm build` / `pnpm lint`
-- `pnpm drizzle-kit generate` after schema changes; `pnpm drizzle-kit migrate` to apply.
+- `pnpm db:generate` after schema changes. Production builds apply migrations; `pnpm db:migrate` applies them by hand.
