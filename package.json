@@ -13,8 +13,11 @@
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
     "@vercel/blob": "^3.0.0",
+    "ai": "^7.1.15",
+    "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
     "geist": "^1.10.0",
+    "guarded-fetch": "^0.3.0",
     "next": "15.5.31",
     "react": "19.1.0",
     "react-dom": "19.1.0",

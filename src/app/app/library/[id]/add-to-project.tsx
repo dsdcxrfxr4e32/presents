@@ -1,0 +1,55 @@
+"use client";
+
+import { useState } from "react";
+import { linkToProject } from "../actions";
+
+type Area = { id: string; name: string };
+export type LinkableProject = { id: string; code: string; name: string; areas: Area[] };
+
+/** Adds the card to a project as a frozen snapshot, placed in any of that project's areas. */
+export function AddToProject({ cardId, projects, defaultProjectId, canPickAreas }: {
+  cardId: string; projects: LinkableProject[]; defaultProjectId: string | null; canPickAreas: boolean;
+}) {
+  const [projectId, setProjectId] = useState(defaultProjectId ?? "");
+  const project = projects.find((p) => p.id === projectId) ?? null;
+  if (projects.length === 0) {
+    return <p className="text-sm text-ink-secondary">There are no open projects to add it to. Completed projects are read-only.</p>;
+  }
+  return (
+    <form action={linkToProject} className="space-y-4">
+      <input type="hidden" name="cardId" value={cardId} />
+      {defaultProjectId && projectId === defaultProjectId && <input type="hidden" name="returnTo" value="project" />}
+      <div className="grid sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-3">
+        <label className="block">
+          <span className="field-label">Project</span>
+          <select name="projectId" required value={projectId} onChange={(e) => setProjectId(e.target.value)} className="input">
+            <option value="" disabled>Choose a project</option>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className="field-label">Quantity</span>
+          <input name="quantity" inputMode="decimal" defaultValue="1" className="input num" required />
+        </label>
+      </div>
+      {project && canPickAreas && (
+        project.areas.length > 0 ? (
+          <fieldset>
+            <legend className="field-label">Areas</legend>
+            <div className="flex flex-wrap gap-2">
+              {project.areas.map((a) => (
+                <label key={a.id} className="inline-flex items-center gap-2 rounded-full border border-strong bg-surface px-3 py-1.5 text-sm cursor-pointer has-[:checked]:bg-ink has-[:checked]:text-white has-[:checked]:border-ink">
+                  <input type="checkbox" name="zoneId" value={a.id} className="sr-only" />
+                  {a.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : (
+          <p className="text-[13px] text-ink-muted">This project has no areas yet. The product will sit in the project until you place it.</p>
+        )
+      )}
+      <button className="btn-primary" disabled={!project}>Add to project</button>
+    </form>
+  );
+}

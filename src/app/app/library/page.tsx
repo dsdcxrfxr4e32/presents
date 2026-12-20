@@ -1,8 +1,137 @@
-export default function Page() {
+import Link from "next/link";
+import { and, asc, count, desc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { withTenantContext, schema } from "@/db";
+import { requireSession } from "@/lib/session";
+import { getPermissions } from "@/lib/access";
+import { ProductCard } from "@/components/product-card";
+
+type SP = Promise<{ group?: string; q?: string; view?: string; to?: string }>;
+
+const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+export default async function LibraryPage({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams;
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.capture.canView) {
+    return (
+      <div>
+        <h1 className="page-title">Library & Archive</h1>
+        <p className="mt-2 text-sm text-ink-secondary">Your admin hasn&apos;t given you access to the product library.</p>
+      </div>
+    );
+  }
+  const archive = sp.view === "archive";
+  const q = (sp.q ?? "").trim().slice(0, 100);
+  const pickFor = sp.to && /^[0-9a-f-]{36}$/i.test(sp.to) ? sp.to : null;
+
+  const data = await withTenantContext(s.firm.id, async (tx) => {
+    const c = schema.productCards;
+    const groups = await tx.select().from(schema.selectionGroups).orderBy(asc(schema.selectionGroups.sortOrder), asc(schema.selectionGroups.name));
+    const group = groups.find((g) => g.slug === sp.group) ?? null;
+    const where: SQL[] = [eq(c.status, archive ? "archived" : "active")];
+    if (group) where.push(eq(c.selectionGroupId, group.id));
+    if (q) where.push(or(ilike(c.title, like(q)), ilike(c.brand, like(q)), ilike(c.skuCode, like(q)), ilike(c.materialsText, like(q)), ilike(c.finishSpecText, like(q)))!);
+    const cards = await tx.select({
+      card: c, supplierName: schema.suppliers.name, groupName: schema.selectionGroups.name,
+    }).from(c)
+      .leftJoin(schema.suppliers, eq(schema.suppliers.id, c.supplierId))
+      .leftJoin(schema.selectionGroups, eq(schema.selectionGroups.id, c.selectionGroupId))
+      .where(and(...where)).orderBy(desc(c.updatedAt)).limit(150);
+    const byGroup = await tx.select({ groupId: c.selectionGroupId, n: count() }).from(c)
+      .where(eq(c.status, archive ? "archived" : "active")).groupBy(c.selectionGroupId);
+    const [{ n: active }] = await tx.select({ n: count() }).from(c).where(eq(c.status, "active"));
+    const [{ n: archived }] = await tx.select({ n: count() }).from(c).where(eq(c.status, "archived"));
+    const [project] = pickFor
+      ? await tx.select({ id: schema.projects.id, code: schema.projects.projectCode, name: schema.projects.name })
+        .from(schema.projects).where(eq(schema.projects.id, pickFor)).limit(1)
+      : [];
+    return { groups, group, cards, byGroup, active, archived, project };
+  });
+
+  const total = data.byGroup.reduce((a, g) => a + g.n, 0);
+  const qs = (patch: Record<string, string | null>) => {
+    const p = new URLSearchParams();
+    const merged = { group: data.group?.slug ?? null, q: q || null, view: archive ? "archive" : null, to: data.project?.id ?? null, ...patch };
+    Object.entries(merged).forEach(([k, v]) => v && p.set(k, v));
+    const str = p.toString();
+    return `/app/library${str ? `?${str}` : ""}`;
+  };
+  const addHref = data.project ? `/app/library/new?project=${data.project.id}` : "/app/library/new";
+
   return (
-    <div>
-      <h1 className="page-title">Library & Archive</h1>
-      <p className="text-sm text-ink-secondary mt-1">Coming in a later build step.</p>
+    <div className="max-w-[1240px]">
+      {data.project && (
+        <div className="mb-6 rounded-[16px] border border-hairline bg-subtle px-4 py-3 text-sm flex items-center gap-3">
+          <span className="flex-1">Choose a product to add to <span className="font-mono text-xs text-ink-muted">{data.project.code}</span> <span className="font-medium">{data.project.name}</span>.</span>
+          <Link href={`/app/projects/${data.project.id}`} className="btn-quiet">Back to the project</Link>
+        </div>
+      )}
+      <div className="flex items-end justify-between gap-6">
+        <div>
+          <h1 className="page-title">Library</h1>
+          <p className="mt-1 text-sm text-ink-secondary">Every product your studio has captured, ready to reuse in any project.</p>
+        </div>
+        {perms.capture.canCreate && <Link href={addHref} className="btn-primary">Add product</Link>}
+      </div>
+
+      <div className="mt-7 flex items-center gap-6 border-b border-hairline">
+        {[["Library", null, data.active], ["Office archive", "archive", data.archived]].map(([label, view, n]) => {
+          const on = (view === "archive") === archive;
+          return (
+            <Link key={String(label)} href={qs({ view: view as string | null, group: null })}
+              className={`-mb-px border-b-2 px-1 pb-2.5 text-sm ${on ? "border-ink text-ink font-medium" : "border-transparent text-ink-secondary hover:text-ink"}`}>
+              {label} <span className="num text-ink-muted">{n}</span>
+            </Link>
+          );
+        })}
+        <form action="/app/library" className="ml-auto mb-2 flex items-center gap-2">
+          {archive && <input type="hidden" name="view" value="archive" />}
+          {data.group && <input type="hidden" name="group" value={data.group.slug} />}
+          {data.project && <input type="hidden" name="to" value={data.project.id} />}
+          <input className="input h-9 w-64" name="q" defaultValue={q} placeholder="Search name, brand, code, material" aria-label="Search the library" />
+        </form>
+      </div>
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Link href={qs({ group: null })} className={`rounded-full border px-3.5 py-1.5 text-[13px] ${!data.group ? "border-ink bg-ink text-white" : "border-hairline bg-surface text-ink-secondary hover:text-ink"}`}>
+          All <span className="num opacity-70">{total}</span>
+        </Link>
+        {data.groups.map((g) => {
+          const n = data.byGroup.find((b) => b.groupId === g.id)?.n ?? 0;
+          const on = data.group?.id === g.id;
+          return (
+            <Link key={g.id} href={qs({ group: g.slug })}
+              className={`rounded-full border px-3.5 py-1.5 text-[13px] ${on ? "border-ink bg-ink text-white" : "border-hairline bg-surface text-ink-secondary hover:text-ink"} ${n === 0 && !on ? "opacity-60" : ""}`}>
+              {g.name} <span className="num opacity-70">{n}</span>
+            </Link>
+          );
+        })}
+      </div>
+
+      {data.cards.length === 0 ? (
+        <div className="mt-10 rounded-[24px] border border-dashed border-strong bg-surface/60 px-8 py-16 text-center">
+          <p className="font-display text-[26px]">{q || data.group ? "Nothing matches" : archive ? "The office archive is empty" : "Your library is empty"}</p>
+          <p className="mt-2 text-sm text-ink-secondary max-w-[440px] mx-auto">
+            {q || data.group ? "Try another word or group."
+              : archive ? "Products you archive stay here, searchable and ready to reuse in future projects."
+                : "Paste a link to any product page and the card fills itself in: name, brand, dimensions, materials, price and photos."}
+          </p>
+          {!q && !data.group && !archive && perms.capture.canCreate && <Link href={addHref} className="btn-primary mt-6">Add your first product</Link>}
+        </div>
+      ) : (
+        <div className="mt-6 grid gap-5 grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
+          {data.cards.map(({ card, supplierName, groupName }) => (
+            <ProductCard key={card.id}
+              href={data.project ? `/app/library/${card.id}?to=${data.project.id}` : `/app/library/${card.id}`}
+              p={{
+                id: card.id, title: card.title, brand: card.brand, imageUrl: card.primaryImageBlobUrl,
+                supplierName, groupName, currency: card.currency, clientPrice: card.clientPrice, publicPrice: card.publicPrice,
+                needsCheck: Object.values(card.aiNeedsCheckFields ?? {}).some(Boolean), archived: card.status === "archived",
+              }} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

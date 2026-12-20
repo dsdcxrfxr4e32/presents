@@ -1,0 +1,281 @@
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { z } from "zod";
+import { withTenantContext, schema } from "@/db";
+import { requireSession } from "@/lib/session";
+import { getPermissions } from "@/lib/access";
+import { logView } from "@/lib/cards";
+import { checksFromColumns, FIELD_LABEL, type CheckField } from "@/lib/capture/fields";
+import { FORMULA_LABEL, formatMoney } from "@/lib/money";
+import { STATUS_LABEL, STATUS_PILL } from "@/lib/projects";
+import { Notice } from "@/components/auth-card";
+import { LocalTime } from "@/components/local-time";
+import { acknowledgeChecks, archiveCard, restoreCard, unlinkFromProject } from "../actions";
+import { AddToProject } from "./add-to-project";
+
+const OK: Record<string, string> = {
+  created: "Saved to the library.", updated: "Changes saved.", checked: "Checks cleared.", archived: "Moved to the office archive.",
+  restored: "Back in the library.", linked: "Added to the project.", unlinked: "Removed from the project.",
+};
+const ERR: Record<string, string> = {
+  permission: "You don't have permission for that. Ask your studio admin.",
+  missing: "That no longer exists.",
+  project: "Choose a project first.",
+  quantity: "Quantity must be a positive number.",
+  project_missing: "That project no longer exists.",
+  archived_project: "That project is completed, so it's read-only.",
+  card_archived: "Archived products can't be added to projects. Restore it first.",
+  in_use: "That project item has already been presented, quoted or ordered, so it stays in the project.",
+};
+const CHANGE_LABEL: Record<string, string> = {
+  title: "name", brand: "brand", skuCode: "product code", description: "description", dimensionsText: "dimensions",
+  materialsText: "materials", finishSpecText: "finish", selectionGroupId: "group", styleTags: "style words", currency: "currency",
+  publicPrice: "retail price", tradePrice: "trade price", pricingFormulaType: "client price", pricingFormulaValue: "client price",
+  clientPrice: "client price", designerComments: "notes", supplierId: "supplier", sourceUrl: "source link",
+  primaryImageBlobUrl: "photos", galleryImageBlobUrls: "photos", aiNeedsCheckFields: "checks",
+};
+
+type SP = Promise<{ ok?: string; error?: string; photos?: string; to?: string }>;
+
+export default async function CardPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
+  const { id } = await params;
+  const sp = await searchParams;
+  if (!z.string().uuid().safeParse(id).success) notFound();
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.capture.canView) {
+    return <p className="text-sm text-ink-secondary">Your admin hasn&apos;t given you access to the product library.</p>;
+  }
+
+  const data = await withTenantContext(s.firm.id, async (tx) => {
+    const [row] = await tx.select({ card: schema.productCards, group: schema.selectionGroups.name, supplier: schema.suppliers })
+      .from(schema.productCards)
+      .leftJoin(schema.selectionGroups, eq(schema.selectionGroups.id, schema.productCards.selectionGroupId))
+      .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.productCards.supplierId))
+      .where(eq(schema.productCards.id, id)).limit(1);
+    if (!row) return null;
+    const links = await tx.select({
+      id: schema.projectLinks.id, quantity: schema.projectLinks.quantity, status: schema.projectLinks.linkStatus,
+      projectId: schema.projects.id, code: schema.projects.projectCode, name: schema.projects.name, projectStatus: schema.projects.status,
+    }).from(schema.projectLinks).innerJoin(schema.projects, eq(schema.projects.id, schema.projectLinks.projectId))
+      .where(eq(schema.projectLinks.productCardId, id)).orderBy(desc(schema.projectLinks.linkedAt));
+    const linkAreas = links.length
+      ? await tx.select({ linkId: schema.projectLinkZones.projectLinkId, name: schema.zones.name }).from(schema.projectLinkZones)
+        .innerJoin(schema.zones, eq(schema.zones.id, schema.projectLinkZones.zoneId))
+        .where(inArray(schema.projectLinkZones.projectLinkId, links.map((l) => l.id))).orderBy(asc(schema.zones.sortOrder))
+      : [];
+    const projects = await tx.select({ id: schema.projects.id, code: schema.projects.projectCode, name: schema.projects.name })
+      .from(schema.projects).where(ne(schema.projects.status, "completed")).orderBy(desc(schema.projects.updatedAt));
+    const areas = projects.length
+      ? await tx.select({ id: schema.zones.id, name: schema.zones.name, projectId: schema.zones.projectId }).from(schema.zones)
+        .where(inArray(schema.zones.projectId, projects.map((p) => p.id))).orderBy(asc(schema.zones.sortOrder), asc(schema.zones.name))
+      : [];
+    const activity = await tx.select({ log: schema.cardActivityLogs, code: schema.projects.projectCode })
+      .from(schema.cardActivityLogs).leftJoin(schema.projects, eq(schema.projects.id, schema.cardActivityLogs.projectId))
+      .where(eq(schema.cardActivityLogs.productCardId, id)).orderBy(desc(schema.cardActivityLogs.createdAt), desc(schema.cardActivityLogs.id)).limit(60);
+    return {
+      ...row, links, linkAreas, activity,
+      projects: projects.map((p) => ({ ...p, areas: areas.filter((a) => a.projectId === p.id).map(({ id: aid, name }) => ({ id: aid, name })) })),
+    };
+  });
+  if (!data) notFound();
+  await logView(s, id);
+
+  const { card, supplier } = data;
+  const photos = [card.primaryImageBlobUrl, ...card.galleryImageBlobUrls].filter((u): u is string => !!u);
+  const checks = Object.entries(checksFromColumns(card.aiNeedsCheckFields)).filter(([, v]) => v).map(([k]) => FIELD_LABEL[k as CheckField].toLowerCase());
+  const archived = card.status === "archived";
+  const pickFor = data.projects.find((p) => p.id === sp.to) ?? null;
+  const ok = sp.ok ? OK[sp.ok] : undefined;
+  const okWithPhotos = ok && sp.photos === "failed" ? `${ok} Some photos couldn't be copied from the shop; add them again from your computer.` : ok;
+  const money = (v: string | null) => (v ? formatMoney(v, card.currency) : null);
+  const source = (() => { try { return card.sourceUrl ? new URL(card.sourceUrl).hostname.replace(/^www\./, "") : null; } catch { return null; } })();
+
+  return (
+    <div className="max-w-[1180px] space-y-6">
+      <div className="flex items-center gap-3">
+        <Link href={archived ? "/app/library?view=archive" : "/app/library"} className="text-xs text-ink-muted hover:text-ink">← {archived ? "Office archive" : "Library"}</Link>
+        {pickFor && <Link href={`/app/projects/${pickFor.id}`} className="text-xs text-ink-muted hover:text-ink">← {pickFor.code} {pickFor.name}</Link>}
+      </div>
+      <Notice error={sp.error ? ERR[sp.error] ?? "Something went wrong." : undefined} ok={okWithPhotos} />
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] items-start">
+        <section className="space-y-3">
+          <div className="rounded-[24px] bg-surface border border-hairline shadow-card p-2.5">
+            <div className="relative aspect-[4/3] rounded-[16px] bg-matte overflow-hidden">
+              {photos[0] ? (
+                <Image src={photos[0]} alt={card.title} fill priority sizes="(max-width: 1024px) 100vw, 640px" className="object-contain p-8 mix-blend-multiply" />
+              ) : (
+                <span className="absolute inset-0 grid place-items-center font-display italic text-[19px] text-ink-muted">No photo yet</span>
+              )}
+            </div>
+          </div>
+          {photos.length > 1 && (
+            <ul className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+              {photos.slice(1).map((u) => (
+                <li key={u} className="relative aspect-square rounded-[12px] bg-matte overflow-hidden border border-hairline">
+                  <Image src={u} alt="" fill sizes="120px" className="object-contain p-2 mix-blend-multiply" />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="min-w-0">
+          <p className="eyebrow">{data.group ?? "Product"}</p>
+          <h1 className="page-title mt-2">{card.title}</h1>
+          <p className="mt-1.5 text-[15px] text-ink-secondary">{card.brand ? <>by {card.brand}</> : <span className="text-ink-muted">Brand not set</span>}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {archived && <span className="pill">Archived</span>}
+            {checks.length > 0 && <span className="pill pill-yellow">Check</span>}
+            {card.styleTags.map((t) => <span key={t} className="pill pill-neutral">{t}</span>)}
+          </div>
+
+          {checks.length > 0 && (
+            <div className="mt-5 rounded-[16px] border border-hairline bg-subtle px-4 py-3 text-sm">
+              <p>The card filler wasn&apos;t sure about the {checks.join(", ")}. Edit them, or confirm they&apos;re right.</p>
+              {perms.capture.canEdit && (
+                <div className="mt-3 flex gap-2">
+                  <Link href={`/app/library/${card.id}/edit`} className="btn-quiet">Edit</Link>
+                  <form action={acknowledgeChecks}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">They&apos;re right</button></form>
+                </div>
+              )}
+            </div>
+          )}
+
+          <dl className="mt-6 rounded-[24px] bg-surface border border-hairline shadow-card divide-y divide-[var(--border-hairline)] text-sm">
+            <Fact label="Client price" value={money(card.clientPrice)} strong note={card.isCustomPrice ? "Typed by hand" : FORMULA_LABEL[card.pricingFormulaType] + (card.pricingFormulaValue ? ` (${Number(card.pricingFormulaValue)}${card.pricingFormulaType === "trade_plus_fixed" ? "" : "%"})` : "")} />
+            <Fact label="Retail price" value={money(card.publicPrice)} />
+            <Fact label="Trade price" value={money(card.tradePrice)} />
+            <Fact label="Product code" value={card.skuCode} mono />
+            <Fact label="Dimensions" value={card.dimensionsText} />
+            <Fact label="Materials" value={card.materialsText} />
+            <Fact label="Finish or colour" value={card.finishSpecText} />
+            <Fact label="Supplier" value={supplier ? supplier.name : null}
+              link={supplier?.websiteUrl ?? undefined} />
+            <Fact label="Product page" value={source} link={card.sourceUrl ?? undefined} />
+          </dl>
+
+          {card.description && <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary whitespace-pre-line">{card.description}</p>}
+          {card.designerComments && (
+            <div className="mt-5 rounded-[16px] border border-hairline bg-subtle px-4 py-3">
+              <p className="eyebrow">Notes for the team</p>
+              <p className="mt-1.5 text-sm whitespace-pre-line">{card.designerComments}</p>
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-wrap gap-2">
+            {perms.capture.canEdit && !archived && <Link href={`/app/library/${card.id}/edit`} className="btn-quiet">Edit card</Link>}
+            {perms.capture.canDelete && (
+              archived ? (
+                <form action={restoreCard}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">Restore to the library</button></form>
+              ) : (
+                <form action={archiveCard}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">Move to the office archive</button></form>
+              )
+            )}
+          </div>
+        </section>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2 items-start">
+        <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
+          <div className="p-5 border-b border-hairline flex items-baseline justify-between">
+            <h2 className="section-title">In projects</h2>
+            <span className="text-xs text-ink-muted num">{data.links.length}</span>
+          </div>
+          {data.links.length === 0 ? (
+            <p className="p-5 text-sm text-ink-secondary">Not in any project yet.</p>
+          ) : (
+            <ul className="divide-y divide-[var(--border-hairline)]">
+              {data.links.map((l) => {
+                const areas = data.linkAreas.filter((a) => a.linkId === l.id).map((a) => a.name);
+                const removable = perms.capture.canDelete && l.projectStatus !== "completed" && (l.status === "dump" || l.status === "active");
+                return (
+                  <li key={l.id} className="px-5 py-3 flex items-center gap-3">
+                    <Link href={`/app/projects/${l.projectId}`} className="flex-1 min-w-0 hover:underline underline-offset-4">
+                      <p className="text-sm truncate"><span className="font-mono text-xs text-ink-muted mr-2">{l.code}</span>{l.name}</p>
+                      <p className="text-xs text-ink-muted mt-0.5">
+                        <span className="num">Quantity {Number(l.quantity)}</span>{areas.length > 0 ? ` · ${areas.join(", ")}` : " · Not placed in an area"}
+                      </p>
+                    </Link>
+                    <span className={STATUS_PILL[l.projectStatus]}>{STATUS_LABEL[l.projectStatus]}</span>
+                    {removable && (
+                      <form action={unlinkFromProject}>
+                        <input type="hidden" name="cardId" value={card.id} /><input type="hidden" name="linkId" value={l.id} />
+                        <button className="btn-quiet btn-danger">Remove</button>
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {perms.capture.canCreate && !archived && (
+            <div className={`p-5 border-t border-hairline ${pickFor ? "bg-subtle rounded-b-[24px]" : ""}`}>
+              <h3 className="text-sm font-medium mb-3">{pickFor ? `Add to ${pickFor.code} ${pickFor.name}` : "Add to a project"}</h3>
+              <AddToProject cardId={card.id} projects={data.projects} defaultProjectId={pickFor?.id ?? null} canPickAreas={perms.zones.canEdit} />
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
+          <div className="p-5 border-b border-hairline">
+            <h2 className="section-title">Activity</h2>
+            <p className="text-xs text-ink-muted mt-0.5">Every view and change, newest first.</p>
+          </div>
+          <ol className="divide-y divide-[var(--border-hairline)]">
+            {data.activity.map(({ log, code }) => (
+              <li key={log.id} className="px-5 py-2.5 flex gap-3 text-sm">
+                <span className="flex-1 min-w-0">
+                  <span className="text-ink">{log.actorLabel}</span>{" "}
+                  <span className="text-ink-secondary">{describe(log.eventType, log.metadata, code)}</span>
+                </span>
+                <LocalTime iso={log.createdAt.toISOString()} className="text-xs text-ink-muted whitespace-nowrap" />
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function describe(type: string, m: Record<string, unknown>, code: string | null): string {
+  switch (type) {
+    case "viewed": return "viewed the card";
+    case "created": return "added it to the library";
+    case "ai_extracted": return m.source === "screenshot" ? "had the card filled in from a screenshot" : "had the card filled in from the shop's page";
+    case "linked": {
+      const n = Number(m.rooms ?? 0);
+      return `added it to ${code ?? "a project"}${m.quantity ? `, quantity ${Number(m.quantity)}` : ""}${n ? `, in ${n} ${n === 1 ? "area" : "areas"}` : ""}`;
+    }
+    case "updated": {
+      if (m.removedFromProject) return `removed it from ${code ?? "a project"}`;
+      if (Array.isArray(m.checked)) return "confirmed the fields marked Check";
+      const fields = Array.isArray(m.fields) ? [...new Set(m.fields.map((f) => CHANGE_LABEL[String(f)]).filter(Boolean))] : [];
+      return fields.length ? `changed the ${fields.join(", ")}` : "edited the card";
+    }
+    case "archived": return "moved it to the office archive";
+    case "restored": return "restored it to the library";
+    default: return type.replace(/_/g, " ");
+  }
+}
+
+function Fact({ label, value, note, link, strong, mono }: {
+  label: string; value: string | null | undefined; note?: string; link?: string; strong?: boolean; mono?: boolean;
+}) {
+  return (
+    <div className="px-5 py-3 flex items-baseline gap-4">
+      <dt className="w-[120px] shrink-0 text-ink-muted">{label}</dt>
+      <dd className="flex-1 min-w-0">
+        {value ? (
+          link ? <a href={link} target="_blank" rel="noreferrer" className="underline underline-offset-2 break-words">{value}</a>
+            : <span className={`${strong ? "font-medium text-[15px]" : ""} ${mono ? "font-mono text-[13px]" : ""} num break-words`}>{value}</span>
+        ) : <span className="text-ink-muted">Not set</span>}
+        {note && value && <p className="text-xs text-ink-muted mt-0.5">{note}</p>}
+      </dd>
+    </div>
+  );
+}

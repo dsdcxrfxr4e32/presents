@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { count, eq, inArray } from "drizzle-orm";
+import { asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
 import { Notice } from "@/components/auth-card";
+import { ProductCard, type ProductCardData } from "@/components/product-card";
 import { NEXT_STATUS, ROLE_LABEL, STATUS_LABEL, STATUS_PILL, TRANSITION_LABEL } from "@/lib/projects";
 import {
   addTeamMember, addZone, changeStatus, deleteZone, moveZone, removeTeamMember, renameZone, startNextPhase, updateDetails,
@@ -23,6 +24,7 @@ const ERR: Record<string, string> = {
 const OK: Record<string, string> = {
   status: "Status updated.", details: "Details saved.", zone: "Areas updated.", zonedeleted: "Area removed.",
   team: "Team updated.", phase: "New phase created and linked to the previous project.",
+  product: "Product added to the project.",
 };
 const LOCK_NOTE = {
   upcoming: "Upcoming: you can collect products, set up areas and add documents. Quotes, RFQs, the BOQ and tracking unlock once the client signs and you make the project active.",
@@ -31,10 +33,10 @@ const LOCK_NOTE = {
 } as const;
 
 export default async function ProjectPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string; photos?: string }>;
 }) {
   const { id } = await params;
-  const { error, ok } = await searchParams;
+  const { error, ok, photos } = await searchParams;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const s = await requireSession();
   const perms = await getPermissions(s);
@@ -53,10 +55,23 @@ export default async function ProjectPage({ params, searchParams }: {
       ? await tx.select({ id: schema.projects.id, code: schema.projects.projectCode, name: schema.projects.name, status: schema.projects.status })
           .from(schema.projects).where(inArray(schema.projects.id, p.relatedProjectIds))
       : [];
-    return { p, zones, zoneItems, team, people: people.filter((u) => u.status !== "revoked"), related };
+    const items = perms.capture.canView
+      ? await tx.select({
+        link: schema.projectLinks, supplierName: schema.suppliers.name, groupName: schema.selectionGroups.name,
+      }).from(schema.projectLinks)
+        .innerJoin(schema.productCards, eq(schema.productCards.id, schema.projectLinks.productCardId))
+        .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.projectLinks.snapshotSupplierId))
+        .leftJoin(schema.selectionGroups, eq(schema.selectionGroups.id, schema.productCards.selectionGroupId))
+        .where(eq(schema.projectLinks.projectId, id)).orderBy(asc(schema.projectLinks.linkedAt))
+      : [];
+    const placements = items.length
+      ? await tx.select({ linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId }).from(schema.projectLinkZones)
+        .where(eq(schema.projectLinkZones.projectId, id))
+      : [];
+    return { p, zones, zoneItems, team, people: people.filter((u) => u.status !== "revoked"), related, items, placements };
   });
   if (!data) notFound();
-  const { p, zones, zoneItems, team, people, related } = data;
+  const { p, zones, zoneItems, team, people, related, items, placements } = data;
   const readOnly = p.status === "completed";
   const z_ = perms.zones;
   const itemsIn = (zoneId: string) => zoneItems.find((x) => x.zoneId === zoneId)?.n ?? 0;
@@ -91,8 +106,26 @@ export default async function ProjectPage({ params, searchParams }: {
         </div>
       </div>
 
-      <Notice error={error ? ERR[error] ?? "Something went wrong." : undefined} ok={ok ? OK[ok] : undefined} />
+      <Notice error={error ? ERR[error] ?? "Something went wrong." : undefined}
+        ok={ok ? `${OK[ok] ?? ""}${ok === "product" && photos === "failed" ? " Some photos couldn't be copied from the shop; add them on the product card." : ""}` || undefined : undefined} />
       {LOCK_NOTE[p.status] && <p className="text-sm text-ink-secondary rounded-[12px] bg-subtle border border-hairline px-4 py-3">{LOCK_NOTE[p.status]}</p>}
+
+      {perms.capture.canView && (
+        <ProductsByArea
+          projectId={p.id}
+          canAdd={perms.capture.canCreate && !readOnly}
+          zones={zones.map((zn) => ({ id: zn.id, name: zn.name }))}
+          items={items.map(({ link, supplierName, groupName }) => ({
+            linkId: link.id,
+            card: {
+              id: link.productCardId, title: link.snapshotTitle, brand: link.snapshotBrand, imageUrl: link.snapshotImageBlobUrl,
+              supplierName, groupName, currency: link.currency, clientPrice: link.snapshotClientPrice, publicPrice: link.snapshotPublicPrice,
+              needsCheck: false, quantity: link.quantity,
+            },
+          }))}
+          placements={placements}
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
@@ -201,5 +234,52 @@ export default async function ProjectPage({ params, searchParams }: {
         </div>
       </div>
     </div>
+  );
+}
+
+function ProductsByArea({ projectId, canAdd, zones, items, placements }: {
+  projectId: string;
+  canAdd: boolean;
+  zones: { id: string; name: string }[];
+  items: { linkId: string; card: ProductCardData }[];
+  placements: { linkId: string; zoneId: string }[];
+}) {
+  const groups = [
+    ...zones.map((zn) => ({ key: zn.id, name: zn.name, items: items.filter((it) => placements.some((pl) => pl.linkId === it.linkId && pl.zoneId === zn.id)) })),
+    { key: "none", name: "Not in an area yet", items: items.filter((it) => !placements.some((pl) => pl.linkId === it.linkId)) },
+  ].filter((g) => g.items.length > 0);
+  return (
+    <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
+      <div className="p-5 border-b border-hairline flex flex-wrap items-center gap-3">
+        <div className="flex-1 min-w-0">
+          <h2 className="section-title">Products</h2>
+          <p className="text-xs text-ink-muted mt-0.5 num">{items.length} {items.length === 1 ? "product" : "products"}{zones.length > 0 ? ", shown by area" : ""}</p>
+        </div>
+        {canAdd && (
+          <>
+            <Link href={`/app/library?to=${projectId}`} className="btn-quiet">From the library</Link>
+            <Link href={`/app/library/new?project=${projectId}`} className="btn-primary">Add product</Link>
+          </>
+        )}
+      </div>
+      {items.length === 0 ? (
+        <p className="p-5 text-sm text-ink-secondary">
+          No products yet. Paste a link to a product page and the card fills itself in, or pick something your studio has used before from the library.
+        </p>
+      ) : (
+        <div className="p-5 space-y-8">
+          {groups.map((g) => (
+            <div key={g.key}>
+              <h3 className="font-display text-[20px] leading-tight mb-3">{g.name} <span className="font-sans text-xs text-ink-muted num align-middle ml-1">{g.items.length}</span></h3>
+              <ul className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                {g.items.map((it) => (
+                  <li key={`${g.key}-${it.linkId}`}><ProductCard p={it.card} href={`/app/library/${it.card.id}`} /></li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
