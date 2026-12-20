@@ -113,7 +113,7 @@ export function CommandBar() {
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden className="shrink-0">
             <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
           </svg>
-          <span className="truncate">Search projects, products, suppliers, quotes</span>
+          <span className="truncate">Search projects, products, suppliers, quotes, documents</span>
         </span>
         <kbd className="font-mono text-[11px] border border-hairline rounded px-1.5 bg-surface shrink-0">{keys}</kbd>
       </button>
@@ -130,8 +130,8 @@ export function CommandBar() {
             <input ref={input} value={q} onKeyDown={onKeyDown}
               onChange={(e) => { setQ(e.target.value); if (!e.target.value.trim()) setAnswer(null); }}
               role="combobox" aria-expanded={rows.length > 0} aria-controls={`${uid}-list`} aria-autocomplete="list"
-              aria-activedescendant={rows.length ? optionId(current) : undefined} aria-label="Search projects, products, suppliers and quotes"
-              placeholder="Search projects, products, suppliers, quotes" maxLength={100} autoComplete="off" spellCheck={false}
+              aria-activedescendant={rows.length ? optionId(current) : undefined} aria-label="Search projects, products, suppliers, quotes and documents"
+              placeholder="Search projects, products, suppliers, quotes, documents" maxLength={100} autoComplete="off" spellCheck={false}
               className="flex-1 min-w-0 h-14 bg-transparent text-[15px] outline-none placeholder:text-ink-muted" data-search-input />
             {shown?.status === "loading" && <span className="text-xs text-ink-muted" aria-hidden data-searching>Searching…</span>}
           </div>

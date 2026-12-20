@@ -1,7 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import { schema, type withTenantContext } from "@/db";
 import type { Permissions } from "./access";
+import { tagLabel } from "./document-files";
 import { STATUS_LABEL, STATUS_PILL } from "./projects";
 import { QUOTE_STATUS } from "./quote-labels";
 import { formatDay } from "./tracking";
@@ -9,14 +10,14 @@ import { formatDay } from "./tracking";
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 
 /**
- * Global search (spec 4.10): projects, the product library and archive, suppliers (removed ones too) and quotes,
+ * Global search (spec 4.10): projects, the product library and archive, suppliers (removed ones too), quotes and project documents,
  * inside the studio only (the caller runs this in withTenantContext) and only in the parts each person may open.
  * Every word of the query has to appear somewhere in a result, in any of its fields and in any order.
  */
 
 export type SearchHit = { id: string; title: string; sub: string; href: string; badge?: { label: string; pill: string } };
 export type SearchGroup = {
-  kind: "projects" | "products" | "suppliers" | "quotes"; label: string; hits: SearchHit[]; more?: { label: string; href: string };
+  kind: "projects" | "products" | "suppliers" | "quotes" | "documents"; label: string; hits: SearchHit[]; more?: { label: string; href: string };
 };
 
 export const SEARCH_LIMIT = 5;
@@ -110,6 +111,25 @@ export async function searchStudio(tx: Tx, perms: Permissions, q: string): Promi
       hits: take(quotes).map((x) => ({
         id: x.id, title: x.number, sub: [x.supplier, x.code, formatDay(x.date)].join(" · "), href: `/app/projects/${x.projectId}/quotes/${x.id}`,
         badge: { label: QUOTE_STATUS[x.status].label, pill: QUOTE_STATUS[x.status].pill },
+      })),
+    });
+  }
+
+  // Documents on the projects' lists: by title, tag, project and the file name of any version.
+  if (perms.documents.canView) {
+    const D = schema.documents, V = schema.documentVersions, T = schema.documentTags;
+    const docs = await tx.select({ id: D.id, title: D.title, projectId: D.projectId, code: P.projectCode, tag: T.name, current: D.currentVersionNumber })
+      .from(D).innerJoin(P, eq(P.id, D.projectId)).innerJoin(T, eq(T.id, D.tagId))
+      .where(and(isNull(D.removedAt), everyWord(terms, (like) => [
+        ilike(D.title, like), ilike(T.name, like), ilike(P.projectCode, like), ilike(P.name, like),
+        sql`exists (select 1 from ${V} where ${V.documentId} = ${D.id} and ${V.filename} ilike ${like})`,
+      ])))
+      .orderBy(sql`(${D.title} ilike ${whole}) desc`, desc(D.updatedAt)).limit(SEARCH_LIMIT + 1);
+    if (docs.length) groups.push({
+      kind: "documents", label: "Documents",
+      hits: take(docs).map((d) => ({
+        id: d.id, title: d.title, href: `/app/projects/${d.projectId}/documents#doc-${d.id}`,
+        sub: [tagLabel(d.tag), d.code, d.current > 1 ? `Version ${d.current}` : null].filter(Boolean).join(" · "),
       })),
     });
   }

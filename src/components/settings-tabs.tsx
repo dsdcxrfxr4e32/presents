@@ -4,6 +4,7 @@ const TABS = [
   { key: "studio", href: "/app/settings/studio", label: "Studio" },
   { key: "team", href: "/app/settings/team", label: "Team" },
   { key: "notifications", href: "/app/settings/notifications", label: "Notifications" },
+  { key: "tags", href: "/app/settings/tags", label: "Document tags" },
 ] as const;
 
 export function SettingsTabs({ current }: { current: (typeof TABS)[number]["key"] }) {
