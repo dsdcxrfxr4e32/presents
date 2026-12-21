@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
@@ -8,6 +8,7 @@ import { getPermissions } from "@/lib/access";
 import { Notice } from "@/components/auth-card";
 import { ProductCard, type ProductCardData } from "@/components/product-card";
 import { ProjectTabs } from "@/components/project-tabs";
+import { ARCHIVED_LINK, LIVE_LINK } from "@/lib/project-archive";
 import { NEXT_STATUS, ROLE_LABEL, STATUS_LABEL, STATUS_PILL, TRANSITION_LABEL } from "@/lib/projects";
 import {
   addTeamMember, addZone, changeStatus, deleteZone, moveZone, removeTeamMember, renameZone, startNextPhase, updateDetails,
@@ -46,8 +47,11 @@ export default async function ProjectPage({ params, searchParams }: {
     const [p] = await tx.select().from(schema.projects).where(eq(schema.projects.id, id)).limit(1);
     if (!p) return null;
     const zones = await tx.select().from(schema.zones).where(eq(schema.zones.projectId, id)).orderBy(schema.zones.sortOrder, schema.zones.createdAt);
+    // Counts and lists show the products still in play; declined and replaced ones live in the Archive tab.
     const zoneItems = await tx.select({ zoneId: schema.projectLinkZones.zoneId, n: count() }).from(schema.projectLinkZones)
-      .where(eq(schema.projectLinkZones.projectId, id)).groupBy(schema.projectLinkZones.zoneId);
+      .innerJoin(schema.projectLinks, eq(schema.projectLinks.id, schema.projectLinkZones.projectLinkId))
+      .where(and(eq(schema.projectLinkZones.projectId, id), inArray(schema.projectLinks.linkStatus, [...LIVE_LINK])))
+      .groupBy(schema.projectLinkZones.zoneId);
     const team = await tx.select({ m: schema.projectTeamMembers, name: schema.users.fullName, email: schema.users.email })
       .from(schema.projectTeamMembers).innerJoin(schema.users, eq(schema.users.id, schema.projectTeamMembers.userId))
       .where(eq(schema.projectTeamMembers.projectId, id)).orderBy(schema.projectTeamMembers.createdAt);
@@ -63,16 +67,20 @@ export default async function ProjectPage({ params, searchParams }: {
         .innerJoin(schema.productCards, eq(schema.productCards.id, schema.projectLinks.productCardId))
         .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.projectLinks.snapshotSupplierId))
         .leftJoin(schema.selectionGroups, eq(schema.selectionGroups.id, schema.productCards.selectionGroupId))
-        .where(eq(schema.projectLinks.projectId, id)).orderBy(asc(schema.projectLinks.linkedAt))
+        .where(and(eq(schema.projectLinks.projectId, id), inArray(schema.projectLinks.linkStatus, [...LIVE_LINK]))).orderBy(asc(schema.projectLinks.linkedAt))
       : [];
+    const [{ n: archivedItems }] = perms.capture.canView
+      ? await tx.select({ n: count() }).from(schema.projectLinks)
+        .where(and(eq(schema.projectLinks.projectId, id), inArray(schema.projectLinks.linkStatus, [...ARCHIVED_LINK])))
+      : [{ n: 0 }];
     const placements = items.length
       ? await tx.select({ linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId }).from(schema.projectLinkZones)
         .where(eq(schema.projectLinkZones.projectId, id))
       : [];
-    return { p, zones, zoneItems, team, people: people.filter((u) => u.status !== "revoked"), related, items, placements };
+    return { p, zones, zoneItems, team, people: people.filter((u) => u.status !== "revoked"), related, items, placements, archivedItems };
   });
   if (!data) notFound();
-  const { p, zones, zoneItems, team, people, related, items, placements } = data;
+  const { p, zones, zoneItems, team, people, related, items, placements, archivedItems } = data;
   const readOnly = p.status === "completed";
   const z_ = perms.zones;
   const itemsIn = (zoneId: string) => zoneItems.find((x) => x.zoneId === zoneId)?.n ?? 0;
@@ -126,6 +134,7 @@ export default async function ProjectPage({ params, searchParams }: {
             },
           }))}
           placements={placements}
+          archivedItems={archivedItems}
         />
       )}
 
@@ -239,9 +248,10 @@ export default async function ProjectPage({ params, searchParams }: {
   );
 }
 
-function ProductsByArea({ projectId, canAdd, zones, items, placements }: {
+function ProductsByArea({ projectId, canAdd, zones, items, placements, archivedItems }: {
   projectId: string;
   canAdd: boolean;
+  archivedItems: number;
   zones: { id: string; name: string }[];
   items: { linkId: string; card: ProductCardData }[];
   placements: { linkId: string; zoneId: string }[];
@@ -255,7 +265,10 @@ function ProductsByArea({ projectId, canAdd, zones, items, placements }: {
       <div className="p-5 border-b border-hairline flex flex-wrap items-center gap-3">
         <div className="flex-1 min-w-0">
           <h2 className="section-title">Products</h2>
-          <p className="text-xs text-ink-muted mt-0.5 num">{items.length} {items.length === 1 ? "product" : "products"}{zones.length > 0 ? ", shown by area" : ""}</p>
+          <p className="text-xs text-ink-muted mt-0.5 num">
+            {items.length} {items.length === 1 ? "product" : "products"}{zones.length > 0 ? ", shown by area" : ""}
+            {archivedItems > 0 && <>{" · "}<Link href={`/app/projects/${projectId}/archive`} className="underline underline-offset-4 hover:text-ink" data-archive-count>{archivedItems} declined or replaced in the archive</Link></>}
+          </p>
         </div>
         {items.length > 0 && <Link href={`/app/projects/${projectId}/board`} className="btn-quiet">Open the board</Link>}
         {canAdd && (

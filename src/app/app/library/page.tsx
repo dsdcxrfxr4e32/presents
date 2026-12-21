@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, asc, count, desc, eq, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
@@ -47,7 +47,17 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
       ? await tx.select({ id: schema.projects.id, code: schema.projects.projectCode, name: schema.projects.name })
         .from(schema.projects).where(eq(schema.projects.id, pickFor)).limit(1)
       : [];
-    return { groups, group, cards, byGroup, active, archived, project };
+    // OD-03: an archived card shows the areas it was in, as grey read-only labels.
+    const pastAreas = archive && cards.length
+      ? await tx.selectDistinct({ cardId: schema.projectLinks.productCardId, code: schema.projects.projectCode, area: schema.zones.name })
+        .from(schema.projectLinkZones)
+        .innerJoin(schema.projectLinks, eq(schema.projectLinks.id, schema.projectLinkZones.projectLinkId))
+        .innerJoin(schema.zones, eq(schema.zones.id, schema.projectLinkZones.zoneId))
+        .innerJoin(schema.projects, eq(schema.projects.id, schema.projectLinks.projectId))
+        .where(inArray(schema.projectLinks.productCardId, cards.map((x) => x.card.id)))
+        .orderBy(asc(schema.projects.projectCode), asc(schema.zones.name))
+      : [];
+    return { groups, group, cards, byGroup, active, archived, project, pastAreas };
   });
 
   const total = data.byGroup.reduce((a, g) => a + g.n, 0);
@@ -129,6 +139,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
                 id: card.id, title: card.title, brand: card.brand, imageUrl: card.primaryImageBlobUrl,
                 supplierName, groupName, currency: card.currency, clientPrice: card.clientPrice, publicPrice: card.publicPrice,
                 needsCheck: Object.values(card.aiNeedsCheckFields ?? {}).some(Boolean), archived: card.status === "archived",
+                areaLabels: data.pastAreas.filter((a) => a.cardId === card.id).map((a) => `${a.code} · ${a.area}`),
               }} />
           ))}
         </div>

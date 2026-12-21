@@ -8,6 +8,7 @@ const TABS = [
   { key: "boq", label: "BOQ", path: "/boq" },
   { key: "tracking", label: "Tracking", path: "/tracking" },
   { key: "documents", label: "Documents", path: "/documents" },
+  { key: "archive", label: "Archive", path: "/archive" },
 ] as const;
 
 /** The project workspace tabs (spec 6.7). The current tab is marked for screen readers too. */

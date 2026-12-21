@@ -31,6 +31,9 @@ const ERR: Record<string, string> = {
   card_archived: "Archived products can't be added to projects. Restore it first.",
   in_use: "That project item has already been presented, quoted or ordered, so it stays in the project.",
 };
+/** A product out of play in a project, as its Archive tab lists it (spec 6.7). */
+const LINK_NOTE: Partial<Record<string, string>> = { rejected: "declined by the client", substituted: "replaced on the BOQ" };
+
 const CHANGE_LABEL: Record<string, string> = {
   title: "name", brand: "brand", skuCode: "product code", description: "description", dimensionsText: "dimensions",
   materialsText: "materials", finishSpecText: "finish", selectionGroupId: "group", styleTags: "style words", currency: "currency",
@@ -270,8 +273,15 @@ export default async function CardPage({ params, searchParams }: { params: Promi
                     <Link href={`/app/projects/${l.projectId}`} className="flex-1 min-w-0 hover:underline underline-offset-4">
                       <p className="text-sm truncate"><span className="font-mono text-xs text-ink-muted mr-2">{l.code}</span>{l.name}</p>
                       <p className="text-xs text-ink-muted mt-0.5">
-                        <span className="num">Quantity {Number(l.quantity)}</span>{areas.length > 0 ? ` · ${areas.join(", ")}` : " · Not placed in an area"}
+                        <span className="num">Quantity {Number(l.quantity)}</span>
+                        {archived ? (areas.length === 0 && " · Not placed in an area") : areas.length > 0 ? ` · ${areas.join(", ")}` : " · Not placed in an area"}
+                        {LINK_NOTE[l.status] && ` · ${LINK_NOTE[l.status]}`}
                       </p>
+                      {archived && areas.length > 0 && (
+                        <p className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Areas it was in" data-area-labels>
+                          {areas.map((a) => <span key={a} className="area-label">{a}</span>)}
+                        </p>
+                      )}
                     </Link>
                     <span className={STATUS_PILL[l.projectStatus]}>{STATUS_LABEL[l.projectStatus]}</span>
                     {removable && (
@@ -379,8 +389,8 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       return `${what}${price}${m.inUse ? ", now the price in use" : ", while a newer quote stays in use"}`;
     }
     case "ordered": case "shipped": case "delivered": return trackingText(type, m, code);
-    case "archived": return "moved it to the office archive";
-    case "restored": return "restored it to the library";
+    case "archived": return `moved it to the office archive${m.fromProject && code ? ` from the archive of ${code}` : ""}`;
+    case "restored": return m.putBack ? `put it back on the board${code ? ` of ${code}` : ""}` : "restored it to the library";
     default: return type.replace(/_/g, " ");
   }
 }

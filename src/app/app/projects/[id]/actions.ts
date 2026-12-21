@@ -7,6 +7,7 @@ import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { can } from "@/lib/access";
 import { NEXT_STATUS, type ProjectStatus } from "@/lib/projects";
+import { LIVE_LINK } from "@/lib/project-archive";
 import type { Action } from "@/lib/permissions";
 import { NEW_H, NEW_W, drawnRect, freeSpot, gridSlot, type Rect } from "@/lib/board-geometry";
 
@@ -36,7 +37,7 @@ async function boardRects(tx: Tx, projectId: string): Promise<Rect[]> {
     x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY,
   }).from(schema.projectLinkZones)
     .innerJoin(schema.projectLinks, eq(schema.projectLinks.id, schema.projectLinkZones.projectLinkId))
-    .where(and(eq(schema.projectLinkZones.projectId, projectId), inArray(schema.projectLinks.linkStatus, ["dump", "active", "approved"])))
+    .where(and(eq(schema.projectLinkZones.projectId, projectId), inArray(schema.projectLinks.linkStatus, [...LIVE_LINK])))
     .orderBy(schema.projectLinkZones.id);
   return frames.map((f) => drawnRect(f, placements));
 }
@@ -166,7 +167,10 @@ export async function deleteZone(form: FormData) {
   const result = await withTenantContext(s.firm.id, async (tx) => {
     const p = await project(tx, projectId);
     if (!p || p.status === "completed") return "archived";
-    const [{ n }] = await tx.select({ n: count() }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.zoneId, zoneId));
+    // Only products still in play hold an area; declined or replaced ones in the project archive don't.
+    const [{ n }] = await tx.select({ n: count() }).from(schema.projectLinkZones)
+      .innerJoin(schema.projectLinks, eq(schema.projectLinks.id, schema.projectLinkZones.projectLinkId))
+      .where(and(eq(schema.projectLinkZones.zoneId, zoneId), inArray(schema.projectLinks.linkStatus, [...LIVE_LINK])));
     if (n > 0) return "notempty";
     await tx.delete(schema.zones).where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId)));
     return "ok";

@@ -14,6 +14,8 @@ export type ProductCardData = {
   publicPrice: string | null;
   needsCheck: boolean;
   archived?: boolean;
+  /** For an archived card: the areas it was in, as grey read-only labels (OD-03). */
+  areaLabels?: string[];
   quantity?: string | null;
 };
 
@@ -45,6 +47,12 @@ export function ProductCard({ p, href }: { p: ProductCardData; href: string }) {
           </div>
         </dl>
         {p.groupName && <p className="mt-3"><span className="pill pill-neutral">{p.groupName}</span></p>}
+        {p.areaLabels && p.areaLabels.length > 0 && (
+          <p className="mt-2 flex flex-wrap gap-1.5" aria-label="Areas it was in" data-area-labels>
+            {p.areaLabels.slice(0, 4).map((a) => <span key={a} className="area-label">{a}</span>)}
+            {p.areaLabels.length > 4 && <span className="area-label num">+{p.areaLabels.length - 4}</span>}
+          </p>
+        )}
       </div>
     </Link>
   );
