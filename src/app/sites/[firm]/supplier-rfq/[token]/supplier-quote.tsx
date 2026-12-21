@@ -5,9 +5,9 @@ import { QuoteForm } from "@/components/quote-form";
 import type { QuoteDraft, QuoteSaveResult, SupplierItem } from "@/lib/quote-labels";
 
 /** The supplier's form, and the thank-you that replaces it once sent. The form stays filled in to change it. */
-export function SupplierQuote({ items, draft, currency, studioName, answeredAt, buttonClass, action }: {
+export function SupplierQuote({ items, draft, currency, studioName, answeredAt, buttonClass, action, quoteId, filePrefix, uploadUrl }: {
   items: SupplierItem[]; draft: QuoteDraft | null; currency: string; studioName: string; answeredAt: string | null; buttonClass: string;
-  action: (fd: FormData) => Promise<QuoteSaveResult>;
+  action: (fd: FormData) => Promise<QuoteSaveResult>; quoteId: string; filePrefix: string; uploadUrl: string;
 }) {
   const [sent, setSent] = useState(false);
   const [answered, setAnswered] = useState(answeredAt);
@@ -26,6 +26,7 @@ export function SupplierQuote({ items, draft, currency, studioName, answeredAt, 
           <p className="notice notice-ok mb-4" data-answered>You answered on <LocalTime iso={answered} />. Change anything below and send it again.</p>
         )}
         <QuoteForm items={items} draft={draft} currency={currency} action={action} audience="supplier" studioName={studioName}
+          quoteId={quoteId} filePrefix={filePrefix} uploadUrl={uploadUrl}
           submitLabel={answered ? "Send my changes" : "Send my quote"} buttonClass={buttonClass}
           onSaved={() => { setSent(true); setAnswered(new Date().toISOString()); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
       </div>

@@ -3,39 +3,13 @@ import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 import type { ParsedPage } from "./parse";
 import { CHECK_FIELDS, type CheckField } from "./fields";
+import { mockAiOn, withModel } from "../ai-models";
 
 /**
  * Paste-on-demand AI extraction (spec 4.2 step 3, 7.4). The model fills a product card from one
  * page or one screenshot and flags, per field, whether a person should check it. The contract is
  * { extracted, needsHumanCheck } with plain booleans: no confidence scores anywhere.
  */
-
-const PRIMARY_MODEL = process.env.AI_CAPTURE_MODEL || "anthropic/claude-sonnet-5.5";
-/**
- * While the team's AI Gateway account is on the free tier, the gateway refuses most models with a
- * 403. This model is served on the free tier, has vision and structured output, and keeps capture
- * working until credit is added; after that the primary model answers again without any change.
- */
-const FALLBACK_MODEL = process.env.AI_CAPTURE_FALLBACK_MODEL || "google/gemini-2.5-flash";
-const RESTRICTED_PAUSE_MS = 10 * 60_000;
-let primaryRestrictedUntil = 0;
-
-function isRestricted(e: unknown) {
-  const err = e as { statusCode?: number; message?: string; cause?: unknown } | null;
-  return err?.statusCode === 403 && /free tier|RestrictedModels/i.test(`${err.message ?? ""} ${String(err.cause ?? "")}`);
-}
-
-/** Tries the primary model, and the fallback when the gateway refuses the primary on the free tier. */
-async function withModel<T>(call: (model: string) => Promise<T>): Promise<T> {
-  if (Date.now() < primaryRestrictedUntil || PRIMARY_MODEL === FALLBACK_MODEL) return call(FALLBACK_MODEL);
-  try {
-    return await call(PRIMARY_MODEL);
-  } catch (e) {
-    if (!isRestricted(e)) throw e;
-    primaryRestrictedUntil = Date.now() + RESTRICTED_PAUSE_MS;
-    return call(FALLBACK_MODEL);
-  }
-}
 
 export type ExtractResult = { extraction: Extraction; model: string };
 
@@ -101,7 +75,7 @@ function pagePrompt(page: ParsedPage, groupSlugs: string[]) {
 
 /** Local development only (CAPTURE_MOCK_AI=1, never on Vercel): answers from the page's own JSON-LD. */
 async function devMockModel(page: ParsedPage | null, groupSlugs: string[]): Promise<LanguageModel | null> {
-  if (process.env.VERCEL === "1" || process.env.CAPTURE_MOCK_AI !== "1") return null;
+  if (!mockAiOn()) return null;
   const { MockLanguageModelV4 } = await import("ai/test");
   const p = (page?.jsonLd[0] ?? {}) as Record<string, unknown>;
   const offers = (Array.isArray(p.offers) ? p.offers[0] : p.offers) as Record<string, unknown> | undefined;

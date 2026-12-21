@@ -9,7 +9,7 @@ import { Notice } from "@/components/auth-card";
 import { LocalTime } from "@/components/local-time";
 import { getPermissions } from "@/lib/access";
 import { formatMoney } from "@/lib/money";
-import { FINISH, QUOTE_STATUS, SOURCE_LABEL } from "@/lib/quotes";
+import { checkList, FINISH, QUOTE_STATUS, SOURCE_LABEL } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { confirmQuoteAction, declineQuoteAction } from "../actions";
 
@@ -18,6 +18,7 @@ export const metadata = { title: "Quote · presents.design" };
 const OK: Record<string, string> = {
   confirmed: "Quote confirmed. Its prices, lead times and availability are now on the project's products where it is the newest quote.",
   entered: "Quote saved. Check it once more, then confirm it.", saved: "Changes saved.", declined: "Quote declined.",
+  from_email: "Quote read from the email. Check what the AI marked, then confirm it.",
 };
 const ERR: Record<string, string> = {
   permission: "You don't have permission to confirm or decline quotes. Ask your admin.", missing: "That quote no longer exists.",
@@ -27,6 +28,7 @@ const ERR: Record<string, string> = {
 
 const day = (d: string) => <LocalTime iso={`${d}T12:00:00Z`} withTime={false} />;
 const lineTotal = (price: string, qty: string) => (Math.round(Number(price) * 100 * Number(qty)) / 100).toFixed(2);
+const Check = () => <span className="pill pill-yellow ml-1.5 h-[18px] text-[11px] align-middle" data-check>Check</span>;
 
 /** One quote: what the supplier offered per product, and the confirm or decline step (spec 4.6 step 4). */
 export default async function QuotePage({ params, searchParams }: { params: Promise<{ id: string; qid: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
@@ -42,7 +44,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     const confirmer = alias(schema.users, "confirmer");
     const [quote] = await tx.select({
       id: q.id, number: q.quoteNumber, date: q.quoteDate, validUntil: q.validUntil, status: q.status, source: q.sourceChannel, notes: q.notes,
-      hasFile: q.sourceBlobUrl, confirmedAt: q.confirmedAt, confirmedBy: confirmer.fullName, rfqId: q.rfqId, updatedAt: q.updatedAt,
+      hasFile: q.sourceBlobUrl, checks: q.aiNeedsCheckFields, emailId: q.inboundEmailId, confirmedAt: q.confirmedAt, confirmedBy: confirmer.fullName, rfqId: q.rfqId, updatedAt: q.updatedAt,
       supplierId: q.supplierId, supplier: schema.suppliers.name, code: schema.projects.projectCode, projectName: schema.projects.name, projectStatus: schema.projects.status,
     }).from(q).innerJoin(schema.suppliers, eq(schema.suppliers.id, q.supplierId)).innerJoin(schema.projects, eq(schema.projects.id, q.projectId))
       .leftJoin(confirmer, eq(confirmer.id, q.confirmedBy)).where(and(eq(q.id, qid), eq(q.projectId, id))).limit(1);
@@ -50,7 +52,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     const l = schema.quoteLines, L = schema.projectLinks;
     const lines = await tx.select({
       id: l.id, linkId: l.projectLinkId, price: l.unitTradePrice, currency: l.currency, lead: l.leadTimeText, finish: l.finishStatus, note: l.finishNotes,
-      winning: l.isWinningLine, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, linkQty: L.quantity,
+      winning: l.isWinningLine, checks: l.aiNeedsCheckFields, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, linkQty: L.quantity,
     }).from(l).innerJoin(L, eq(L.id, l.projectLinkId)).where(eq(l.quoteId, qid)).orderBy(asc(L.snapshotTitle), asc(l.id));
     const items = quote.rfqId ? await tx.select({ linkId: schema.rfqItems.projectLinkId, title: schema.rfqItems.snapshotTitle, qty: schema.rfqItems.requestedQuantity })
       .from(schema.rfqItems).where(eq(schema.rfqItems.rfqId, quote.rfqId)) : [];
@@ -64,6 +66,11 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const unpriced = items.filter((it) => !lines.some((l) => l.linkId === it.linkId));
   const totals = new Map<string, number>();
   for (const l of lines) totals.set(l.currency, (totals.get(l.currency) ?? 0) + Number(lineTotal(l.price, qtyOf(l.linkId, l.linkQty))));
+  // Spec 4.6 step 4: what the AI marked to check, shown until the quote is confirmed or declined.
+  const quoteChecks = draft ? checkList(quote.checks) : [];
+  const lineChecks = new Map(lines.map((l) => [l.id, draft ? checkList(l.checks) : []]));
+  const marked = quoteChecks.length + [...lineChecks.values()].reduce((n, c) => n + c.length, 0);
+  const flagged = (lineId: string, field: string) => lineChecks.get(lineId)?.includes(field);
 
   return (
     <div className="max-w-[1040px] space-y-6">
@@ -74,8 +81,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <div className="flex-1 min-w-0">
             <h1 className="page-title"><Link href={`/app/suppliers/${quote.supplierId}`} className="hover:underline underline-offset-4">{quote.supplier}</Link></h1>
             <p className="text-sm text-ink-secondary mt-1.5">
-              Quote <span className="font-mono">{quote.number}</span> · {day(quote.date)}
-              {quote.validUntil && <> · valid until {day(quote.validUntil)}</>} · {SOURCE_LABEL[quote.source]}
+              Quote <span className="font-mono">{quote.number}</span>{quoteChecks.includes("reference") && <Check />} · {day(quote.date)}
+              {quote.validUntil && <> · valid until {day(quote.validUntil)}{quoteChecks.includes("validUntil") && <Check />}</>} · {SOURCE_LABEL[quote.source]}
+              {quote.emailId && perms.quotes.canView && <> · <Link href={`/app/inbox/${quote.emailId}`} className="underline underline-offset-4" data-quote-email>See the email</Link></>}
               {quote.rfqId && data.rfq && <> · for request <Link href={`/app/projects/${id}/quotes/requests/${quote.rfqId}`} className="font-mono underline underline-offset-4">{data.rfq.number}</Link></>}
             </p>
           </div>
@@ -83,6 +91,13 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         </div>
       </div>
       <Notice error={sp.error ? ERR[sp.error] ?? "Something went wrong." : undefined} ok={sp.ok ? OK[sp.ok] : undefined} />
+      {marked > 0 && (
+        <p className="text-sm text-ink-secondary" data-check-summary>
+          The AI read this quote from their {quote.source === "email_ai" ? "email" : "file"}. Compare {marked === 1 ? "the value" : `the ${marked} values`} marked{" "}
+          <span className="pill pill-yellow h-[18px] text-[11px] align-middle">Check</span> with what they sent before you confirm
+          {perms.quotes.canEdit && quote.rfqId ? <>, and <Link href={`/app/projects/${id}/quotes/${qid}/edit`} className="underline underline-offset-4">correct the quote</Link> where needed.</> : "."}
+        </p>
+      )}
 
       <section className="rounded-[24px] bg-surface border border-hairline shadow-card overflow-x-auto">
         <table className="w-full text-sm min-w-[760px]" data-quote-lines>
@@ -112,17 +127,17 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                   </div>
                 </td>
                 <td className="px-3 py-3 text-right num">{Number(qtyOf(l.linkId, l.linkQty))}</td>
-                <td className="px-3 py-3 text-right num">{formatMoney(l.price, l.currency)}</td>
+                <td className="px-3 py-3 text-right num whitespace-nowrap">{formatMoney(l.price, l.currency)}{flagged(l.id, "price") && <Check />}</td>
                 <td className="px-3 py-3 text-right num">{formatMoney(lineTotal(l.price, qtyOf(l.linkId, l.linkQty)), l.currency)}</td>
-                <td className="px-3 py-3 text-ink-secondary">{l.lead ?? "Not given"}</td>
-                <td className="px-5 py-3"><span className={FINISH[l.finish].pill}>{FINISH[l.finish].label}</span></td>
+                <td className="px-3 py-3 text-ink-secondary">{l.lead ?? "Not given"}{flagged(l.id, "lead") && <Check />}</td>
+                <td className="px-5 py-3 whitespace-nowrap"><span className={FINISH[l.finish].pill}>{FINISH[l.finish].label}</span>{flagged(l.id, "finish") && <Check />}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             {[...totals.entries()].map(([cur, sum]) => (
               <tr key={cur} className="border-t border-hairline">
-                <td className="px-5 py-3 text-ink-muted" colSpan={3}>Total in {cur}</td>
+                <td className="px-5 py-3 text-ink-muted" colSpan={3}>Total in {cur}{quoteChecks.includes("currency") && <Check />}</td>
                 <td className="px-3 py-3 text-right num font-medium" data-total={cur}>{formatMoney(sum.toFixed(2), cur)}</td>
                 <td colSpan={2} />
               </tr>

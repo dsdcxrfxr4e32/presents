@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
@@ -7,13 +8,17 @@ import { getPermissions } from "@/lib/access";
 import { logCard } from "@/lib/cards";
 import { randomToken, sha256 } from "@/lib/crypto";
 import { sendEmail } from "@/lib/email";
+import { StoredFileError, readStoredBytes, sniffQuoteFile } from "@/lib/blob";
+import { inboundReplyTo } from "@/lib/inbound-address";
+import { QUOTE_FILE_ERRORS } from "@/lib/quote-files";
+import { QuoteReadError, READ_MAX_BYTES, readQuotation } from "@/lib/quote-reading";
+import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";
 import {
-  REQUESTABLE, RFQ_TTL_MS, confirmQuote, localDay, nextRfqNumbers, quoteNotes, readQuantity, readQuoteFile, readQuoteForm, rfqSubject, rfqUrl,
-  writeQuoteLines, type QuoteFormError, type QuoteSaveResult,
+  REQUESTABLE, RFQ_TTL_MS, checkRecord, confirmQuote, draftFromReading, localDay, nextRfqNumbers, quoteNotes, readChecks, readQuantity, readQuoteForm,
+  readQuoteRefs, rfqSubject, rfqUrl, writeQuoteLines, type QuoteDraft, type QuoteFormError, type QuoteSaveResult,
 } from "@/lib/quotes";
 import { rfqMail } from "@/lib/rfq-email";
 import { requireSession } from "@/lib/session";
-import { storeImage } from "@/lib/storage";
 
 const UUID = z.string().uuid();
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
@@ -59,7 +64,9 @@ async function emailRfq(s: Session, rfqId: string, token: string): Promise<boole
   const mail = await withTenantContext(s.firm.id, (tx) => mailFor(tx, s, rfqId, token));
   if (!mail.to) return false;
   try {
-    await sendEmail({ to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, fromName: s.firm.name, replyTo: s.firm.contactEmail ?? s.user.email });
+    // Answers go to the request's own inbox address (OD-09) and to the studio, so the studio keeps a copy.
+    const studio = s.firm.contactEmail ?? s.user.email;
+    await sendEmail({ to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, fromName: s.firm.name, replyTo: inboundReplyTo(rfqId, studio) });
   } catch (e) {
     console.error("rfq email failed", rfqId, e instanceof Error ? e.message : e);
     return false;
@@ -230,43 +237,60 @@ async function quoteItems(tx: Tx, rfqId: string) {
   return tx.select({ id: i.id, linkId: i.projectLinkId, cardId: i.productCardId, title: i.snapshotTitle }).from(i).where(eq(i.rfqId, rfqId));
 }
 
-async function storeQuoteFile(firmId: string, rfqId: string, form: FormData): Promise<string | null | QuoteFormError> {
-  const file = await readQuoteFile(form);
-  if (!file || "error" in file) return file;
-  return storeImage(`firms/${firmId}/quotes/${rfqId}/quote.${file.ext}`, file.bytes, file.type);
+/** Checks a file the browser stored for this quote. A refused file is removed and the person is told why. */
+async function checkedFile(firmId: string, projectId: string, quoteId: string, fileUrl: string | null): Promise<StoredQuoteFile | null | QuoteFormError> {
+  if (!fileUrl) return null;
+  try {
+    return await readQuoteUpload(fileUrl, firmId, projectId, quoteId);
+  } catch (e) {
+    if (e instanceof QuoteFileRefused) return { error: QUOTE_FILE_ERRORS[e.code === "file" ? "failed" : e.code], field: "file" };
+    throw e;
+  }
 }
 
-/** Channel C (spec 4.6): a supplier answered by email or phone, and the designer types their quote in. */
+/**
+ * Channel C (spec 4.6): a supplier answered by email or phone, and the designer types their quote in, or lets the AI
+ * read their file first (readTheirQuote) and checks what it filled in. Either way it is saved as a quote to review.
+ */
 export async function enterQuote(projectId: string, rfqId: string, form: FormData): Promise<QuoteSaveResult> {
   const s = await requireSession();
   const perms = await getPermissions(s);
   if (!perms.quotes.canCreate) return { ok: false, error: "You don't have permission to add quotes. Ask your admin." };
   if (!UUID.safeParse(projectId).success || !UUID.safeParse(rfqId).success) return { ok: false, error: "That request no longer exists." };
+  const refs = readQuoteRefs(form);
+  if ("error" in refs) return { ok: false, ...refs };
   const items = await withTenantContext(s.firm.id, (tx) => quoteItems(tx, rfqId));
   const read = readQuoteForm(form, items);
   if ("error" in read) return { ok: false, ...read };
-  const file = await storeQuoteFile(s.firm.id, rfqId, form);
-  if (file && typeof file === "object") return { ok: false, ...file };
+  const checks = readChecks(form, items.map((i) => i.id));
+  const file = await checkedFile(s.firm.id, projectId, refs.quoteId, refs.fileUrl);
+  if (file && "error" in file) return { ok: false, ...file };
+  const fromAi = form.get("read") === "1";
   const id = await withTenantContext(s.firm.id, async (tx) => {
     const [r] = await tx.select({ number: schema.rfqs.rfqNumber, supplierId: schema.rfqs.supplierId, status: schema.rfqs.status, projectStatus: schema.projects.status })
       .from(schema.rfqs).innerJoin(schema.projects, eq(schema.projects.id, schema.rfqs.projectId))
       .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.projectId, projectId))).limit(1);
     if (!r) return { error: "That request no longer exists." };
     if (r.projectStatus !== "active") return { error: "Quotes can only be added while the project is active." };
+    const [taken] = await tx.select({ id: schema.quotes.id }).from(schema.quotes).where(eq(schema.quotes.id, refs.quoteId)).limit(1);
+    if (taken) return { error: "This quote is saved already. Open it from the Quotes tab." };
     const [q] = await tx.insert(schema.quotes).values({
-      firmId: s.firm.id, projectId, supplierId: r.supplierId, rfqId, quoteNumber: read.data.reference ?? r.number,
-      quoteDate: localDay(String(form.get("localDate") ?? "")), validUntil: read.data.validUntil, sourceChannel: "manual_entry",
-      status: "draft_ai_review", sourceBlobUrl: typeof file === "string" ? file : null, notes: quoteNotes(read.data, items), createdBy: s.user.id,
+      id: refs.quoteId, firmId: s.firm.id, projectId, supplierId: r.supplierId, rfqId, quoteNumber: read.data.reference ?? r.number,
+      quoteDate: localDay(String(form.get("localDate") ?? "")), validUntil: read.data.validUntil, sourceChannel: fromAi ? "direct_upload" : "manual_entry",
+      status: "draft_ai_review", sourceBlobUrl: file?.url ?? null, notes: quoteNotes(read.data, items), createdBy: s.user.id,
+      aiNeedsCheckFields: fromAi ? checkRecord(checks.quote) : {},
     }).returning({ id: schema.quotes.id });
-    await writeQuoteLines(tx, s.firm.id, q.id, read.data, items);
+    await writeQuoteLines(tx, s.firm.id, q.id, read.data, items, fromAi ? checks.lines : {});
     if (r.status !== "closed") await tx.update(schema.rfqs).set({ status: "replied", updatedAt: new Date() }).where(eq(schema.rfqs.id, rfqId));
     return { id: q.id };
   });
   if ("error" in id) return { ok: false, error: id.error ?? "That didn't save." };
-  redirect(`/app/projects/${projectId}/quotes/${id.id}?ok=entered`);
+  const saved = id.id, keep = file?.url ?? null;
+  after(() => tidyQuoteFolder(s.firm.id, projectId, saved, keep));
+  redirect(`/app/projects/${projectId}/quotes/${saved}?ok=entered`);
 }
 
-/** A quote waiting for review can be corrected before it is confirmed. */
+/** A quote waiting for review can be corrected before it is confirmed. A new file replaces the old one. */
 export async function updateQuote(projectId: string, quoteId: string, form: FormData): Promise<QuoteSaveResult> {
   const s = await requireSession();
   const perms = await getPermissions(s);
@@ -281,19 +305,74 @@ export async function updateQuote(projectId: string, quoteId: string, form: Form
   if (head.status !== "draft_ai_review") return { ok: false, error: "Only a quote waiting for review can be changed." };
   const read = readQuoteForm(form, head.items);
   if ("error" in read) return { ok: false, ...read };
-  const file = await storeQuoteFile(s.firm.id, head.rfqId, form);
-  if (file && typeof file === "object") return { ok: false, ...file };
+  const checks = readChecks(form, head.items.map((i) => i.id));
+  const fileUrl = String(form.get("fileUrl") ?? "").trim() || null;
+  const file = await checkedFile(s.firm.id, projectId, quoteId, fileUrl);
+  if (file && "error" in file) return { ok: false, ...file };
   const done = await withTenantContext(s.firm.id, async (tx) => {
     const [q] = await tx.update(schema.quotes).set({
       quoteNumber: read.data.reference ?? undefined, validUntil: read.data.validUntil, notes: quoteNotes(read.data, head.items),
-      ...(typeof file === "string" ? { sourceBlobUrl: file } : {}), updatedAt: new Date(),
+      ...(file ? { sourceBlobUrl: file.url } : {}), aiNeedsCheckFields: checkRecord(checks.quote), updatedAt: new Date(),
     }).where(and(eq(schema.quotes.id, quoteId), eq(schema.quotes.status, "draft_ai_review"))).returning({ id: schema.quotes.id });
     if (!q) return false;
-    await writeQuoteLines(tx, s.firm.id, quoteId, read.data, head.items);
+    await writeQuoteLines(tx, s.firm.id, quoteId, read.data, head.items, checks.lines);
     return true;
   });
   if (!done) return { ok: false, error: "Only a quote waiting for review can be changed." };
+  if (file && head.file && head.file !== file.url) await discardQuoteFile(head.file, s.firm.id);
+  const keep = file?.url ?? head.file;
+  after(() => tidyQuoteFolder(s.firm.id, projectId, quoteId, keep));
   redirect(`/app/projects/${projectId}/quotes/${quoteId}?ok=saved`);
+}
+
+export type ReadResult =
+  | { ok: true; draft: QuoteDraft; filled: number; total: number; others: string[] }
+  | { ok: false; error: string; fileUrl: string | null };
+
+/**
+ * Spec 4.6 channel C with AI: the designer uploads the supplier's PDF or photo and the AI fills in the quote form,
+ * marking what to check. Nothing is saved until the designer saves the form; the file stays attached either way.
+ */
+export async function readTheirQuote(projectId: string, rfqId: string, quoteId: string, fileUrl: string): Promise<ReadResult> {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.quotes.canCreate) return { ok: false, error: "You don't have permission to add quotes. Ask your admin.", fileUrl: null };
+  if (![projectId, rfqId, quoteId].every((x) => UUID.safeParse(x).success)) return { ok: false, error: "That request no longer exists.", fileUrl: null };
+  const file = await checkedFile(s.firm.id, projectId, quoteId, fileUrl);
+  if (!file) return { ok: false, error: QUOTE_FILE_ERRORS.failed, fileUrl: null };
+  if ("error" in file) return { ok: false, error: file.error, fileUrl: null };
+  const data = await withTenantContext(s.firm.id, async (tx) => {
+    const [r] = await tx.select({ supplier: schema.suppliers.name, status: schema.projects.status, currency: schema.projects.defaultCurrency })
+      .from(schema.rfqs).innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.rfqs.supplierId)).innerJoin(schema.projects, eq(schema.projects.id, schema.rfqs.projectId))
+      .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.projectId, projectId))).limit(1);
+    if (!r) return null;
+    const i = schema.rfqItems;
+    const items = await tx.select({ id: i.id, title: i.snapshotTitle, sku: i.snapshotSkuCode, quantity: i.requestedQuantity, notes: i.notes })
+      .from(i).where(eq(i.rfqId, rfqId)).orderBy(asc(i.snapshotTitle), asc(i.id));
+    return { ...r, items };
+  });
+  if (!data) return { ok: false, error: "That request no longer exists.", fileUrl: null };
+  if (data.status !== "active") return { ok: false, error: "Quotes can only be added while the project is active.", fileUrl: null };
+  const keep = (error: string): ReadResult => ({ ok: false, error: `${error} The file stays attached, so you can type the prices in below.`, fileUrl: file.url });
+  if (file.size > READ_MAX_BYTES) return keep("This file is too large for the AI to read (over 14 MB).");
+  try {
+    const bytes = await readStoredBytes(file.url, READ_MAX_BYTES);
+    const type = sniffQuoteFile(bytes);
+    if (!type) {
+      await discardQuoteFile(file.url, s.firm.id);
+      return { ok: false, error: QUOTE_FILE_ERRORS.type, fileUrl: null };
+    }
+    const reading = await readQuotation({
+      files: [{ bytes, mediaType: type }], items: data.items, supplierName: data.supplier, defaultCurrency: data.currency ?? s.firm.defaultCurrency, hint: file.url,
+    });
+    const filled = Object.values(reading.lines).filter((l) => l.price).length;
+    if (!filled) return keep("The AI found no prices for these products in the file.");
+    return { ok: true, draft: draftFromReading(reading, data.items, file.url), filled, total: data.items.length, others: reading.others };
+  } catch (e) {
+    if (e instanceof QuoteReadError && e.code === "too_big") return keep("This file is too large for the AI to read (over 14 MB).");
+    console.error("quote reading failed", rfqId, e instanceof StoredFileError ? `file: ${e.message}` : e instanceof Error ? e.message : e);
+    return keep("The AI couldn't read the file just now. Try again in a minute.");
+  }
 }
 
 const CONFIRM_ERRORS = { missing: "missing", not_draft: "decided", project_locked: "locked", no_lines: "empty" } as const;

@@ -6,6 +6,8 @@ import { LocalTime } from "@/components/local-time";
 import { StudioFooter, StudioMark } from "@/components/studio-mark";
 import { brandColor } from "@/lib/brand";
 import { firmSlugFromHost } from "@/lib/hosts";
+import { uuidv7 } from "uuidv7";
+import { quoteFilePrefix } from "@/lib/quote-files";
 import { loadSupplierView, resolveRfqToken } from "@/lib/quotes";
 import { submitSupplierQuote } from "./actions";
 import { SupplierQuote } from "./supplier-quote";
@@ -39,6 +41,8 @@ export default async function SupplierRfqPage({ params }: { params: Params }) {
   const band = brandColor(studio.color);
   const brandStyle = band ? ({ "--brand": band } as React.CSSProperties) : undefined;
   const supplierName = v.supplier?.name ?? "you";
+  // Their answer's id: the one still open to changes, or a new one. Their file goes into its folder (spec 7.3).
+  const quoteId = v.draftQuoteId ?? uuidv7();
 
   return (
     <main className="min-h-dvh flex flex-col" style={brandStyle}>
@@ -67,7 +71,8 @@ export default async function SupplierRfqPage({ params }: { params: Params }) {
       <div className="mx-auto w-full max-w-[720px] px-4 sm:px-8 pt-8 flex-1">
         {v.state === "open" ? (
           <SupplierQuote items={v.items} draft={v.draft} currency={v.draft?.currency ?? v.currency} studioName={studio.name}
-            answeredAt={v.answeredAt} buttonClass={band ? "btn-primary btn-brand" : "btn-primary"} action={submitSupplierQuote.bind(null, token)} />
+            answeredAt={v.answeredAt} buttonClass={band ? "btn-primary btn-brand" : "btn-primary"} action={submitSupplierQuote.bind(null, token)}
+            quoteId={quoteId} filePrefix={quoteFilePrefix(r.firmId, r.projectId, quoteId)} uploadUrl={`/supplier-rfq/${token}/upload`} />
         ) : (
           <div className="rounded-[24px] bg-surface border border-hairline shadow-card px-6 py-10 text-center" data-closed={v.state}>
             <h2 className="font-display text-[30px] leading-tight">{v.state === "confirmed" ? "Thank you" : v.state === "expired" ? "This link has expired" : "This request is closed"}</h2>

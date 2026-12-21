@@ -5,41 +5,68 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
 import { getPermissions } from "@/lib/access";
+import { isBlobUrl, isDevBlobPath } from "@/lib/blob";
+import { disposition, PRIVATE_FILE_HEADERS } from "@/lib/file-response";
+import { QUOTE_FILE_TYPES, quoteFileLabel, quoteFileType } from "@/lib/quote-files";
 import { getSession } from "@/lib/session";
+
+const notFound = () => new NextResponse("Not found", { status: 404, headers: PRIVATE_FILE_HEADERS });
 
 /**
  * A supplier's quote file, for the studio's team only (spec 7.3: sensitive files go through an authenticated route).
  * The stored address never reaches the browser, so trade prices in the file stay inside the studio.
  */
-export async function GET(_req: Request, { params }: { params: Promise<{ qid: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ qid: string }> }) {
   const { qid } = await params;
-  if (!z.string().uuid().safeParse(qid).success) return new NextResponse("Not found", { status: 404 });
+  if (!z.string().uuid().safeParse(qid).success) return notFound();
   const s = await getSession();
-  if (!s) return new NextResponse("Not found", { status: 404 });
+  if (!s) return notFound();
   const perms = await getPermissions(s);
-  if (!perms.quotes.canView && !perms.rfq.canView) return new NextResponse("Not found", { status: 404 });
-  const url = await withTenantContext(s.firm.id, async (tx) => {
-    const [q] = await tx.select({ file: schema.quotes.sourceBlobUrl }).from(schema.quotes).where(eq(schema.quotes.id, qid)).limit(1);
-    return q?.file ?? null;
+  if (!perms.quotes.canView && !perms.rfq.canView) return notFound();
+  const found = await withTenantContext(s.firm.id, async (tx) => {
+    const [q] = await tx.select({ file: schema.quotes.sourceBlobUrl, emailId: schema.quotes.inboundEmailId }).from(schema.quotes).where(eq(schema.quotes.id, qid)).limit(1);
+    if (!q?.file) return null;
+    // A file that came with an email keeps the name it came with.
+    const [m] = q.emailId ? await tx.select({ files: schema.inboundEmails.attachmentBlobUrls }).from(schema.inboundEmails).where(eq(schema.inboundEmails.id, q.emailId)).limit(1) : [];
+    return { url: q.file, name: m?.files.find((f) => f.url === q.file)?.filename ?? null };
   });
-  if (!url) return new NextResponse("Not found", { status: 404 });
+  if (!found) return notFound();
+  const url = found.url;
+  const name = found.name || quoteFileLabel(url);
   let body: BodyInit;
-  if (/^https:\/\//.test(url)) {
-    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-    if (!res.ok || !res.body) return new NextResponse("Not found", { status: 404 });
-    body = res.body;
-  } else if (process.env.VERCEL !== "1" && url.startsWith("/_dev-blob/") && !url.includes("..")) {
+  let stored: string | null = null;
+  let length: string | null = null;
+  if (isDevBlobPath(url)) {
     // Local development keeps files under public/_dev-blob instead of Blob storage.
-    body = new Uint8Array(await readFile(path.join(process.cwd(), "public", url)).catch(() => Buffer.alloc(0)));
+    const bytes = await readFile(path.join(process.cwd(), "public", url)).catch(() => null);
+    if (!bytes) return notFound();
+    body = new Uint8Array(bytes);
+  } else if (isBlobUrl(url)) {
+    const started = new AbortController();
+    const timer = setTimeout(() => started.abort(), 20_000);
+    let res: Response;
+    try {
+      res = await fetch(url, { cache: "no-store", signal: AbortSignal.any([started.signal, req.signal]) });
+    } catch {
+      return notFound();
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok || !res.body) return notFound();
+    body = res.body;
+    stored = res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? null;
+    length = res.headers.get("content-length");
   } else {
-    return new NextResponse("Not found", { status: 404 });
+    return notFound();
   }
-  const pdf = url.toLowerCase().split("?")[0].endsWith(".pdf");
-  const type = pdf ? "application/pdf" : url.toLowerCase().includes(".png") ? "image/png" : "image/jpeg";
-  return new NextResponse(body, {
-    headers: {
-      "Content-Type": type, "Content-Disposition": `inline; filename="quote.${pdf ? "pdf" : type === "image/png" ? "png" : "jpg"}"`,
-      "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-    },
-  });
+
+  // Only the three kinds of quote file open in the browser; anything else is handed over as a download.
+  const type = stored && (QUOTE_FILE_TYPES as readonly string[]).includes(stored) ? stored : quoteFileType({ type: "", name });
+  const headers: Record<string, string> = {
+    ...PRIVATE_FILE_HEADERS,
+    "Content-Type": type ?? "application/octet-stream",
+    "Content-Disposition": disposition(type ? "inline" : "attachment", name),
+  };
+  if (length && /^\d+$/.test(length)) headers["Content-Length"] = length;
+  return new NextResponse(body, { headers });
 }

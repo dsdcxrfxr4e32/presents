@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { withTenantContext } from "@/db";
+import { getPermissions } from "@/lib/access";
+import { repliesToSortCount } from "@/lib/inbox";
 import { unreadCount } from "@/lib/notifications";
 import { requireSession } from "@/lib/session";
 import { signOut } from "@/app/login/actions";
@@ -14,8 +16,14 @@ const NAV = [
 ];
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const { user, firm } = await requireSession();
-  const unread = await withTenantContext(firm.id, (tx) => unreadCount(tx, user.id));
+  const session = await requireSession();
+  const { user, firm } = session;
+  const perms = await getPermissions(session);
+  const seesQuotes = perms.quotes.canView || perms.rfq.canView;
+  const { unread, toSort } = await withTenantContext(firm.id, async (tx) => ({
+    unread: await unreadCount(tx, user.id),
+    toSort: seesQuotes ? await repliesToSortCount(tx) : 0,
+  }));
   return (
     <div className="min-h-screen flex">
       <aside className="w-[232px] shrink-0 border-r border-hairline bg-surface flex flex-col">
@@ -33,7 +41,13 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         </div>
         <nav className="p-2 flex-1 space-y-0.5">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">{n.label}</Link>
+            <Link key={n.href} href={n.href} className="flex items-center rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">
+              <span className="flex-1">{n.label}</span>
+              {n.href === "/app/inbox" && toSort > 0 && (
+                <span className="min-w-[20px] h-[18px] px-1.5 rounded-full bg-[var(--pill-yellow-bg)] text-[var(--pill-yellow-ink)] text-[11px] font-semibold grid place-items-center num"
+                  aria-label={`${toSort} to sort`} data-inbox-count>{toSort > 99 ? "99+" : toSort}</span>
+              )}
+            </Link>
           ))}
           {user.role === "admin" && (
             <Link href="/app/settings/studio" className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">Settings</Link>

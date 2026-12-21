@@ -22,6 +22,13 @@
       "when": 1797797321990,
       "tag": "0002_board_positions",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797811812673,
+      "tag": "0003_inbound_inbox",
+      "breakpoints": true
     }
   ]
 }

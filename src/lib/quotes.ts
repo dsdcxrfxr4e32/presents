@@ -6,7 +6,9 @@ import { logCard } from "./cards";
 import { sha256 } from "./crypto";
 import { firmUrl } from "./hosts";
 import { clientPrice, parseMoney, type Formula } from "./money";
-import { FINISHES, QUOTE_FILE_MAX, parseLeadTime, type Finish, type QuoteDraft, type SupplierItem } from "./quote-labels";
+import { FINISHES, LINE_CHECKS, QUOTE_CHECKS, parseLeadTime, type CheckFields, type Finish, type QuoteDraft, type SupplierItem } from "./quote-labels";
+import { quoteFileLabel } from "./quote-files";
+import type { QuoteReading } from "./quote-reading";
 import type { requireSession } from "./session";
 
 export * from "./quote-labels";
@@ -99,7 +101,7 @@ export async function loadSupplierView(r: RfqToken) {
       const byLink = await tx.select({ id: i.id, linkId: i.projectLinkId }).from(i).where(eq(i.rfqId, r.id));
       draft = {
         currency: lines[0]?.currency ?? p?.currency ?? f.currency, reference: last.number === r.number ? "" : last.number,
-        validUntil: last.validUntil ?? "", notes: last.notes ?? "", fileName: last.file ? fileLabel(last.file) : null,
+        validUntil: last.validUntil ?? "", notes: last.notes ?? "", fileName: last.file ? quoteFileLabel(last.file) : null,
         lines: Object.fromEntries(byLink.map((it) => {
           const line = lines.find((x) => x.linkId === it.linkId);
           return [it.id, { price: line?.price ?? "", lead: line?.lead ?? "", finish: line?.finish ?? "", note: line?.note ?? "" }];
@@ -111,12 +113,12 @@ export async function loadSupplierView(r: RfqToken) {
       studio: f, supplier: sup, projectCode: p?.code ?? "", currency: p?.currency ?? f.currency, items, draft, state,
       requestedAt: (rfq?.sentAt ?? rfq?.createdAt ?? new Date()).toISOString(), message: rfq?.message ?? null,
       answeredAt: last?.updatedAt.toISOString() ?? null, lastStatus: last?.status ?? null,
+      /** The supplier's answer that is still open to changes; their file goes in its folder. */
+      draftQuoteId: last?.status === "draft_ai_review" ? last.id : null,
     };
   });
 }
 
-/** "…/quote-a1b2.pdf" -> "quote.pdf"; the stored name carries a random suffix. */
-export const fileLabel = (url: string) => (url.toLowerCase().split("?")[0].endsWith(".pdf") ? "quote.pdf" : "quote image");
 
 /* ---------- reading a quote form (supplier page and team entry share it) ---------- */
 
@@ -168,27 +170,50 @@ export function readQuoteForm(form: FormData, items: Array<{ id: string; title: 
   return { data: { currency, reference: reference || null, validUntil: validUntil || null, notes: notes || null, lines, unpriced } };
 }
 
-/** The optional file with the quote: a PDF, JPEG or PNG, recognised by its first bytes rather than its name. */
-export async function readQuoteFile(form: FormData): Promise<{ bytes: Uint8Array; ext: "pdf" | "jpg" | "png"; type: string } | null | QuoteFormError> {
-  const f = form.get("file");
-  if (!(f instanceof File) || f.size === 0) return null;
-  if (f.size > QUOTE_FILE_MAX) return { error: "The file is larger than 4 MB. Send a smaller PDF or photo.", field: "file" };
-  const bytes = new Uint8Array(await f.arrayBuffer());
-  const head = Array.from(bytes.slice(0, 8));
-  if (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) return { bytes, ext: "pdf", type: "application/pdf" };
-  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return { bytes, ext: "jpg", type: "image/jpeg" };
-  if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) return { bytes, ext: "png", type: "image/png" };
-  return { error: "Attach a PDF, JPEG or PNG file.", field: "file" };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The quote's own id (its file's folder) and the address of a file the browser stored for it, if any. */
+export function readQuoteRefs(form: FormData): { quoteId: string; fileUrl: string | null } | QuoteFormError {
+  const quoteId = String(form.get("quoteId") ?? "");
+  if (!UUID_RE.test(quoteId)) return { error: "This page is out of date. Reload it and try again." };
+  const fileUrl = String(form.get("fileUrl") ?? "").trim();
+  return { quoteId: quoteId.toLowerCase(), fileUrl: fileUrl || null };
 }
 
+/** The fields still marked for checking, as the form sends them back: only known products and field names. */
+export function readChecks(form: FormData, itemIds: string[]): { lines: CheckFields; quote: string[] } {
+  let raw: unknown = null;
+  try { raw = JSON.parse(String(form.get("checks") ?? "{}")); } catch { raw = null; }
+  const lines: CheckFields = {};
+  let quote: string[] = [];
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (!Array.isArray(v)) continue;
+      const names = v.map(String);
+      if (k === "quote") quote = (QUOTE_CHECKS as readonly string[]).filter((f) => names.includes(f));
+      else if (itemIds.includes(k)) {
+        const keep = (LINE_CHECKS as readonly string[]).filter((f) => names.includes(f));
+        if (keep.length) lines[k] = keep;
+      }
+    }
+  }
+  return { lines, quote };
+}
+
+/** Flags as the database keeps them (spec 2.5.4 ai_needs_check_fields): { price: true, lead: true }. */
+export const checkRecord = (fields: string[] | undefined) => Object.fromEntries((fields ?? []).map((f) => [f, true])) as Record<string, boolean>;
+export const checkList = (rec: Record<string, boolean> | null | undefined) => Object.entries(rec ?? {}).filter(([, v]) => v).map(([k]) => k);
+
 /** Writes the quote's lines for the request's products, replacing any it had (a draft is edited as a whole). */
-export async function writeQuoteLines(tx: Tx, firmId: string, quoteId: string, input: QuoteInput, items: Array<{ id: string; linkId: string; cardId: string }>) {
+export async function writeQuoteLines(
+  tx: Tx, firmId: string, quoteId: string, input: QuoteInput, items: Array<{ id: string; linkId: string; cardId: string }>, checks: CheckFields = {},
+) {
   await tx.delete(schema.quoteLines).where(eq(schema.quoteLines.quoteId, quoteId));
   const rows = input.lines.flatMap((l) => {
     const it = items.find((x) => x.id === l.itemId);
     return it ? [{
       firmId, quoteId, projectLinkId: it.linkId, productCardId: it.cardId, unitTradePrice: l.price, currency: input.currency,
-      leadTimeDays: l.leadDays, leadTimeText: l.lead, finishStatus: l.finish, finishNotes: l.note,
+      leadTimeDays: l.leadDays, leadTimeText: l.lead, finishStatus: l.finish, finishNotes: l.note, aiNeedsCheckFields: checkRecord(checks[it.id]),
     }] : [];
   });
   if (rows.length) await tx.insert(schema.quoteLines).values(rows);
@@ -276,4 +301,33 @@ export function readQuantity(raw: string, fallback: string): string | null {
   if (!v) return fallback;
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(v) || Number(v) <= 0) return null;
   return Number(v).toFixed(2);
+}
+
+/* ---------- a quote the AI read (spec 4.6 channels A and C) ---------- */
+
+/** The quote form's starting values from what the AI read. Every field stays editable before saving. */
+export function draftFromReading(r: QuoteReading, items: Array<{ id: string }>, fileUrl: string | null): QuoteDraft {
+  return {
+    currency: r.currency ?? "", reference: r.reference ?? "", validUntil: r.validUntil ?? "", notes: r.notes ?? "",
+    fileName: fileUrl ? quoteFileLabel(fileUrl) : null, fileUrl,
+    lines: Object.fromEntries(items.map((it) => [it.id, r.lines[it.id] ?? { price: "", lead: "", finish: "", note: "" }])),
+    check: r.check,
+  };
+}
+
+/** What a read quote saves as, when no person fills in the form (an email reply). Null when nothing was priced. */
+export function inputFromReading(r: QuoteReading, items: Array<{ id: string; title: string }>, fallbackCurrency: string): QuoteInput | null {
+  const lines: QuoteInput["lines"] = [];
+  const unpriced: QuoteInput["unpriced"] = [];
+  for (const it of items) {
+    const l = r.lines[it.id];
+    if (!l) continue;
+    if (!l.price) {
+      if (l.note || l.finish === "red") unpriced.push({ itemId: it.id, note: l.note || "Can't supply it." });
+      continue;
+    }
+    lines.push({ itemId: it.id, price: l.price, lead: l.lead || null, leadDays: l.lead ? parseLeadTime(l.lead) : null, finish: l.finish || "yellow", note: l.note || null });
+  }
+  if (!lines.length) return null;
+  return { currency: r.currency ?? fallbackCurrency, reference: r.reference, validUntil: r.validUntil, notes: r.notes, lines, unpriced };
 }

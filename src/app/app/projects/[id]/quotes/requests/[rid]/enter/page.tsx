@@ -3,14 +3,16 @@ import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
-import { QuoteForm } from "@/components/quote-form";
+import { uuidv7 } from "uuidv7";
+import { TeamQuoteEntry } from "@/components/team-quote-entry";
 import { getPermissions } from "@/lib/access";
+import { quoteFilePrefix } from "@/lib/quote-files";
 import { requireSession } from "@/lib/session";
-import { enterQuote } from "../../../actions";
+import { enterQuote, readTheirQuote } from "../../../actions";
 
-export const metadata = { title: "Type in a quote · presents.design" };
+export const metadata = { title: "Add a quote · presents.design" };
 
-/** Spec 4.6 channel C: the supplier answered by email or phone, and the designer types the quote in. */
+/** Spec 4.6 channel C: the supplier answered by email or phone; the AI reads their file, or the designer types the quote in. */
 export default async function EnterQuotePage({ params }: { params: Promise<{ id: string; rid: string }> }) {
   const { id, rid } = await params;
   if (!z.string().uuid().safeParse(id).success || !z.string().uuid().safeParse(rid).success) notFound();
@@ -28,17 +30,20 @@ export default async function EnterQuotePage({ params }: { params: Promise<{ id:
   });
   if (!data) notFound();
   const back = `/app/projects/${id}/quotes/requests/${rid}`;
+  // The new quote's id: its file goes into its folder before the quote exists (spec 7.3).
+  const quoteId = uuidv7();
   return (
     <div className="max-w-[760px] space-y-6">
       <div>
         <Link href={back} className="text-xs text-ink-muted hover:text-ink">← Request {data.r.number}</Link>
         <p className="font-mono text-xs text-ink-muted mt-3 mb-1.5">{data.r.code}</p>
         <h1 className="page-title">Quote from {data.r.supplier}</h1>
-        <p className="text-sm text-ink-secondary mt-1.5">Type in what they sent. You can check it once more before confirming.</p>
+        <p className="text-sm text-ink-secondary mt-1.5">Let the AI read what they sent, or type it in. You can check it once more before confirming.</p>
       </div>
       {!perms.quotes.canCreate ? <p className="text-sm text-ink-secondary">You don&apos;t have permission to add quotes. Ask your admin.</p>
         : data.r.status !== "active" ? <p className="text-sm text-ink-secondary">Quotes can only be added while the project is active.</p>
-        : <QuoteForm items={data.items} draft={null} currency={data.r.currency} action={enterQuote.bind(null, id, rid)} audience="team" submitLabel="Save quote" />}
+        : <TeamQuoteEntry items={data.items} currency={data.r.currency} supplier={data.r.supplier} quoteId={quoteId}
+            filePrefix={quoteFilePrefix(s.firm.id, id, quoteId)} action={enterQuote.bind(null, id, rid)} read={readTheirQuote.bind(null, id, rid, quoteId)} />}
     </div>
   );
 }

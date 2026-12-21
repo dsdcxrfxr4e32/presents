@@ -3,6 +3,7 @@ import { del, head } from "@vercel/blob";
 import { and, eq, sql } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { DEFAULT_DOCUMENT_TAGS, slugify } from "@/db/defaults";
+import { isBlobUrl } from "./blob";
 import { DOC_MAX_BYTES, NOTE_MAX, TITLE_MAX, isInlineType, titleFromFilename } from "./document-files";
 
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
@@ -22,16 +23,7 @@ export function parseDocPath(pathname: string) {
   return { firmId: m[1], projectId: m[2], documentId: m[3], version: Number(m[4]) };
 }
 
-/**
- * True for an address of a file in this app's Blob store. The download route fetches only these,
- * so a stored address can never send the server anywhere else.
- */
-export function isBlobUrl(url: string): boolean {
-  if (/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//i.test(url)) return true;
-  // Local tests only: a stand-in for the Blob service on this machine.
-  const local = process.env.VERCEL !== "1" ? process.env.VERCEL_BLOB_API_URL : undefined;
-  return !!local && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(local) && url.startsWith(`${local}/`);
-}
+export { isBlobUrl } from "./blob";
 
 /** The 16 standard tags in the spec's order, then the studio's own, A to Z. */
 export function sortTags<T extends { name: string; isSystemDefault: boolean }>(tags: T[]): T[] {

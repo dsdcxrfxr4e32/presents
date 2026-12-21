@@ -38,15 +38,26 @@ export const SOURCE_LABEL = {
 
 /** One requested product as the quote form shows it. */
 export type SupplierItem = { id: string; title: string; sku: string | null; imageUrl: string | null; quantity: string; notes: string | null };
-/** What the quote form starts from when an answer exists already. */
+/**
+ * Fields a person should check because the AI inferred them or couldn't read them (spec 7.4), per requested product
+ * id, and "quote" for the quote's own fields. Plain flags, never confidence scores.
+ */
+export type CheckFields = Record<string, string[]>;
+export const LINE_CHECKS = ["price", "lead", "finish"] as const;
+export const QUOTE_CHECKS = ["currency", "reference", "validUntil"] as const;
+export const CHECK_LABEL: Record<string, string> = {
+  price: "price", lead: "lead time", finish: "availability", currency: "currency", reference: "reference", validUntil: "valid until",
+};
+
+/** What the quote form starts from when an answer exists already, or when the AI has read their file. */
 export type QuoteDraft = {
   currency: string; reference: string; validUntil: string; notes: string; fileName: string | null;
   lines: Record<string, { price: string; lead: string; finish: Finish | ""; note: string }>;
+  check?: CheckFields;
+  /** A file already stored for this quote, kept unless another one is chosen. */
+  fileUrl?: string | null;
 };
 export type QuoteSaveResult = { ok: true; savedAt: string } | { ok: false; error: string; field?: string; closed?: boolean };
-
-/** A supplier's file with their quote: PDF or photo, up to 4 MB (the request limit of a server action). */
-export const QUOTE_FILE_MAX = 4 * 1024 * 1024;
 
 /**
  * Reads a lead time as suppliers write it ("6-8 weeks", "10 days", "3 months", "in stock", "6 εβδομάδες") and

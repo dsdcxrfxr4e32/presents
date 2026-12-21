@@ -444,9 +444,16 @@ export const inboundEmails = pgTable("inbound_emails", {
   toEmail: citext("to_email").notNull(),
   subject: text("subject").notNull(),
   bodyText: text("body_text"),
+  /** Kept files, and ones listed but not kept (url "", skipped says why). */
   attachmentBlobUrls: jsonb("attachment_blob_urls")
-    .$type<Array<{ url: string; filename: string; mime: string }>>().notNull().default([]),
+    .$type<Array<{ url: string; filename: string; mime: string; size?: number; skipped?: "type" | "too_big" | "limit" }>>().notNull().default([]),
   matchStatus: text("match_status").notNull().default("unmatched_needs_triage"),
+  /** The quote request the reply answers, when the address or the subject tells (OD-09). */
+  rfqId: uuid("rfq_id").references(() => rfqs.id),
+  /** Why reading it into a quote didn't work, for the Inbox Triage: no_prices, too_big or failed. */
+  readError: text("read_error"),
+  handledBy: userRef("handled_by"),
+  handledAt: ts("handled_at"),
   receivedAt: ts("received_at").notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("inbound_provider_msg_uq").on(t.providerMessageId),
@@ -467,6 +474,8 @@ export const quotes = pgTable("quotes", {
   sourceBlobUrl: text("source_blob_url"),
   inboundEmailId: uuid("inbound_email_id").references(() => inboundEmails.id),
   notes: text("notes"),
+  /** Spec 7.4: when the AI read the quote, its own fields (currency, reference, valid until) a person should check. */
+  aiNeedsCheckFields: jsonb("ai_needs_check_fields").$type<Record<string, boolean>>().notNull().default({}),
   confirmedBy: userRef("confirmed_by"),
   confirmedAt: ts("confirmed_at"),
   createdBy: userRef("created_by"),
@@ -700,12 +709,15 @@ export const notifications = pgTable("notifications", {
   createdAt: createdAt(),
 }, (t) => [index("notifications_recipient_idx").on(t.firmId, t.recipientUserId, t.readAt, t.createdAt.desc())]);
 
-/** Tables protected by Row-Level Security on firm_id (inbound_emails is resolved before a firm is known). */
+/**
+ * Tables protected by Row-Level Security on firm_id. inbound_emails is written before a firm is known (by the owner
+ * connection); its rows without a firm stay invisible to every studio.
+ */
 export const TENANT_TABLES = [
   "users", "auth_otps", "sessions", "user_module_permissions", "permission_audit_logs",
   "projects", "project_team_members", "zones", "selection_groups", "suppliers", "product_cards",
   "project_links", "project_link_zones", "card_client_comments", "card_activity_logs", "rfqs",
   "rfq_items", "quotes", "quote_lines", "presentations", "presentation_items", "boqs", "boq_lines",
   "boq_line_notes", "document_tags", "documents", "document_versions", "ai_alternative_trays",
-  "ai_alternative_candidates", "notification_rules", "notifications",
+  "ai_alternative_candidates", "notification_rules", "notifications", "inbound_emails",
 ] as const;
