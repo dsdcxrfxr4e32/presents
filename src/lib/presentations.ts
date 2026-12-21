@@ -70,6 +70,8 @@ export type ClientItem = {
   id: string; zoneNames: string[]; groupName: string; title: string; brand: string | null; description: string | null;
   dimensions: string | null; materials: string | null; finish: string | null; imageUrl: string | null; gallery: string[];
   quantity: string; clientPrice: string | null; currency: string; decision: "pending" | "approved" | "rejected";
+  /** For an accepted AI alternative shown with its original: the original's name on this same presentation. */
+  alternativeTo: string | null;
 };
 export type ClientComment = { id: string; itemId: string; author: string; body: string; createdAt: string };
 
@@ -81,13 +83,13 @@ export async function loadClientView(p: SharedPresentation): Promise<{ items: Cl
       id: t.id, zoneNames: t.zoneNames, groupName: t.selectionGroupName, title: t.frozenTitle, brand: t.frozenBrand,
       description: t.frozenDescription, dimensions: t.frozenDimensionsText, materials: t.frozenMaterialsText,
       finish: t.frozenFinishSpecText, imageUrl: t.frozenImageBlobUrl, gallery: t.frozenGalleryBlobUrls, quantity: t.frozenQuantity,
-      clientPrice: t.frozenClientPrice, currency: t.frozenCurrency, decision: t.clientDecision,
+      clientPrice: t.frozenClientPrice, currency: t.frozenCurrency, decision: t.clientDecision, pairedWith: t.pairedWithItemId,
     }).from(t).where(eq(t.presentationId, p.id)).orderBy(t.sortOrder, t.id);
     const c = schema.cardClientComments;
     const comments = await tx.select({ id: c.id, itemId: c.presentationItemId, author: c.clientAuthorLabel, body: c.body, createdAt: c.createdAt })
       .from(c).where(eq(c.presentationId, p.id)).orderBy(c.createdAt, c.id);
     return {
-      items,
+      items: items.map(({ pairedWith, ...i }) => ({ ...i, alternativeTo: items.find((o) => o.id === pairedWith)?.title ?? null })),
       comments: comments.filter((x) => x.itemId).map((x) => ({ id: x.id, itemId: x.itemId as string, author: x.author, body: x.body, createdAt: x.createdAt.toISOString() })),
     };
   });

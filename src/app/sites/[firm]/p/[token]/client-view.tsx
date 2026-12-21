@@ -258,6 +258,7 @@ function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, on
         {item.groupName && <p className="eyebrow">{item.groupName}</p>}
         <h3 className="mt-2 font-display uppercase tracking-[0.1em] text-[23px] sm:text-[27px] leading-[1.18]" data-piece-title>{item.title}</h3>
         {item.brand && <p className="mt-1.5 text-[13px] text-ink-secondary">by {item.brand}</p>}
+        {item.alternativeTo && <p className="mt-1 text-[12px] text-ink-muted" data-alternative-to>An alternative to {item.alternativeTo}</p>}
         {also.length > 0 && <p className="mt-1 text-[12px] text-ink-muted">{by === "area" ? "Also for" : "For"} {also.join(", ")}</p>}
         <p className="mt-6 text-[11px] tracking-[0.22em] uppercase text-ink-secondary">Client price</p>
         {item.clientPrice != null ? (

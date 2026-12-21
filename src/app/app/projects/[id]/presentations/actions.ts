@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
@@ -55,7 +56,10 @@ export async function createPresentation(form: FormData) {
     if (!p) return { error: "missing" } as const;
     if (p.status === "completed") return { error: "archived" } as const;
 
-    const rows = await tx.select({ link: schema.projectLinks, gallery: schema.productCards.galleryImageBlobUrls, group: schema.selectionGroups.name })
+    const rows = await tx.select({
+      link: schema.projectLinks, gallery: schema.productCards.galleryImageBlobUrls, group: schema.selectionGroups.name,
+      isAlt: schema.productCards.isAiAlternative, altOf: schema.productCards.alternativeOfCardId,
+    })
       .from(schema.projectLinks)
       .innerJoin(schema.productCards, eq(schema.productCards.id, schema.projectLinks.productCardId))
       .innerJoin(schema.selectionGroups, eq(schema.selectionGroups.id, schema.productCards.selectionGroupId))
@@ -69,10 +73,34 @@ export async function createPresentation(form: FormData) {
       .orderBy(asc(schema.zones.sortOrder), asc(schema.zones.createdAt));
     const areasOf = (linkId: string) => areas.filter((a) => a.linkId === linkId);
     // The client sees products area by area, in the project's area order, then in the order they joined the project.
-    const ordered = rows
+    const byArea = rows
       .map((r, i) => ({ r, i, first: areasOf(r.link.id)[0]?.sort ?? Number.MAX_SAFE_INTEGER }))
       .sort((a, b) => a.first - b.first || a.i - b.i)
       .map((x) => x.r);
+    // An accepted AI alternative sits right after its original, so the client sees the two side by side (spec 3.4.5).
+    // The tray it came from names the exact project line it was found for, even when one card is linked twice.
+    const altIds = rows.filter((r) => r.isAlt).map((r) => r.link.id);
+    const foundFor = new Map((altIds.length
+      ? await tx.select({ linkId: schema.aiAlternativeCandidates.acceptedLinkId, source: schema.aiAlternativeTrays.sourceProjectLinkId })
+        .from(schema.aiAlternativeCandidates)
+        .innerJoin(schema.aiAlternativeTrays, eq(schema.aiAlternativeTrays.id, schema.aiAlternativeCandidates.trayId))
+        .where(inArray(schema.aiAlternativeCandidates.acceptedLinkId, altIds))
+      : []).map((x) => [x.linkId, x.source]));
+    const ordered: typeof byArea = [];
+    const originalOf = (r: (typeof byArea)[number]) => {
+      if (!r.isAlt || !r.altOf) return undefined;
+      const source = foundFor.get(r.link.id);
+      return byArea.find((o) => o !== r && o.link.id === source) ?? byArea.find((o) => o !== r && o.link.productCardId === r.altOf);
+    };
+    for (const r of byArea) {
+      if (ordered.includes(r)) continue;
+      const orig = originalOf(r);
+      if (orig && !ordered.includes(orig)) continue;
+      ordered.push(r);
+      for (const a of byArea) if (!ordered.includes(a) && originalOf(a) === r) ordered.push(a);
+    }
+    for (const r of byArea) if (!ordered.includes(r)) ordered.push(r);
+    const itemIds = new Map(ordered.map((r) => [r.link.id, uuidv7()]));
 
     const [firm] = await tx.select().from(schema.firms).where(eq(schema.firms.id, s.firm.id)).limit(1);
     const date = dayOf(d.data.localDate);
@@ -84,7 +112,9 @@ export async function createPresentation(form: FormData) {
 
     await tx.insert(schema.presentationItems).values(ordered.map((r, i) => {
       const photos = [...new Set([r.link.snapshotImageBlobUrl, ...r.gallery].filter((u): u is string => Boolean(u)))].slice(0, 12);
+      const orig = r.isAlt ? originalOf(r) : undefined;
       return {
+        id: itemIds.get(r.link.id), isAiAlternative: r.isAlt, pairedWithItemId: orig ? itemIds.get(orig.link.id) ?? null : null,
         firmId: s.firm.id, presentationId: pres.id, projectLinkId: r.link.id, productCardId: r.link.productCardId,
         selectionGroupName: r.group, zoneNames: areasOf(r.link.id).map((a) => a.name),
         frozenTitle: r.link.snapshotTitle, frozenBrand: r.link.snapshotBrand, frozenDescription: r.link.snapshotDescription,

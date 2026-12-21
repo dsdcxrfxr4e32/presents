@@ -1,6 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
+import { AltButton } from "./alt-button";
 import { ProductCard } from "@/components/product-card";
 import { formatMoney } from "@/lib/money";
 import type { Frame, Item, Placement } from "@/lib/board-geometry";
@@ -54,7 +55,7 @@ export function AreasView({ zones, items, placements, projectId, canAdd }: {
 }
 
 /** Spec 6.5 "Table List": every product on the project in one table. */
-export function ListView({ zones, items, placements }: { zones: Frame[]; items: Item[]; placements: Placement[] }) {
+export function ListView({ zones, items, placements, altFor }: { zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null }) {
   const zoneName = new Map(zones.map((z) => [z.id, z.name]));
   const order = new Map(zones.map((z, i) => [z.id, i]));
   return (
@@ -69,10 +70,11 @@ export function ListView({ zones, items, placements }: { zones: Frame[]; items: 
                 <th className="font-medium px-4 py-2.5 text-right">Quantity</th>
                 <th className="font-medium px-4 py-2.5 text-right">Client price</th>
                 <th className="font-medium px-4 py-2.5">Supplier</th>
+                {altFor && <th className="px-4 py-2.5"><span className="sr-only">Alternatives</span></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
-              {items.length === 0 && <tr><td colSpan={5} className="px-4 py-6 text-ink-secondary">No products on this project yet.</td></tr>}
+              {items.length === 0 && <tr><td colSpan={altFor ? 6 : 5} className="px-4 py-6 text-ink-secondary">No products on this project yet.</td></tr>}
               {items.map((it) => {
                 const areas = placements.filter((p) => p.linkId === it.linkId)
                   .sort((a, b) => (order.get(a.zoneId) ?? 0) - (order.get(b.zoneId) ?? 0))
@@ -98,6 +100,11 @@ export function ListView({ zones, items, placements }: { zones: Frame[]; items: 
                       {!it.clientPrice && it.publicPrice && <span className="block text-[11px] text-ink-muted">retail</span>}
                     </td>
                     <td className="px-4 py-2.5">{it.supplierName ?? <span className="text-ink-muted">Not set</span>}</td>
+                    {altFor && (
+                      <td className="px-4 py-2.5 text-right">
+                        <AltButton projectId={altFor} linkId={it.linkId} title={it.title} back={`/app/projects/${altFor}/board?view=list`} />
+                      </td>
+                    )}
                   </tr>
                 );
               })}

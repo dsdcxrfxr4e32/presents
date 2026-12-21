@@ -7,6 +7,8 @@ import { getPermissions } from "@/lib/access";
 import { Board } from "./board";
 
 export const metadata = { title: "Board · presents.design" };
+// Find Alternatives (≈) is started from here and searches after the response; it needs the longer limit.
+export const maxDuration = 300;
 
 /** The project board (spec 4.3, 6.5): area frames on a freeform canvas, products dragged into them. */
 export default async function BoardPage({ params, searchParams }: {
@@ -31,7 +33,7 @@ export default async function BoardPage({ params, searchParams }: {
       linkId: schema.projectLinks.id, cardId: schema.projectLinks.productCardId, title: schema.projectLinks.snapshotTitle,
       brand: schema.projectLinks.snapshotBrand, imageUrl: schema.projectLinks.snapshotImageBlobUrl, quantity: schema.projectLinks.quantity,
       currency: schema.projectLinks.currency, clientPrice: schema.projectLinks.snapshotClientPrice, publicPrice: schema.projectLinks.snapshotPublicPrice,
-      supplierName: schema.suppliers.name, groupName: schema.selectionGroups.name,
+      supplierName: schema.suppliers.name, groupName: schema.selectionGroups.name, isAlternative: schema.productCards.isAiAlternative,
     }).from(schema.projectLinks)
       .innerJoin(schema.productCards, eq(schema.productCards.id, schema.projectLinks.productCardId))
       .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.projectLinks.snapshotSupplierId))
@@ -60,6 +62,7 @@ export default async function BoardPage({ params, searchParams }: {
         edit: perms.zones.canEdit && !readOnly,
         createArea: perms.zones.canCreate && !readOnly,
         addProduct: perms.capture.canCreate && !readOnly,
+        findAlternatives: perms.capture.canCreate && !readOnly,
       }}
       lockNote={readOnly ? "This project is completed, so its board is read-only." : !perms.zones.canEdit ? "You can look around; ask your studio admin for permission to arrange areas." : null}
     />

@@ -1,6 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
+import { AltButton } from "./alt-button";
 import { useRouter } from "next/navigation";
 import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
@@ -339,6 +340,7 @@ export function CanvasView({
                   <span className="block text-[13px] leading-snug truncate">{it.title}</span>
                   <span className="block text-[12px] text-ink-muted truncate">{it.brand ?? "Brand not set"}</span>
                 </span>
+                {can.findAlternatives && <AltButton projectId={projectId} linkId={it.linkId} title={it.title} back={`/app/projects/${projectId}/board`} className="tile-btn opacity-60 hover:opacity-100" />}
                 <Link href={`/app/library/${it.cardId}`} aria-label={`Open ${it.title}`} className="tile-btn opacity-60 hover:opacity-100">↗</Link>
               </li>
             ))}
@@ -373,7 +375,8 @@ export function CanvasView({
           {zones.map((f) => (
             <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} areasCount={areasCount}
               hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
-              draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} />
+              draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} altFor={can.findAlternatives ? projectId : null}
+              onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} />
           ))}
         </div>
 
@@ -412,11 +415,12 @@ export function CanvasView({
 }
 
 const FrameView = memo(function FrameView({
-  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, onRename, onTakeOut, onOpen,
+  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, onRename, onTakeOut, onOpen,
 }: {
   frame: Frame; list: Placement[]; items: Map<string, Item>; areasCount: Map<string, number>;
   hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
-  canEdit: boolean; onRename: (zoneId: string, name: string) => void; onTakeOut: (linkId: string, zoneId: string) => void; onOpen: (cardId: string) => void;
+  canEdit: boolean; altFor: string | null;
+  onRename: (zoneId: string, name: string) => void; onTakeOut: (linkId: string, zoneId: string) => void; onOpen: (cardId: string) => void;
 }) {
   const pos = useMemo(() => resolvePositions(frame.w, list), [frame.w, list]);
   const size = displaySize(frame, pos.values());
@@ -454,6 +458,7 @@ const FrameView = memo(function FrameView({
             onDoubleClick={() => onOpen(item.cardId)}>
             <TileFace item={item} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} />
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+              {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
               <Link href={`/app/library/${item.cardId}`} aria-label={`Open ${item.title}`} className="tile-btn">↗</Link>
               {canEdit && (
                 <button type="button" aria-label={`Take ${item.title} out of ${frame.name}`} title={`Take it out of ${frame.name}`}
@@ -489,8 +494,11 @@ function TileFace({ item, count, highlighted = false, lifted = false }: { item: 
         ) : (
           <span className="absolute inset-0 grid place-items-center p-4 text-center font-display italic text-[15px] leading-snug text-ink-muted">{item.title}</span>
         )}
-        {count > 1 && (
-          <span className="absolute left-2 top-2 rounded-full bg-surface/90 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary num">{count} areas</span>
+        {(count > 1 || item.isAlternative) && (
+          <span className="absolute left-2 top-2 flex gap-1">
+            {item.isAlternative && <span className="rounded-full bg-surface/90 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary" data-alt-mark>Alternative</span>}
+            {count > 1 && <span className="rounded-full bg-surface/90 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary num">{count} areas</span>}
+          </span>
         )}
       </div>
       <p className="mt-2 text-[12.5px] leading-snug text-ink truncate">{item.title}</p>

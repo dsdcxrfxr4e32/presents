@@ -10,7 +10,7 @@ import {
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "list";
-export type Can = { seeProducts: boolean; edit: boolean; createArea: boolean; addProduct: boolean };
+export type Can = { seeProducts: boolean; edit: boolean; createArea: boolean; addProduct: boolean; findAlternatives: boolean };
 type Toast = { id: number; text: string };
 
 const VIEWS: { key: View; label: string }[] = [
@@ -191,7 +191,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
           />
         )}
         {view === "areas" && <AreasView zones={zones} items={items} placements={placements} projectId={project.id} canAdd={can.addProduct} />}
-        {view === "list" && <ListView zones={zones} items={items} placements={placements} />}
+        {view === "list" && <ListView zones={zones} items={items} placements={placements} altFor={can.findAlternatives ? project.id : null} />}
         {lockNote && view === "canvas" && (
           <p className="absolute right-4 top-4 z-20 max-w-[320px] text-[12px] text-ink-secondary rounded-[10px] bg-surface/90 border border-hairline px-3 py-2 shadow-card">{lockNote}</p>
         )}

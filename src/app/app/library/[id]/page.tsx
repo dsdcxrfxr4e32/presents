@@ -16,6 +16,8 @@ import { Notice } from "@/components/auth-card";
 import { LocalTime } from "@/components/local-time";
 import { acknowledgeChecks, archiveCard, restoreCard, unlinkFromProject } from "../actions";
 import { AddToProject } from "./add-to-project";
+import { findAlternatives } from "@/app/app/projects/[id]/alternatives/actions";
+import { Submit } from "@/components/submit";
 
 const OK: Record<string, string> = {
   created: "Saved to the library.", updated: "Changes saved.", checked: "Checks cleared.", archived: "Moved to the office archive.",
@@ -44,6 +46,9 @@ const CHANGE_LABEL: Record<string, string> = {
 
 type SP = Promise<{ ok?: string; error?: string; photos?: string; to?: string }>;
 
+// Find Alternatives can be started from a product's page and searches after the response; it needs the longer limit.
+export const maxDuration = 300;
+
 export default async function CardPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -61,6 +66,11 @@ export default async function CardPage({ params, searchParams }: { params: Promi
       .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.productCards.supplierId))
       .where(eq(schema.productCards.id, id)).limit(1);
     if (!row) return null;
+    // An accepted AI alternative points back to the product it was found for (spec 3.4.5).
+    const [alternativeOf] = row.card.alternativeOfCardId
+      ? await tx.select({ id: schema.productCards.id, title: schema.productCards.title }).from(schema.productCards)
+        .where(eq(schema.productCards.id, row.card.alternativeOfCardId)).limit(1)
+      : [];
     const links = await tx.select({
       id: schema.projectLinks.id, quantity: schema.projectLinks.quantity, status: schema.projectLinks.linkStatus,
       projectId: schema.projects.id, code: schema.projects.projectCode, name: schema.projects.name, projectStatus: schema.projects.status,
@@ -97,7 +107,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
       .innerJoin(schema.suppliers, eq(schema.suppliers.id, qq.supplierId))
       .where(and(eq(ql.productCardId, id), ne(qq.status, "rejected"))).orderBy(desc(qq.quoteDate), desc(qq.confirmedAt)).limit(60) : [];
     return {
-      ...row, links, linkAreas, activity, clientNotes, quoteLines,
+      ...row, alternativeOf: alternativeOf ?? null, links, linkAreas, activity, clientNotes, quoteLines,
       projects: projects.map((p) => ({ ...p, areas: areas.filter((a) => a.projectId === p.id).map(({ id: aid, name }) => ({ id: aid, name })) })),
     };
   });
@@ -148,6 +158,11 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           <p className="eyebrow">{data.group ?? "Product"}</p>
           <h1 className="page-title mt-2">{card.title}</h1>
           <p className="mt-1.5 text-[15px] text-ink-secondary">{card.brand ? <>by {card.brand}</> : <span className="text-ink-muted">Brand not set</span>}</p>
+          {card.isAiAlternative && (
+            <p className="mt-2 text-[13px] text-ink-secondary" data-alternative-of>
+              Found by Find Alternatives{data.alternativeOf ? <> as an alternative to <Link href={`/app/library/${data.alternativeOf.id}`} className="underline underline-offset-4 hover:text-ink">{data.alternativeOf.title}</Link></> : null}.
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             {archived && <span className="pill">Archived</span>}
             {checks.length > 0 && <span className="pill pill-yellow">Check</span>}
@@ -284,6 +299,13 @@ export default async function CardPage({ params, searchParams }: { params: Promi
                       )}
                     </Link>
                     <span className={STATUS_PILL[l.projectStatus]}>{STATUS_LABEL[l.projectStatus]}</span>
+                    {perms.capture.canCreate && !archived && l.projectStatus !== "completed" && (l.status === "dump" || l.status === "active" || l.status === "approved") && (
+                      <form action={findAlternatives}>
+                        <input type="hidden" name="projectId" value={l.projectId} /><input type="hidden" name="linkId" value={l.id} />
+                        <input type="hidden" name="back" value={`/app/library/${card.id}`} />
+                        <Submit busy="Starting…" className="btn-quiet">Find alternatives</Submit>
+                      </form>
+                    )}
                     {removable && (
                       <form action={unlinkFromProject}>
                         <input type="hidden" name="cardId" value={card.id} /><input type="hidden" name="linkId" value={l.id} />
@@ -351,8 +373,10 @@ const quoted = (v: unknown) => (typeof v === "string" && v ? `\u201c${v}\u201d` 
 function describe(type: string, m: Record<string, unknown>, code: string | null): string {
   switch (type) {
     case "viewed": return "viewed the card";
-    case "created": return "added it to the library";
-    case "ai_extracted": return m.source === "screenshot" ? "had the card filled in from a screenshot" : "had the card filled in from the shop's page";
+    case "created": return typeof m.alternativeOfTitle === "string"
+      ? `accepted it as an alternative to ${quoted(m.alternativeOfTitle)}${m.origin === "library" ? ", copied from the library" : ""}${code ? ` in ${code}` : ""}${typeof m.reason === "string" && m.reason ? `. Why it fits: ${m.reason}` : ""}`
+      : "added it to the library";
+    case "ai_extracted": return m.source === "screenshot" ? "had the card filled in from a screenshot" : m.source === "alternatives" ? (m.read === false ? "had the card filled in from what Find Alternatives found, as the shop's page couldn't be read" : "had the card filled in from the page Find Alternatives proposed") : "had the card filled in from the shop's page";
     case "linked": {
       const n = Number(m.rooms ?? 0);
       return `added it to ${code ?? "a project"}${m.quantity ? `, quantity ${Number(m.quantity)}` : ""}${n ? `, in ${n} ${n === 1 ? "area" : "areas"}` : ""}`;

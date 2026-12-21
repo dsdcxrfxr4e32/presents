@@ -26,12 +26,12 @@ export class CaptureFetchError extends Error {
 }
 
 /**
- * Local end-to-end tests only: the fixture shop runs on one loopback address (host:port), which
- * guarded-fetch rightly refuses. Never active on Vercel.
+ * Local end-to-end tests only: the fixture shops run on loopback addresses (host:port, comma separated),
+ * which guarded-fetch rightly refuses. Never active on Vercel.
  */
 function isDevFixture(url: string): boolean {
-  const host = process.env.VERCEL === "1" ? undefined : process.env.CAPTURE_DEV_ALLOWED_HOST;
-  try { return !!host && new URL(url).host === host; } catch { return false; }
+  const hosts = process.env.VERCEL === "1" ? [] : (process.env.CAPTURE_DEV_ALLOWED_HOST ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+  try { return hosts.includes(new URL(url).host); } catch { return false; }
 }
 
 async function get(url: string, accept: string, timeoutMs: number): Promise<Response> {
