@@ -38,7 +38,7 @@ export function AddToProject({ cardId, projects, defaultProjectId, canPickAreas 
             <legend className="field-label">Areas</legend>
             <div className="flex flex-wrap gap-2">
               {project.areas.map((a) => (
-                <label key={a.id} className="inline-flex items-center gap-2 rounded-full border border-strong bg-surface px-3 py-1.5 text-sm cursor-pointer has-[:checked]:bg-ink has-[:checked]:text-white has-[:checked]:border-ink">
+                <label key={a.id} className="inline-flex items-center gap-2 rounded-full border border-strong bg-surface px-3 py-1.5 text-sm cursor-pointer has-[:checked]:bg-ink has-[:checked]:text-ink-inverse has-[:checked]:border-ink">
                   <input type="checkbox" name="zoneId" value={a.id} className="sr-only" />
                   {a.name}
                 </label>

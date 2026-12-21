@@ -13,6 +13,7 @@ import { SEARCHES_PER_HOUR, SEARCH_STALE_MS, emptyRun, type CandidateDraft, type
 import { LIVE_LINK } from "@/lib/project-archive";
 import { requireSession } from "@/lib/session";
 import { removeStored } from "@/lib/storage";
+import { aiTurn, takeAiTurn } from "@/lib/ai-limits";
 
 /**
  * Spec 4.4: Find Alternatives. Starting a search needs capture create ("Run AI Alternatives"), accepting a
@@ -58,6 +59,7 @@ export async function findAlternatives(form: FormData) {
     const [{ n }] = await tx.select({ n: count() }).from(T)
       .where(and(eq(T.createdBy, s.user.id), gt(T.createdAt, new Date(Date.now() - 3_600_000))));
     if (n >= SEARCHES_PER_HOUR) return { error: "busy" } as const;
+    if (await takeAiTurn(tx, s.firm.id, s.user.id, "alternatives_search") != null) return { error: "limit" } as const;
     const json: TrayJson = { criteria: criteriaFor(row.link, row.card, row.group), run: emptyRun() };
     const [tray] = await tx.insert(T).values({
       id: uuidv7(), firmId: s.firm.id, projectId, sourceProjectLinkId: linkId, sourceCardId: row.card.id,
@@ -102,7 +104,11 @@ export async function acceptAlternative(form: FormData) {
   if (pending.decision !== "pending") redirect(at(t, "error=decided"));
   if (pending.project === "completed") redirect(at(t, "error=archived"));
   // The search read the proposed page without the AI; now the AI reads it, the same way as a pasted link (spec 4.2).
-  const read = await readProposal(pending.payload as unknown as CandidateDraft, pending.group);
+  // Past the hour's AI limit (spec 7.5) the card holds what the search found, marked for a check.
+  const proposal = pending.payload as unknown as CandidateDraft;
+  const usesAi = proposal.origin !== "library" && !!proposal.sourceUrl;
+  const limited = usesAi && (await aiTurn(t.s.firm.id, t.s.user.id, "alternatives_accept")) != null;
+  const read = limited ? { draft: proposal, read: false } : await readProposal(proposal, pending.group);
   const draft = read.draft;
   const cardId = uuidv7();
   const photos = await copyPhotos(t.s.firm.id, cardId, draft);
@@ -120,7 +126,7 @@ export async function acceptAlternative(form: FormData) {
   revalidatePath(`/app/projects/${t.projectId}`, "layout");
   revalidatePath("/app/library");
   const lostPhotos = draft.origin !== "library" && draft.images.length > 0 && photos.urls.length === 0;
-  redirect(at(t, `ok=accepted${draft.origin !== "library" && !read.read ? "&read=failed" : ""}${lostPhotos ? "&photos=failed" : ""}`));
+  redirect(at(t, `ok=accepted${limited ? "&read=limit" : draft.origin !== "library" && !read.read ? "&read=failed" : ""}${lostPhotos ? "&photos=failed" : ""}`));
 }
 
 async function decide(form: FormData, from: "pending" | "dismissed", to: "pending" | "dismissed", ok: string) {

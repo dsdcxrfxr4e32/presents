@@ -6,7 +6,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
-  pgTable, pgEnum, uuid, text, char, integer, smallint, bigint, boolean,
+  pgTable, pgEnum, pgView, uuid, text, char, integer, smallint, bigint, boolean,
   numeric, date, timestamp, jsonb, doublePrecision, inet, customType,
   index, uniqueIndex, check, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -685,6 +685,37 @@ export const aiAlternativeCandidates = pgTable("ai_alternative_candidates", {
   acceptedLinkId: uuid("accepted_link_id").references(() => projectLinks.id),
 }, (t) => [index("ai_candidates_tray_idx").on(t.firmId, t.trayId)]);
 
+/**
+ * Spec 7.5: one row per AI reading (product capture, quote reading, Find Alternatives). It sets the hourly limits in
+ * src/lib/ai-limits.ts and feeds the platform usage summary. user_id is empty for supplier emails read automatically.
+ */
+export const aiRequests = pgTable("ai_requests", {
+  id: id(),
+  firmId: firmId(),
+  userId: userRef("user_id"),
+  feature: text("feature").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("ai_requests_firm_user_idx").on(t.firmId, t.userId, t.createdAt.desc())]);
+
+/**
+ * Spec 7.5, OD-11: the platform's usage summary, one row per studio, counts only (created in drizzle/0004_ai_requests.sql).
+ * It reads every studio, so only readPlatformUsage() in src/db/index.ts reads it, for the founder's Platform page.
+ */
+export const platformFirmUsage = pgView("platform_firm_usage", {
+  firmId: uuid("firm_id").notNull(),
+  slug: text("slug").notNull(),
+  name: text("name").notNull(),
+  billingPlanModel: text("billing_plan_model").notNull(),
+  billingSeatLimit: integer("billing_seat_limit"),
+  createdAt: ts("created_at").notNull(),
+  activeUserCount: integer("active_user_count").notNull(),
+  invitedUserCount: integer("invited_user_count").notNull(),
+  activeProjectCount: integer("active_project_count").notNull(),
+  upcomingProjectCount: integer("upcoming_project_count").notNull(),
+  aiRequestsThisMonth: integer("ai_requests_this_month").notNull(),
+  lastSignInAt: ts("last_sign_in_at"),
+}).existing();
+
 export const notificationRules = pgTable("notification_rules", {
   id: id(),
   firmId: firmId(),
@@ -719,5 +750,5 @@ export const TENANT_TABLES = [
   "project_links", "project_link_zones", "card_client_comments", "card_activity_logs", "rfqs",
   "rfq_items", "quotes", "quote_lines", "presentations", "presentation_items", "boqs", "boq_lines",
   "boq_line_notes", "document_tags", "documents", "document_versions", "ai_alternative_trays",
-  "ai_alternative_candidates", "notification_rules", "notifications", "inbound_emails",
+  "ai_alternative_candidates", "notification_rules", "notifications", "inbound_emails", "ai_requests",
 ] as const;

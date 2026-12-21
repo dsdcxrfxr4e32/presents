@@ -166,7 +166,7 @@ export default async function BoqPage({ params, searchParams }: {
               <nav aria-label="Versions" className="px-5 pb-4 -mt-1 flex flex-wrap items-center gap-1.5 text-xs" data-versions>
                 <span className="text-ink-muted mr-1">Versions</span>
                 {versions.map((v) => v.id === boq.id ? (
-                  <span key={v.id} aria-current="page" className="px-2.5 py-1 rounded-full bg-ink text-white num">{v.version} {BOQ_STATUS[v.status].label}</span>
+                  <span key={v.id} aria-current="page" className="px-2.5 py-1 rounded-full bg-ink text-ink-inverse num">{v.version} {BOQ_STATUS[v.status].label}</span>
                 ) : (
                   <Link key={v.id} href={`/app/projects/${p.id}/boq${v.id === current?.id ? "" : `?v=${v.version}`}`} className="px-2.5 py-1 rounded-full border border-hairline text-ink-secondary hover:text-ink num">
                     {v.version} {BOQ_STATUS[v.status].label}

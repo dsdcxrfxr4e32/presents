@@ -14,7 +14,7 @@ export type ReplyState = "reading" | "unread" | "failed" | "needs_request" | "pr
 export function replyState(r: { status: string; readError: string | null; rfqId: string | null; receivedAt: Date }, now = Date.now()): ReplyState {
   if (r.status === "processed") return "processed";
   if (r.status === "ignored") return "aside";
-  if (r.readError) return r.readError === "no_request" ? "needs_request" : "failed";
+  if (r.readError) return r.readError === "no_request" ? "needs_request" : r.readError === "limit" ? "unread" : "failed";
   if (r.status === "matched" && r.rfqId) return now - r.receivedAt.getTime() < READING_MINUTES * 60_000 ? "reading" : "unread";
   return "needs_request";
 }
@@ -29,7 +29,7 @@ export const REPLY_STATE: Record<ReplyState, { label: string; pill: string }> = 
 };
 
 export const errorCode = (v: string | null): ReadErrorCode | null =>
-  v === "no_prices" || v === "too_big" || v === "failed" || v === "project_closed" || v === "no_request" ? v : null;
+  v === "no_prices" || v === "too_big" || v === "failed" || v === "project_closed" || v === "no_request" || v === "limit" ? v : null;
 
 /** Replies waiting for a person: not yet a quote and not set aside. */
 export const toSort = () => inArray(schema.inboundEmails.matchStatus, ["unmatched_needs_triage", "matched"]);

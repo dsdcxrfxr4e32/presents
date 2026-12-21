@@ -11,6 +11,7 @@ import { parseInboxAddress } from "./inbound-address";
 import { notifyTeam } from "./notifications";
 import { QUOTE_FILE_MAX, QUOTE_FILE_TYPES, quoteFileType } from "./quote-files";
 import { forwardedSender, isForward, QuoteReadError, READ_MAX_BYTES, READ_MAX_FILES, readQuotation, type ReadFile } from "./quote-reading";
+import { aiTurn } from "./ai-limits";
 import { checkRecord, inputFromReading, quoteNotes, writeQuoteLines } from "./quotes";
 import { resendApiBase as resendBase } from "./resend";
 import { storeImage } from "./storage";
@@ -29,13 +30,14 @@ export type InboundAttachment = {
   /** Listed but not kept: not a PDF, JPEG or PNG, over 25 MB, or past the first five files. */
   skipped?: "type" | "too_big" | "limit";
 };
-export type ReadErrorCode = "no_prices" | "too_big" | "failed" | "project_closed" | "no_request";
+export type ReadErrorCode = "no_prices" | "too_big" | "failed" | "project_closed" | "no_request" | "limit";
 export const READ_ERROR_TEXT: Record<ReadErrorCode, string> = {
   no_prices: "The AI found no prices for the requested products in this email or its files.",
   too_big: "The files are too large for the AI to read (over 14 MB together).",
   failed: "The AI couldn't read this email just now.",
   project_closed: "Its project isn't active, so it can't take a new quote.",
   no_request: "Choose the quote request this reply answers.",
+  limit: "The AI readings for this hour were used up, so it waits here for you to read it into a quote.",
 };
 
 const BODY_MAX = 100_000;
@@ -452,6 +454,8 @@ export async function readEmailIntoQuote(firmId: string, emailId: string, opts: 
   if (!files.length && readable.length && !(m.text ?? "").trim()) return fail("too_big");
   if (!files.length && !(m.text ?? "").trim()) return fail("no_prices");
 
+  // Spec 7.5: a person's own hourly limit, or the studio's for replies read as they arrive.
+  if (await aiTurn(firmId, opts.by ?? null, "quote_email") != null) return fail("limit");
   let reading;
   try {
     reading = await readQuotation({

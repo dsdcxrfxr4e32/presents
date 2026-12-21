@@ -365,7 +365,7 @@ export function CanvasView({
 
       <div ref={viewport} className="relative flex-1 overflow-hidden select-none"
         style={{
-          backgroundImage: "radial-gradient(circle, rgba(74, 58, 44, 0.16) 1px, transparent 1.4px)",
+          backgroundImage: "radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.4px)",
           backgroundSize: `${dot}px ${dot}px`,
           backgroundPosition: cam ? `${cam.x}px ${cam.y}px` : undefined,
           cursor: panning ? "grabbing" : spaceHeld ? "grab" : undefined,
@@ -395,7 +395,7 @@ export function CanvasView({
         {zones.length > 0 && (
           <p className="pointer-events-none absolute left-4 bottom-3 max-w-[640px] text-[11px] leading-relaxed text-ink-muted">
             Drag the background to move around; pinch, or hold Ctrl or ⌘ and scroll, to zoom.
-            {can.edit && " Drag an area by its title. Hold Alt as you drop a product to put it in a second area too."}
+            {can.edit && " Drag an area by its title. Hold Option (⌥) on a Mac, or Alt on Windows, as you drop a product to put it in a second area too."}
           </p>
         )}
       </div>

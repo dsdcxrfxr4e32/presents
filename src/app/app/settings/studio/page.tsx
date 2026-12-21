@@ -61,7 +61,7 @@ export default async function StudioSettingsPage({ searchParams }: { searchParam
           </label>
           <div className="rounded-[14px] border border-hairline p-4">
             <label className="flex items-center gap-2.5 text-sm">
-              <input type="checkbox" name="useColor" defaultChecked={hasColor} className="h-4 w-4 accent-[#2D251F]" />
+              <input type="checkbox" name="useColor" defaultChecked={hasColor} className="h-4 w-4 accent-[var(--ink-primary)]" />
               Use my brand colour on client pages
             </label>
             <div className="mt-3 flex items-center gap-3">

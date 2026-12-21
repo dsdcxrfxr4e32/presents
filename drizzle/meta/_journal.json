@@ -29,6 +29,13 @@
       "when": 1797811812673,
       "tag": "0003_inbound_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797838406476,
+      "tag": "0004_ai_requests",
+      "breakpoints": true
     }
   ]
 }

@@ -105,7 +105,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
       </div>
 
       <div className="mt-5 flex flex-wrap gap-2">
-        <Link href={qs({ group: null })} className={`rounded-full border px-3.5 py-1.5 text-[13px] ${!data.group ? "border-ink bg-ink text-white" : "border-hairline bg-surface text-ink-secondary hover:text-ink"}`}>
+        <Link href={qs({ group: null })} className={`rounded-full border px-3.5 py-1.5 text-[13px] ${!data.group ? "border-ink bg-ink text-ink-inverse" : "border-hairline bg-surface text-ink-secondary hover:text-ink"}`}>
           All <span className="num opacity-70">{total}</span>
         </Link>
         {data.groups.map((g) => {
@@ -113,7 +113,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
           const on = data.group?.id === g.id;
           return (
             <Link key={g.id} href={qs({ group: g.slug })}
-              className={`rounded-full border px-3.5 py-1.5 text-[13px] ${on ? "border-ink bg-ink text-white" : "border-hairline bg-surface text-ink-secondary hover:text-ink"} ${n === 0 && !on ? "opacity-60" : ""}`}>
+              className={`rounded-full border px-3.5 py-1.5 text-[13px] ${on ? "border-ink bg-ink text-ink-inverse" : "border-hairline bg-surface text-ink-secondary hover:text-ink"} ${n === 0 && !on ? "opacity-60" : ""}`}>
               {g.name} <span className="num opacity-70">{n}</span>
             </Link>
           );

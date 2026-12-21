@@ -8,6 +8,7 @@ import { LocalTime } from "@/components/local-time";
 import { ProjectHeader } from "@/components/project-header";
 import { getPermissions } from "@/lib/access";
 import { SEARCHES_PER_HOUR, SEARCH_STALE_MS } from "@/lib/alternatives/types";
+import { AI_PER_PERSON_HOUR } from "@/lib/ai-limits";
 import { requireSession } from "@/lib/session";
 
 export const metadata = { title: "Alternatives · presents.design" };
@@ -18,6 +19,7 @@ const ERR: Record<string, string> = {
   archived: "This project is completed, so nothing can be added to it.",
   product: "That product is no longer in play on this project, so there is nothing to find alternatives for.",
   busy: `You have started ${SEARCHES_PER_HOUR} searches in the last hour. Try again a little later.`,
+  limit: `You have reached the limit of ${AI_PER_PERSON_HOUR} AI readings an hour. Try again a little later.`,
 };
 const STATUS: Record<string, { label: string; pill: string }> = {
   searching: { label: "Searching", pill: "pill pill-neutral" },

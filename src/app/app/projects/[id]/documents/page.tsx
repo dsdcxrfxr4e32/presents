@@ -91,7 +91,7 @@ export default async function DocumentsPage({ params, searchParams }: {
   };
   const ok = q.ok ? OK[q.ok] ?? null : null;
   const error = q.error ? documentError(q.error) : null;
-  const chip = (on: boolean) => `rounded-full px-3 h-8 inline-flex items-center gap-1.5 text-[13px] border ${on ? "border-ink bg-ink text-white" : "border-hairline text-ink-secondary hover:text-ink hover:bg-hover"}`;
+  const chip = (on: boolean) => `rounded-full px-3 h-8 inline-flex items-center gap-1.5 text-[13px] border ${on ? "border-ink bg-ink text-ink-inverse" : "border-hairline text-ink-secondary hover:text-ink hover:bg-hover"}`;
   const Chip = ({ on, to, children, data }: { on: boolean; to: string; children: React.ReactNode; data?: string }) => on
     ? <span aria-current="true" className={chip(true)} data-chip={data}>{children}</span>
     : <Link href={to} className={chip(false)} data-chip={data}>{children}</Link>;

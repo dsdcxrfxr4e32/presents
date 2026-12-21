@@ -10,6 +10,7 @@ import { LocalTime } from "@/components/local-time";
 import { Submit } from "@/components/submit";
 import { getPermissions } from "@/lib/access";
 import { READ_ERROR_TEXT } from "@/lib/inbound";
+import { AI_PER_PERSON_HOUR } from "@/lib/ai-limits";
 import { errorCode, REPLY_STATE, replyState } from "@/lib/inbox";
 import { requireSession } from "@/lib/session";
 import { putBackAction, readReplyAction, setAsideAction } from "../actions";
@@ -22,6 +23,7 @@ const ERR: Record<string, string> = {
   permission: "You don't have permission to add quotes. Ask your admin.",
   missing: "That quote request no longer exists.",
   decided: "This reply was already turned into a quote or set aside.",
+  limit: `You have reached the limit of ${AI_PER_PERSON_HOUR} AI readings an hour. Read it into a quote a little later.`,
 };
 const OK: Record<string, string> = { back: "Reply put back to sort." };
 const SKIPPED: Record<string, string> = {

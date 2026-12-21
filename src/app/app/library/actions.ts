@@ -15,6 +15,7 @@ import type { CaptureDraft, CaptureResult, SaveState } from "@/lib/capture/types
 import { FORMULAS, clientPrice, parseMoney } from "@/lib/money";
 import { storeImage } from "@/lib/storage";
 import { linkCard, logCard, type LinkOutcome } from "@/lib/cards";
+import { aiLimitText, aiTurn } from "@/lib/ai-limits";
 
 type Session = Awaited<ReturnType<typeof requireSession>>;
 const UUID = z.string().uuid();
@@ -103,6 +104,8 @@ export async function readProductPage(rawUrl: string): Promise<CaptureResult> {
     return { ok: false, error: "The page came back almost empty, which usually means the shop builds it in the browser. Upload a screenshot of it instead.", offerScreenshot: true };
   }
   const ctx = await captureContext(s);
+  const wait = await aiTurn(s.firm.id, s.user.id, "capture_link");
+  if (wait != null) return { ok: false, error: `${aiLimitText(wait)} Or start blank and type the details.`, offerScreenshot: false };
   try {
     const res = await extractFromPage(page, ctx.groups.map((g) => g.slug) as [string, ...string[]]);
     return { ok: true, draft: toDraft(s, ctx, res, page.url, page.images.map((i) => i.url), page.meta["og:site_name"] ?? null) };
@@ -123,6 +126,8 @@ export async function readScreenshot(form: FormData): Promise<CaptureResult> {
   if (file.size > 3_500_000) return { ok: false, error: "That screenshot is too large. Try a smaller one.", offerScreenshot: true };
   const sourceUrl = isHttpUrl(str(form, "sourceUrl")) ? str(form, "sourceUrl") : null;
   const ctx = await captureContext(s);
+  const wait = await aiTurn(s.firm.id, s.user.id, "capture_screenshot");
+  if (wait != null) return { ok: false, error: `${aiLimitText(wait)} Or start blank and type the details.`, offerScreenshot: false };
   try {
     const res = await extractFromScreenshot(new Uint8Array(await file.arrayBuffer()), file.type, ctx.groups.map((g) => g.slug) as [string, ...string[]]);
     return { ok: true, draft: toDraft(s, ctx, res, sourceUrl, [], null) };

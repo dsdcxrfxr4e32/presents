@@ -81,7 +81,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                         {ACTIONS.map((a) => (
                           <td key={a} className="py-2 text-center">
                             {MODULE_ACTIONS[m].includes(a)
-                              ? <input type="checkbox" name={`${m}.${a}`} defaultChecked={!!p?.[a]} className="h-4 w-4 accent-[#141413]" aria-label={`${MODULE_LABELS[m]} ${ACTION_LABELS[a]}`} />
+                              ? <input type="checkbox" name={`${m}.${a}`} defaultChecked={!!p?.[a]} className="h-4 w-4 accent-[var(--ink-primary)]" aria-label={`${MODULE_LABELS[m]} ${ACTION_LABELS[a]}`} />
                               : <span className="text-ink-muted">·</span>}
                           </td>
                         ))}

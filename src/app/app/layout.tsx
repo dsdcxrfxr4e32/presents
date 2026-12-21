@@ -6,6 +6,11 @@ import { unreadCount } from "@/lib/notifications";
 import { requireSession } from "@/lib/session";
 import { signOut } from "@/app/login/actions";
 import { CommandBar } from "@/components/command-bar";
+import { readTheme, type Theme } from "@/lib/theme";
+import { isFounder } from "@/lib/platform";
+import { setTheme } from "./appearance-actions";
+
+const THEME_LABEL: Record<Theme, string> = { light: "Light", dark: "Dark", system: "Auto" };
 
 const NAV = [
   { href: "/app", label: "Projects" },
@@ -24,17 +29,19 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     unread: await unreadCount(tx, user.id),
     toSort: seesQuotes ? await repliesToSortCount(tx) : 0,
   }));
+  const theme = await readTheme();
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen flex" data-theme={theme}>
       <aside className="w-[232px] shrink-0 border-r border-hairline bg-surface flex flex-col">
         <div className="h-14 px-4 flex items-center gap-2.5 border-b border-hairline">
           {firm.logoBlobUrl ? (
-            // The studio's logo usually carries its name, so it stands alone.
+            // The studio's logo usually carries its name, so it stands alone. In dark mode it sits on a light tile,
+            // since most logos are dark on a transparent background.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={firm.logoBlobUrl} alt={firm.name} className="h-8 w-auto max-w-[196px] object-contain object-left" />
+            <img src={firm.logoBlobUrl} alt={firm.name} className="h-8 w-auto max-w-[196px] object-contain object-left dark:h-10 dark:rounded-[8px] dark:bg-matte dark:px-2.5 dark:py-1.5" />
           ) : (
             <>
-              <span className="h-7 w-7 rounded-[7px] grid place-items-center text-[11px] font-semibold text-white" style={{ background: firm.brandPrimaryColor }}>{firm.name.slice(0, 1)}</span>
+              <span className="h-7 w-7 rounded-[7px] grid place-items-center text-[11px] font-semibold text-white dark:ring-1 dark:ring-[var(--border-strong)]" style={{ background: firm.brandPrimaryColor }}>{firm.name.slice(0, 1)}</span>
               <span className="font-display text-[19px] leading-none truncate">{firm.name}</span>
             </>
           )}
@@ -52,10 +59,24 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
           {user.role === "admin" && (
             <Link href="/app/settings/studio" className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">Settings</Link>
           )}
+          {isFounder(session) && (
+            <Link href="/app/platform" className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink" data-platform-link>Platform</Link>
+          )}
         </nav>
         <div className="p-3 border-t border-hairline">
           <p className="text-sm font-medium truncate">{user.fullName}</p>
           <p className="text-xs text-ink-muted truncate">{user.email}</p>
+          <form action={setTheme} className="mt-2.5">
+            <fieldset className="inline-flex rounded-full border border-hairline p-0.5" data-theme-switch>
+              <legend className="sr-only">Appearance</legend>
+              {(Object.keys(THEME_LABEL) as Theme[]).map((t) => (
+                <button key={t} name="theme" value={t} aria-pressed={theme === t} title={t === "system" ? "Match my computer" : undefined}
+                  className={`h-6 px-2.5 rounded-full text-[11px] font-medium ${theme === t ? "bg-ink text-ink-inverse" : "text-ink-secondary hover:text-ink"}`}>
+                  {THEME_LABEL[t]}
+                </button>
+              ))}
+            </fieldset>
+          </form>
           <form action={signOut} className="mt-2"><button className="text-xs text-ink-secondary hover:text-ink underline underline-offset-4">Sign out</button></form>
         </div>
       </aside>
@@ -68,7 +89,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
               <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
             </svg>
             {unread > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-ink text-white text-[10px] font-semibold grid place-items-center num" data-unread-count>
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-ink text-ink-inverse text-[10px] font-semibold grid place-items-center num" data-unread-count>
                 {unread > 99 ? "99+" : unread}
               </span>
             )}

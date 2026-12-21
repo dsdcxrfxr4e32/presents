@@ -14,6 +14,7 @@ import { formatMoney } from "@/lib/money";
 import { hostOf } from "@/lib/alternatives/search";
 import { MAX_CANDIDATES, SEARCH_STALE_MS, TIER_LABEL, type CandidateDraft, type TierKey, type TrayJson } from "@/lib/alternatives/types";
 import { requireSession } from "@/lib/session";
+import { AI_PER_PERSON_HOUR } from "@/lib/ai-limits";
 import { acceptAlternative, closeTray, dismissAlternative, findAlternatives, restoreAlternative } from "../actions";
 import { EscapeToClose } from "./escape-to-close";
 
@@ -100,6 +101,7 @@ export default async function AlternativesTray({ params, searchParams }: {
   const okText = ok && [
     ok,
     q.read === "failed" ? "The shop's page couldn't be read just now, so the card holds what the search found; check the marked fields." : null,
+    q.read === "limit" ? `You have reached the limit of ${AI_PER_PERSON_HOUR} AI readings an hour, so the card holds what the search found; check the marked fields.` : null,
     q.photos === "failed" ? "The shop's photos couldn't be copied; add one on the card." : null,
   ].filter(Boolean).join(" ");
   const error = q.error ? ERR[q.error] ?? "Something went wrong. Try again." : undefined;

@@ -75,7 +75,7 @@ export default async function TrackingPage({ params, searchParams }: {
   const shown = show ? rows.filter((r) => r.status === show) : rows;
   const ok = q.ok ? OK[q.ok] ?? null : null;
   const error = q.error ? ERROR[q.error] ?? "That didn't work. Try again." : null;
-  const chip = (active: boolean) => `rounded-full px-3 h-8 inline-flex items-center gap-1.5 text-[13px] border ${active ? "border-ink bg-ink text-white" : "border-hairline text-ink-secondary hover:text-ink hover:bg-hover"}`;
+  const chip = (active: boolean) => `rounded-full px-3 h-8 inline-flex items-center gap-1.5 text-[13px] border ${active ? "border-ink bg-ink text-ink-inverse" : "border-hairline text-ink-secondary hover:text-ink hover:bg-hover"}`;
 
   return (
     <div className="max-w-[1280px] space-y-6">

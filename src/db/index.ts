@@ -1,7 +1,7 @@
 import "server-only";
 import { Pool, neonConfig } from "@neondatabase/serverless";
 import { drizzle, type NeonDatabase } from "drizzle-orm/neon-serverless";
-import { sql } from "drizzle-orm";
+import { asc, desc, sql } from "drizzle-orm";
 import * as schema from "./schema";
 
 type DB = NeonDatabase<typeof schema>;
@@ -51,6 +51,19 @@ export async function withTenantContext<T>(firmId: string, fn: (tx: Tx) => Promi
  */
 export function systemDb(): DB {
   return conn();
+}
+
+/**
+ * The founder's Platform page only (spec 7.5, OD-11; his decision, 21 Dec 2026): every studio's counts from the
+ * platform_firm_usage view, read as the role presents_platform, which can read that view and nothing else.
+ * The page checks that the signed-in person is the founder (src/lib/platform.ts) before it calls this.
+ */
+export async function readPlatformUsage() {
+  return conn().transaction(async (tx) => {
+    await tx.execute(sql`set local role presents_platform`);
+    const v = schema.platformFirmUsage;
+    return tx.select().from(v).orderBy(desc(v.activeUserCount), asc(v.name));
+  });
 }
 
 export { schema };

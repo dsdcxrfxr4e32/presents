@@ -6,6 +6,8 @@ FF&E procurement and client presentation platform for interior design firms. The
 - Stack: Next.js 15 App Router, TypeScript strict, Tailwind v4, Drizzle + Neon Postgres, Vercel Blob. Package manager: pnpm.
 - Every tenant query runs inside `withTenantContext(firmId, tx => ...)` from `src/db/index.ts`, which switches to the role `presents_app` that RLS applies to (`drizzle/0001_rls.sql`).
 - `systemDb()` is the owner connection and is not subject to RLS. Use it only for pre-tenant lookups: login email, onboarding, presentation/supplier token resolution, inbound email routing.
+- One cross-studio read exists, decided by the founder on 21 Dec 2026: his Platform page (`/app/platform`, shown only when the signed-in email equals `FOUNDER_EMAIL`) reads the `platform_firm_usage` view (counts per studio only) through `readPlatformUsage()`, under the role `presents_platform`, which can read that view and nothing else. Add nothing else to that view or role without his say.
+- AI features are limited per person per hour (`src/lib/ai-limits.ts`, spec 7.5): call `takeAiTurn`/`aiTurn` before every new AI request, which also records it for the usage summary.
 - Database: Neon `presents` in Frankfurt; app functions run in `fra1`. Migrations run automatically during production builds (`package.json` build script).
 - Client links live on firm subdomains: `{firm-slug}.presents.design/p/{token}` and `/supplier-rfq/{token}`. The middleware rewrites them to `/sites/{firm}/...`; pages must check the token's firm slug equals the subdomain.
 - Public presentation pages read only `presentations`, `presentation_items`, and `card_client_comments` filtered by `presentation_id` (never by card), so one client never sees another client's comments.

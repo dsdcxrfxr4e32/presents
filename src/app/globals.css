@@ -1,40 +1,49 @@
 @import "tailwindcss";
 
-/* Design tokens: spec section 6.2, warmed to the founder's editorial references. Light is primary. */
+/* Design tokens: spec section 6.2, warmed to the founder's editorial references. Light is primary.
+   Each token holds its light and its dark value. The workspace layout sets data-theme from the person's choice
+   (src/lib/theme.ts), and color-scheme below picks the value. Client and supplier pages carry no data-theme,
+   so they always stay light in the studio's own look. */
+:root { color-scheme: light; }
+:root:has([data-theme="dark"]) { color-scheme: dark; }
+:root:has([data-theme="system"]) { color-scheme: light dark; }
+
 :root {
-  /* Warm editorial palette: bone canvas, cream cards, espresso ink (founder references, Dec 2026). */
-  --bg-canvas: #F6F2EB;
-  --bg-surface: #FCFAF6;
-  --bg-subtle: #F0EBE2;
-  --bg-hover: #EBE4D9;
-  --bg-matte: #F3EEE6;
+  /* Warm editorial palette: bone canvas, cream cards, espresso ink (founder references, Dec 2026).
+     Dark mode keeps the same warmth: espresso surfaces and bone ink. */
+  --bg-canvas: light-dark(#F6F2EB, #16120F);
+  --bg-surface: light-dark(#FCFAF6, #1E1915);
+  --bg-subtle: light-dark(#F0EBE2, #27211C);
+  --bg-hover: light-dark(#EBE4D9, #2F2822);
+  /* Photo wells stay light in dark mode: product photos are multiplied onto them to drop their white backgrounds. */
+  --bg-matte: light-dark(#F3EEE6, #E4DDD2);
 
-  --border-hairline: rgba(74, 58, 44, 0.09);
-  --border-strong: rgba(74, 58, 44, 0.17);
+  --border-hairline: light-dark(rgba(74, 58, 44, 0.09), rgba(246, 236, 224, 0.09));
+  --border-strong: light-dark(rgba(74, 58, 44, 0.17), rgba(246, 236, 224, 0.17));
 
-  --ink-primary: #2D251F;
-  --ink-secondary: #6A5E54;
-  --ink-muted: #9C9187;
+  --ink-primary: light-dark(#2D251F, #F1EAE1);
+  --ink-secondary: light-dark(#6A5E54, #B8AC9F);
+  --ink-muted: light-dark(#9C9187, #86796D);
+  /* Text on an ink-coloured chip or badge. */
+  --ink-inverse: light-dark(#FFFFFF, #1E1915);
 
-  --pill-green-bg: rgba(94, 123, 76, 0.12);   --pill-green-ink: #4E6A3E;
-  --pill-yellow-bg: rgba(176, 124, 40, 0.13); --pill-yellow-ink: #8A5F1C;
-  --pill-red-bg: rgba(164, 68, 46, 0.11);     --pill-red-ink: #9A3F2A;
-  --pill-neutral-bg: rgba(74, 58, 44, 0.07);  --pill-neutral-ink: #6A5E54;
+  --pill-green-bg: light-dark(rgba(94, 123, 76, 0.12), rgba(150, 184, 124, 0.15));   --pill-green-ink: light-dark(#4E6A3E, #A9C78F);
+  --pill-yellow-bg: light-dark(rgba(176, 124, 40, 0.13), rgba(226, 172, 84, 0.15));  --pill-yellow-ink: light-dark(#8A5F1C, #E2B567);
+  --pill-red-bg: light-dark(rgba(164, 68, 46, 0.11), rgba(232, 128, 102, 0.15));     --pill-red-ink: light-dark(#9A3F2A, #EE9C85);
+  --pill-neutral-bg: light-dark(rgba(74, 58, 44, 0.07), rgba(246, 236, 224, 0.08));  --pill-neutral-ink: light-dark(#6A5E54, #B8AC9F);
 
-  --shadow-card: 0 1px 2px rgba(74, 58, 44, 0.05), 0 8px 24px -8px rgba(74, 58, 44, 0.10);
-  --shadow-lift: 0 18px 40px -12px rgba(74, 58, 44, 0.22), 0 2px 6px rgba(74, 58, 44, 0.06);
+  --shadow-card: 0 1px 2px light-dark(rgba(74, 58, 44, 0.05), rgba(0, 0, 0, 0.40)), 0 8px 24px -8px light-dark(rgba(74, 58, 44, 0.10), rgba(0, 0, 0, 0.50));
+  --shadow-lift: 0 18px 40px -12px light-dark(rgba(74, 58, 44, 0.22), rgba(0, 0, 0, 0.65)), 0 2px 6px light-dark(rgba(74, 58, 44, 0.06), rgba(0, 0, 0, 0.40));
+  --focus-ring: light-dark(rgba(74, 58, 44, 0.10), rgba(246, 236, 224, 0.16));
+  --canvas-dot: light-dark(rgba(74, 58, 44, 0.16), rgba(246, 236, 224, 0.10));
 }
 
-[data-theme="dark"] {
-  --bg-canvas: #111110;
-  --bg-surface: #191918;
-  --bg-subtle: #222220;
-  --bg-hover: #2A2A28;
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --ink-primary: #F5F5F4;
-  --ink-secondary: #A8A8A2;
-  --ink-muted: #6E6E68;
+/* For the few things a colour token can't change, such as a light tile behind a studio's logo. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) { @slot; }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme="system"], [data-theme="system"] *) { @slot; }
+  }
 }
 
 @theme inline {
@@ -47,6 +56,7 @@
   --color-ink: var(--ink-primary);
   --color-ink-secondary: var(--ink-secondary);
   --color-ink-muted: var(--ink-muted);
+  --color-ink-inverse: var(--ink-inverse);
   --shadow-card: var(--shadow-card);
   --shadow-lift: var(--shadow-lift);
   --font-sans: var(--font-geist-sans);
@@ -84,24 +94,25 @@ html, body {
   min-height: 40px;
   padding: 0 18px;
   border-radius: 10px;
-  border: 1px solid rgba(0, 0, 0, 0.18);
-  color: #FFFFFF;
+  border: 1px solid light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.5));
+  color: light-dark(#FFFFFF, #211A15);
   font-weight: 500;
-  background: linear-gradient(180deg, #43382F 0%, #2A221C 100%);
+  /* In dark mode the button turns to bone with espresso text, so it still reads as the main action. */
+  background: linear-gradient(180deg, light-dark(#43382F, #F4EEE5) 0%, light-dark(#2A221C, #D8CEC0) 100%);
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
-    inset 0 -1.5px 1px rgba(0, 0, 0, 0.42),
-    0 1px 2px rgba(0, 0, 0, 0.18),
-    0 6px 16px -4px rgba(45, 37, 31, 0.30);
+    inset 0 1px 0.5px light-dark(rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.7)),
+    inset 0 -1.5px 1px light-dark(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.22)),
+    0 1px 2px light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.4)),
+    0 6px 16px -4px light-dark(rgba(45, 37, 31, 0.30), rgba(0, 0, 0, 0.5));
   transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
               box-shadow 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.btn-primary:hover { background: linear-gradient(180deg, #4B3F35 0%, #30271F 100%); }
+.btn-primary:hover { background: linear-gradient(180deg, light-dark(#4B3F35, #F8F3EC) 0%, light-dark(#30271F, #E0D7CA) 100%); }
 .btn-primary:active {
   transform: translateY(0.5px) scale(0.99);
-  background: linear-gradient(180deg, #241D18 0%, #352C25 100%);
+  background: linear-gradient(180deg, light-dark(#241D18, #D2C8BA) 0%, light-dark(#352C25, #E6DDD0) 100%);
   box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.45),
+    inset 0 2px 4px light-dark(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.25)),
     inset 0 -1px 0 rgba(255, 255, 255, 0.10),
     0 0 0 1px rgba(0, 0, 0, 0.08);
 }
@@ -118,7 +129,7 @@ html, body {
   border: 1px solid var(--border-strong); font-size: 14px;
   transition: border-color 120ms, box-shadow 120ms;
 }
-.input:focus { outline: none; border-color: var(--ink-secondary); box-shadow: 0 0 0 3px rgba(74, 58, 44, 0.10); }
+.input:focus { outline: none; border-color: var(--ink-secondary); box-shadow: 0 0 0 3px var(--focus-ring); }
 textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
 .btn-quiet {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -158,7 +169,7 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
 /* Small round buttons that appear on a product on the board. */
 .tile-btn {
   display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 999px;
-  background: rgba(252, 250, 246, 0.94); color: var(--ink-secondary); font-size: 13px; line-height: 1;
+  background: light-dark(rgba(252, 250, 246, 0.94), rgba(30, 25, 21, 0.92)); color: var(--ink-secondary); font-size: 13px; line-height: 1;
   border: 1px solid var(--border-hairline); box-shadow: var(--shadow-card);
 }
 .tile-btn:hover { color: var(--ink-primary); background: var(--bg-surface); }
@@ -176,7 +187,7 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
 
 /* The AI alternatives review tray (spec 4.4, 6.6 Staged Focus): a slide-over on a dimmed, softly blurred backdrop. */
 .tray-backdrop {
-  position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.28);
+  position: fixed; inset: 0; z-index: 40; background: light-dark(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.55));
   backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); animation: tray-fade 180ms ease-out;
 }
 .tray-panel {

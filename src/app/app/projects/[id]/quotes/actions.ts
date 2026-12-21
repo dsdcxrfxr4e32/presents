@@ -12,6 +12,7 @@ import { StoredFileError, readStoredBytes, sniffQuoteFile } from "@/lib/blob";
 import { inboundReplyTo } from "@/lib/inbound-address";
 import { QUOTE_FILE_ERRORS } from "@/lib/quote-files";
 import { QuoteReadError, READ_MAX_BYTES, readQuotation } from "@/lib/quote-reading";
+import { AI_PER_PERSON_HOUR, aiTurn, inMinutes } from "@/lib/ai-limits";
 import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";
 import {
   REQUESTABLE, RFQ_TTL_MS, checkRecord, confirmQuote, draftFromReading, localDay, nextRfqNumbers, quoteNotes, readChecks, readQuantity, readQuoteForm,
@@ -362,6 +363,8 @@ export async function readTheirQuote(projectId: string, rfqId: string, quoteId: 
       await discardQuoteFile(file.url, s.firm.id);
       return { ok: false, error: QUOTE_FILE_ERRORS.type, fileUrl: null };
     }
+    const wait = await aiTurn(s.firm.id, s.user.id, "quote_file");
+    if (wait != null) return keep(`You have reached the limit of ${AI_PER_PERSON_HOUR} AI readings an hour, so the AI can read it ${inMinutes(wait)}.`);
     const reading = await readQuotation({
       files: [{ bytes, mediaType: type }], items: data.items, supplierName: data.supplier, defaultCurrency: data.currency ?? s.firm.defaultCurrency, hint: file.url,
     });
