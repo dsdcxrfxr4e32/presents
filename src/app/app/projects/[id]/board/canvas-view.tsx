@@ -3,7 +3,8 @@ import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { AltButton } from "./alt-button";
-import { carriesSomething } from "./drops";
+import { carriesSomething, type Dropped } from "./drops";
+import { EmptyHints } from "./empty-hints";
 import { STEP_LABEL, STEP_PILL } from "@/lib/item-steps";
 import { standingTitle, stepOfItem, StepWord } from "./standing";
 import { useRouter } from "next/navigation";
@@ -20,7 +21,7 @@ import {
 type Target = { kind: "tray" } | { kind: "frame"; id: string } | null;
 type Dragging = { linkId: string; placementId: string | null; zoneId: string | null; grab: Point; start: Point };
 type Gesture =
-  | { kind: "pan"; sx: number; sy: number; cam: Camera }
+  | { kind: "pan"; sx: number; sy: number; cam: Camera; bare?: boolean }
   | { kind: "frame"; id: string; sx: number; sy: number; start: Frame; moved: boolean }
   | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; min: { w: number; h: number } }
   | { kind: "card"; linkId: string; from: { zoneId: string; placementId: string } | null; sx: number; sy: number; grab: Point; active: boolean; lastX: number; tilt: number };
@@ -51,7 +52,7 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, selected, onToggle, onChooseMany,
+  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures,
 }: {
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
@@ -64,6 +65,10 @@ export function CanvasView({
   onPlace: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean) => void;
   onTakeOut: (linkId: string, zoneId: string) => void;
   onAddArea: () => void;
+  /** A plain click on bare canvas, in page coordinates. Only an empty project listens. */
+  onBackgroundClick: ((x: number, y: number) => void) | null;
+  onTake: (d: Dropped) => void;
+  onPickPictures: () => void;
   /** Pictures, links or a library product dropped from outside the board; `zoneId` is the area under the pointer, if any. */
   onExternalDrop: (dt: DataTransfer, zoneId: string | null) => void;
   onSetAside: (linkId: string) => void;
@@ -251,7 +256,7 @@ export function CanvasView({
     } else if (can.edit && header && frame) {
       g = { kind: "frame", id: frame.id, sx: e.clientX, sy: e.clientY, start: frame, moved: false };
     } else if (inViewport && !tile) {
-      g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam };
+      g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam, bare: !frameEl && e.button === 0 };
     }
     if (!g) return;
     gesture.current = g;
@@ -304,7 +309,10 @@ export function CanvasView({
       if (now && (g.kind === "resize" || g.moved)) onFrameChanged(now, g.start);
       return;
     }
-    if (g.kind !== "card") return;
+    if (g.kind === "pan") {
+      if (g.bare && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 4) onBackgroundClick?.(e.clientX, e.clientY);
+      return;
+    }
     // A click that never became a drag chooses the product, or lets it go.
     if (!g.active) { if (e.button === 0) onToggle?.(g.linkId); return; }
     const target = hitTarget(e.clientX, e.clientY);
@@ -324,6 +332,8 @@ export function CanvasView({
     else onPlace(g.linkId, frame.id, g.from?.zoneId ?? null, spot.x, spot.y, e.altKey);
   };
 
+  /** No product in the project yet: the canvas shows only how to bring the first ones in. */
+  const blank = items.length === 0;
   const onOpen = useCallback((cardId: string) => router.push(productHref(cardId, projectId, "board")), [router, projectId]);
   const dot = cam ? 22 * cam.z : 22;
   const dragItem = dragging ? itemsById.get(dragging.linkId) : undefined;
@@ -348,7 +358,7 @@ export function CanvasView({
         setDrop(null);
         onExternalDrop(e.dataTransfer, t?.kind === "frame" ? t.id : null);
       }}>
-      {can.seeProducts && (
+      {can.seeProducts && !blank && (
         <aside ref={tray} aria-label="Products not in an area yet"
           className={`relative w-[260px] shrink-0 border-r border-hairline flex flex-col ${drop?.kind === "tray" ? "bg-hover" : "bg-surface/70"}`}>
           <div className="px-4 pt-4 pb-3 border-b border-hairline">
@@ -366,21 +376,24 @@ export function CanvasView({
           <ul className="flex-1 overflow-y-auto p-2 space-y-0.5">
             {unsorted.map((it) => (
               <li key={it.linkId} data-tray-item data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined}
-                className={`flex items-center gap-3 rounded-[10px] p-2 select-none hover:bg-hover ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId ? "opacity-35" : ""} ${selected.has(it.linkId) ? "bg-hover outline-2 -outline-offset-2 outline-[var(--ink-primary)]" : ""}`}
+                className={`group relative flex items-center gap-3 rounded-[10px] p-2 select-none hover:bg-hover ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId ? "opacity-35" : ""} ${selected.has(it.linkId) ? "bg-hover outline-2 -outline-offset-2 outline-[var(--ink-primary)]" : ""}`}
                 onDoubleClick={() => onOpen(it.cardId)}>
                 <span className="relative h-12 w-12 shrink-0 rounded-[8px] bg-matte overflow-hidden">
                   {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="96px" draggable={false} className="object-contain p-1 mix-blend-multiply pointer-events-none" />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] leading-snug truncate">{it.title}</span>
+                  <span className="block text-[13px] leading-snug line-clamp-2">{it.title}</span>
                   <span className="block text-[12px] text-ink-muted truncate"><StepWord item={it} /></span>
                 </span>
-                {can.findAlternatives && <AltButton projectId={projectId} linkId={it.linkId} title={it.title} back={`/app/projects/${projectId}/board`} className="tile-btn opacity-60 hover:opacity-100" />}
-                <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn opacity-60 hover:opacity-100">↗</Link>
-                {can.setAside && (
-                  <button type="button" aria-label={`Set ${it.title} aside`} title="Set aside: off the board, kept in the archive"
-                    onClick={() => onSetAside(it.linkId)} className="tile-btn opacity-60 hover:opacity-100" data-set-aside>⊘</button>
-                )}
+                {/* The name gets the whole row; the row's buttons show when the pointer or the keyboard is on it. */}
+                <span className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 rounded-full bg-hover pl-2 py-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                  {can.findAlternatives && <AltButton projectId={projectId} linkId={it.linkId} title={it.title} back={`/app/projects/${projectId}/board`} className="tile-btn" />}
+                  <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn">↗</Link>
+                  {can.setAside && (
+                    <button type="button" aria-label={`Set ${it.title} aside`} title="Set aside: off the board, kept in the archive"
+                      onClick={() => onSetAside(it.linkId)} className="tile-btn" data-set-aside>⊘</button>
+                  )}
+                </span>
               </li>
             ))}
             {unsorted.length === 0 && (
@@ -415,21 +428,34 @@ export function CanvasView({
           ))}
         </div>
 
-        {zones.length === 0 && (
-          <div className="absolute inset-0 grid place-items-center pointer-events-none p-6">
-            <div className="pointer-events-auto max-w-[400px] text-center rounded-[24px] bg-surface border border-hairline shadow-card p-8">
-              <h2 className="font-display text-[26px] leading-tight">{can.addProduct ? "Drop anything here to begin" : "Start with your areas"}</h2>
-              <p className="mt-2 text-[14px] text-ink-secondary">
-                {can.addProduct
-                  ? "Drag in pictures, whole folders or web links, or paste them. Open the library to reuse what the studio already has. Add an area for each room or part of the project whenever you are ready."
-                  : "Add a frame for each room or part of the project, such as a living room, a terrace or the curtains. Then drag products into them."}
-              </p>
-              {can.createArea && <button className="btn-primary mt-5" onClick={onAddArea}>+ Area</button>}
+        {blank && can.addProduct && (
+          zones.length === 0 ? (
+            <div className="absolute inset-0 grid place-items-center pointer-events-none p-6">
+              <div className="pointer-events-auto"><EmptyHints onPickPictures={onPickPictures} onTake={onTake} /></div>
             </div>
+          ) : (
+            <div className="absolute inset-x-0 bottom-6 flex justify-center pointer-events-none px-6">
+              <div className="pointer-events-auto"><EmptyHints compact onPickPictures={onPickPictures} onTake={onTake} /></div>
+            </div>
+          )
+        )}
+        {blank && !can.addProduct && (
+          <div className="absolute inset-0 grid place-items-center pointer-events-none p-6">
+            <p className="max-w-[360px] text-center font-display text-[22px] leading-snug text-ink-secondary" data-empty-note>
+              {can.createArea && zones.length === 0 ? "Nothing here yet. Start with an area for each room." : "Nothing in this project yet."}
+            </p>
+          </div>
+        )}
+        {!blank && zones.length === 0 && can.createArea && (
+          <div className="absolute inset-x-0 bottom-6 flex justify-center pointer-events-none px-6" data-next-step>
+            <p className="pointer-events-auto rounded-full bg-surface border border-hairline shadow-card pl-5 pr-1.5 h-12 inline-flex items-center gap-4 text-[13px] text-ink-secondary">
+              Next, make an area for each room and drag the products into it.
+              <button className="btn-primary min-h-[36px] text-[13px] px-4" onClick={onAddArea}>+ Area</button>
+            </p>
           </div>
         )}
 
-        {zones.length > 0 && (
+        {zones.length > 0 && !blank && (
           <p className="pointer-events-none absolute left-4 bottom-3 max-w-[640px] text-[11px] leading-relaxed text-ink-muted">
             Drag the background to move around; pinch, or hold Ctrl or ⌘ and scroll, to zoom.
             {can.addProduct && " Drop or paste pictures and web links anywhere to add them."}

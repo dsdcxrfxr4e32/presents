@@ -1,5 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { UNNAMED_PROJECT } from "@/lib/projects";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
@@ -38,15 +40,23 @@ export async function createProject(_prev: NewProjectState, form: FormData): Pro
     return true;
   }).slice(0, 50);
 
-  let id = "";
-  for (let attempt = 0; attempt < 3 && !id; attempt++) {
+  const id = await insertProject(firm, user, { name: d.name, clientName: d.clientName, description: d.description, currency: d.currency, rooms });
+  if (!id) return { error: "Couldn't create the project. Please try again.", values };
+  // A project starts on its board (founder, 22 Dec 2026), where the first pictures and links are dropped.
+  redirect(`/app/projects/${id}/board`);
+}
+
+type Who = Awaited<ReturnType<typeof requireSession>>;
+
+async function insertProject(firm: Who["firm"], user: Who["user"], d: { name: string; clientName: string | null; description: string | null; currency: string; rooms: string[] }) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      id = await withTenantContext(firm.id, async (tx) => {
+      return await withTenantContext(firm.id, async (tx) => {
         const [p] = await tx.insert(schema.projects).values({
           firmId: firm.id, projectCode: await nextCode(tx), name: d.name, clientName: d.clientName,
           description: d.description, defaultCurrency: d.currency, createdBy: user.id,
         }).returning({ id: schema.projects.id });
-        if (rooms.length) await tx.insert(schema.zones).values(rooms.map((name, i) => ({
+        if (d.rooms.length) await tx.insert(schema.zones).values(d.rooms.map((name, i) => ({
           firmId: firm.id, projectId: p.id, name, sortOrder: i, canvasX: gridSlot(i).x, canvasY: gridSlot(i).y,
         })));
         await tx.insert(schema.projectTeamMembers).values({
@@ -56,8 +66,20 @@ export async function createProject(_prev: NewProjectState, form: FormData): Pro
       });
     } catch (e) {
       // Two people creating a project at the same moment can collide on the code; try the next one.
-      if (attempt === 2) { console.error("createProject failed", e); return { error: "Couldn't create the project. Please try again.", values }; }
+      if (attempt === 2) console.error("insertProject failed", e);
     }
   }
-  redirect(`/app/projects/${id}`);
+  return null;
+}
+
+/**
+ * A project with no form: started by dropping pictures or pasting a link on the Projects page. It gets its
+ * name later, from the board's header.
+ */
+export async function startProject(): Promise<{ id: string } | { error: string }> {
+  const { user, firm } = await requireSession();
+  const id = await insertProject(firm, user, { name: UNNAMED_PROJECT, clientName: null, description: null, currency: firm.defaultCurrency, rooms: [] });
+  if (!id) return { error: "Couldn't start the project. Please try again." };
+  revalidatePath("/app");
+  return { id };
 }

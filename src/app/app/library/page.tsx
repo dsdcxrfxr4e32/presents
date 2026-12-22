@@ -126,9 +126,9 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
           <p className="mt-2 text-sm text-ink-secondary max-w-[440px] mx-auto">
             {q || data.group ? "Try another word or group."
               : archive ? "Products you archive stay here, searchable and ready to reuse in future projects."
-                : "Paste a link to any product page and the card fills itself in: name, brand, dimensions, materials, price and photos."}
+                : "Every photo or link you drop into a project is kept here, ready for the next project."}
           </p>
-          {!q && !data.group && !archive && perms.capture.canCreate && <Link href={addHref} className="btn-primary mt-6">Add your first product</Link>}
+          {!q && !data.group && !archive && perms.capture.canCreate && <Link href={addHref} className="btn-quiet mt-6">Add a product by hand</Link>}
         </div>
       ) : (
         <div className="mt-6 grid gap-5 grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">

@@ -5,7 +5,8 @@ export type Dropped = { files: File[]; urls: string[]; cardId: string | null };
 
 export const CARD_MIME = "application/x-presents-card";
 const IMAGE_NAME = /\.(jpe?g|png|webp|avif|gif|bmp|heic|heif|tiff?)$/i;
-export const MAX_PICTURES = 200;
+/** A project's first pile is often around 300 saved pictures (founder, 22 Dec 2026). */
+export const MAX_PICTURES = 400;
 export const MAX_LINKS = 10;
 
 const isImage = (f: File) => f.type.startsWith("image/") || IMAGE_NAME.test(f.name);
@@ -71,3 +72,20 @@ export function readPaste(dt: DataTransfer): Dropped {
   const urls = files.length ? [] : httpUrls(dt.getData("text/plain"));
   return { files: files.slice(0, MAX_PICTURES), urls: [...new Set(urls)].slice(0, MAX_LINKS), cardId: null };
 }
+
+/** A typed or pasted line of text, read as a web link. "shop.com/chair" counts; a sentence does not. */
+export function asLink(text: string): string | null {
+  const t = text.trim();
+  if (!t || /\s/.test(t)) return null;
+  const withScheme = /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  try {
+    const u = new URL(withScheme);
+    return /^[^.\s]+(\.[^.\s]+)+$/.test(u.hostname) ? u.toString() : null;
+  } catch { return null; }
+}
+
+// What was dropped on the first screen, before its project existed. The page changes to the new project's
+// board without a reload, so the pictures wait here for the board to pick them up.
+let held: Dropped | null = null;
+export const holdDrop = (d: Dropped) => { held = d; };
+export const takeHeldDrop = (): Dropped | null => { const d = held; held = null; return d; };

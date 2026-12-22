@@ -12,6 +12,7 @@ import { parsePage } from "@/lib/capture/parse";
 import { extractFromPage } from "@/lib/capture/extract";
 import { captureContext, hostOf, isHttpUrl, suggestSupplier, toDraft } from "@/lib/capture/draft";
 import { checksToColumns } from "@/lib/capture/fields";
+import { mockAiOn } from "@/lib/ai-models";
 import { PICTURES_PER_REQUEST, UNNAMED, namePictures, titleFromFileName } from "@/lib/capture/pictures";
 import { aiTurn, inMinutes } from "@/lib/ai-limits";
 import { LIVE_LINK } from "@/lib/project-archive";
@@ -129,6 +130,25 @@ async function pictureCard(s: Session, projectId: string, zoneId: string | null,
     await logCard(tx, s, card.id, "created", projectId, { photos: 1, dropped: "photo" });
     return { ok: true as const, ...(await onto(tx, s, card, projectId, zoneId, { supplierName: supplier?.name ?? null, groupName: group.name })) };
   });
+}
+
+/* ---------- a typed name ---------- */
+
+/** A new row typed into the list: a product with a name and nothing else yet, in the Unsorted group until it is sorted. */
+export async function addNamed(input: { projectId: string; name: string }): Promise<DropResult> {
+  const g = await gate(input.projectId, null);
+  if (g.error !== undefined) return { ok: false, error: g.error };
+  const { s, projectId } = g;
+  const title = String(input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (!title) return { ok: false, error: "Type a name for the product." };
+  return settle(() => withTenantContext(s.firm.id, async (tx) => {
+    const group = await unsortedGroup(tx, s.firm.id);
+    const [card] = await tx.insert(schema.productCards).values({
+      id: uuidv7(), firmId: s.firm.id, title, selectionGroupId: group.id, currency: s.firm.defaultCurrency, createdBy: s.user.id,
+    }).returning();
+    await logCard(tx, s, card.id, "created", projectId, { photos: 0, dropped: "name" });
+    return { ok: true as const, ...(await onto(tx, s, card, projectId, null, { supplierName: null, groupName: group.name })) };
+  }));
 }
 
 /* ---------- a link ---------- */
@@ -281,7 +301,11 @@ export async function searchLibrary(input: { projectId: string; q: string }): Pr
 
 /* ---------- naming and sorting dropped pictures ---------- */
 
-export type NamedResult = { ok: true; named: { cardId: string; title: string; groupName: string | null }[] } | { ok: false; error: string };
+/** `pauseMs`: how long to wait before the next request, so a big pile stays inside the AI plan's requests per minute. `retry`: worth trying again shortly. */
+export type NamedResult =
+  | { ok: true; named: { cardId: string; title: string; groupName: string | null }[]; pauseMs: number }
+  | { ok: false; error: string; retry?: boolean };
+const NAMING_PAUSE_MS = 12_500;
 
 /**
  * Looks at up to eight just-dropped pictures in one AI reading. A picture whose file name said nothing gets a plain
@@ -302,7 +326,7 @@ export async function nameDropped(form: FormData): Promise<NamedResult> {
       .from(schema.productCards).where(inArray(schema.productCards.id, ids)),
   }));
   const unsorted = ctx.groups.find((x) => x.slug === UNSORTED.slug);
-  if (!unsorted || ctx.groups.length < 2) return { ok: true, named: [] };
+  if (!unsorted || ctx.groups.length < 2) return { ok: true, named: [], pauseMs: 0 };
   const wait = await aiTurn(s.firm.id, s.user.id, "capture_pictures");
   if (wait != null) return { ok: false, error: `The pictures are in. Naming and sorting them can continue ${inMinutes(wait)}.` };
 
@@ -312,7 +336,7 @@ export async function nameDropped(form: FormData): Promise<NamedResult> {
     result = await namePictures(images, ctx.groups.map((x) => x.slug) as [string, ...string[]]);
   } catch (e) {
     console.error("board: naming pictures failed", e instanceof Error ? e.message : e);
-    return { ok: false, error: "The pictures are in, but they couldn't be named just now. You can name them yourself." };
+    return { ok: false, retry: true, error: "The pictures are in, but some couldn't be named just now. Open the board again later and the naming continues, or name them yourself." };
   }
 
   const named = await withTenantContext(s.firm.id, async (tx) => {
@@ -340,5 +364,5 @@ export async function nameDropped(form: FormData): Promise<NamedResult> {
     }
     return out;
   });
-  return { ok: true, named };
+  return { ok: true, named, pauseMs: mockAiOn() ? 0 : NAMING_PAUSE_MS };
 }

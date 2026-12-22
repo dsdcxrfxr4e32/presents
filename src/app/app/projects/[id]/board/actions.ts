@@ -1,9 +1,12 @@
 "use server";
 import { and, count, eq, inArray, max, sql } from "drizzle-orm";
 import { z } from "zod";
+import { revalidatePath } from "next/cache";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
-import { can } from "@/lib/access";
+import { can, getPermissions } from "@/lib/access";
+import { loadBoard } from "@/lib/board-load";
+import type { Frame, Item, Placement } from "@/lib/board-geometry";
 import { setAsideLink } from "@/lib/project-archive";
 import { logCard } from "@/lib/cards";
 import type { Action } from "@/lib/permissions";
@@ -191,6 +194,30 @@ export async function movePlacement(input: z.input<typeof MoveInput>): Promise<B
   });
 }
 
+const InInput = z.object({ projectId: ID, linkId: ID, zoneId: ID, placementId: ID });
+
+/** Puts a product in an area from the list, where there is no spot to drop it on: the area finds it a free place. */
+export async function putInArea(input: z.input<typeof InInput>): Promise<BoardResult> {
+  const d = InInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, linkId, zoneId, placementId } = d.data;
+  return onBoard(projectId, "canEdit", async (tx, s) => {
+    const link = await loadLink(tx, projectId, linkId);
+    if (link.status !== "dump" && link.status !== "active" && link.status !== "approved") throw new Refused(MSG.missing);
+    const [zone] = await tx.select({ name: schema.zones.name }).from(schema.zones)
+      .where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId))).limit(1);
+    if (!zone) throw new Refused(MSG.missing);
+    const [already] = await tx.select({ id: schema.projectLinkZones.id }).from(schema.projectLinkZones)
+      .where(and(eq(schema.projectLinkZones.projectLinkId, linkId), eq(schema.projectLinkZones.zoneId, zoneId))).limit(1);
+    if (already) return;
+    const [{ n }] = await tx.select({ n: count() }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectLinkId, linkId));
+    await tx.insert(schema.projectLinkZones).values({ id: placementId, firmId: s.firm.id, projectId, projectLinkId: linkId, zoneId });
+    await syncStatus(tx, link);
+    await logCard(tx, s, link.cardId, "updated", projectId, { area: zone.name, also: n > 0 });
+    await touch(tx, projectId);
+  });
+}
+
 const OutInput = z.object({ projectId: ID, linkId: ID, zoneId: ID });
 
 /** Takes a product out of one area only; it stays in its other areas and in the project (spec 3.4.2). */
@@ -240,4 +267,51 @@ export async function setAside(input: z.input<typeof AsideInput>): Promise<Board
     console.error("board: set aside failed", e);
     return { ok: false, error: MSG.failed };
   }
+}
+
+
+/* ---------- seeing each other's changes ---------- */
+
+export type FreshBoard = { ok: true; zones: Frame[]; items: Item[]; placements: Placement[] } | { ok: false };
+
+/** The board as it is now, for a board that has been open a while. Read-only. */
+export async function freshBoard(input: { projectId: string }): Promise<FreshBoard> {
+  const id = ID.safeParse(input?.projectId);
+  if (!id.success) return { ok: false };
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  try {
+    const data = await withTenantContext(s.firm.id, (tx) => loadBoard(tx, id.data, perms));
+    return data ? { ok: true, zones: data.zones, items: data.items, placements: data.placements } : { ok: false };
+  } catch (e) {
+    console.error("board: refresh failed", e instanceof Error ? e.message : e);
+    return { ok: false };
+  }
+}
+
+const ProjectNameInput = z.object({ projectId: ID, name: z.string().trim().min(2).max(160) });
+
+/**
+ * The project's name, typed in the board's header. A project started by dropping pictures on the first screen
+ * has no name yet, so this is where it gets one. Like the project's details, anyone in the studio may set it.
+ */
+export async function nameProject(input: z.input<typeof ProjectNameInput>): Promise<BoardResult> {
+  const d = ProjectNameInput.safeParse(input);
+  if (!d.success) return { ok: false, error: "A project's name needs at least two letters." };
+  const s = await requireSession();
+  try {
+    const state = await withTenantContext(s.firm.id, async (tx) => {
+      const [p] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, d.data.projectId));
+      if (!p) return "missing" as const;
+      if (p.status === "completed") return "archived" as const;
+      await tx.update(schema.projects).set({ name: d.data.name, updatedAt: new Date() }).where(eq(schema.projects.id, d.data.projectId));
+      return "ok" as const;
+    });
+    if (state !== "ok") return { ok: false, error: MSG[state] };
+  } catch (e) {
+    console.error("nameProject failed", e);
+    return { ok: false, error: MSG.failed };
+  }
+  revalidatePath("/app");
+  return { ok: true };
 }

@@ -70,6 +70,8 @@ export type ClientItem = {
   id: string; zoneNames: string[]; groupName: string; title: string; brand: string | null; description: string | null;
   dimensions: string | null; materials: string | null; finish: string | null; imageUrl: string | null; gallery: string[];
   quantity: string; clientPrice: string | null; currency: string; decision: "pending" | "approved" | "rejected";
+  /** Set when the price is a rough estimate: give or take this percentage. */
+  roughPct: string | null;
   /** For an accepted AI alternative shown with its original: the original's name on this same presentation. */
   alternativeTo: string | null;
 };
@@ -83,7 +85,7 @@ export async function loadClientView(p: SharedPresentation): Promise<{ items: Cl
       id: t.id, zoneNames: t.zoneNames, groupName: t.selectionGroupName, title: t.frozenTitle, brand: t.frozenBrand,
       description: t.frozenDescription, dimensions: t.frozenDimensionsText, materials: t.frozenMaterialsText,
       finish: t.frozenFinishSpecText, imageUrl: t.frozenImageBlobUrl, gallery: t.frozenGalleryBlobUrls, quantity: t.frozenQuantity,
-      clientPrice: t.frozenClientPrice, currency: t.frozenCurrency, decision: t.clientDecision, pairedWith: t.pairedWithItemId,
+      clientPrice: t.frozenClientPrice, roughPct: t.frozenPriceRoughPct, currency: t.frozenCurrency, decision: t.clientDecision, pairedWith: t.pairedWithItemId,
     }).from(t).where(eq(t.presentationId, p.id)).orderBy(t.sortOrder, t.id);
     const c = schema.cardClientComments;
     const comments = await tx.select({ id: c.id, itemId: c.presentationItemId, author: c.clientAuthorLabel, body: c.body, createdAt: c.createdAt })

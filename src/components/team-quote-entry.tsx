@@ -36,16 +36,20 @@ export function TeamQuoteEntry({ items, currency, quoteId, filePrefix, action, r
     if (bad) { setStage({ at: "error", message: QUOTE_FILE_ERRORS[bad] }); return; }
     setStage({ at: "uploading", progress: 0 });
     let url: string;
+    // The last progress report can arrive after the upload has finished; it must not put "Uploading" back over what followed.
+    let uploading = true;
     try {
       const blob = await upload(quoteFilePath(filePrefix, file.name), file, {
         access: "public", handleUploadUrl: UPLOAD_URL, contentType: quoteFileType(file) ?? undefined,
-        multipart: file.size > QUOTE_MULTIPART_FROM, onUploadProgress: (e) => setStage({ at: "uploading", progress: Math.round(e.percentage) }),
+        multipart: file.size > QUOTE_MULTIPART_FROM, onUploadProgress: (e) => { if (uploading) setStage({ at: "uploading", progress: Math.round(e.percentage) }); },
       });
       url = blob.url;
     } catch {
+      uploading = false;
       setStage({ at: "error", message: QUOTE_FILE_ERRORS.failed });
       return;
     }
+    uploading = false;
     setStage({ at: "reading" });
     const r = await read(url).catch((): ReadResult => ({ ok: false, error: "The AI couldn't read the file just now. Try again in a minute.", fileUrl: url }));
     if (r.ok) {

@@ -31,8 +31,8 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   }));
   const theme = await readTheme();
   return (
-    <div className="min-h-screen flex" data-theme={theme}>
-      <aside className="w-[232px] shrink-0 border-r border-hairline bg-surface flex flex-col">
+    <div className="min-h-screen md:flex" data-theme={theme}>
+      <aside className="hidden md:flex w-[232px] shrink-0 border-r border-hairline bg-surface flex-col">
         <div className="h-14 px-4 flex items-center gap-2.5 border-b border-hairline">
           {firm.logoBlobUrl ? (
             // The studio's logo usually carries its name, so it stands alone. In dark mode it sits on a light tile,
@@ -81,7 +81,16 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         </div>
       </aside>
       <div className="flex-1 min-w-0">
-        <header className="relative h-14 border-b border-hairline bg-surface/70 backdrop-blur pl-6 pr-20 flex items-center">
+        <header className="relative h-14 border-b border-hairline bg-surface/70 backdrop-blur pl-3 md:pl-6 pr-16 md:pr-20 flex items-center gap-2">
+          {/* On a phone the side menu folds into this button. */}
+          <details className="md:hidden relative z-40" data-phone-menu>
+            <summary className="list-none h-9 px-3 grid place-items-center rounded-[10px] border border-hairline bg-surface text-[13px] font-medium cursor-pointer [&::-webkit-details-marker]:hidden">Menu</summary>
+            <nav className="absolute left-0 top-11 w-[240px] rounded-[14px] bg-surface border border-hairline shadow-lift p-1.5">
+              {NAV.map((n) => <Link key={n.href} href={n.href} className="block rounded-[8px] px-3 py-2.5 text-sm text-ink-secondary hover:bg-hover hover:text-ink">{n.label}</Link>)}
+              {user.role === "admin" && <Link href="/app/settings/studio" className="block rounded-[8px] px-3 py-2.5 text-sm text-ink-secondary hover:bg-hover hover:text-ink">Settings</Link>}
+              <form action={signOut} className="border-t border-hairline mt-1 pt-1"><button className="w-full text-left rounded-[8px] px-3 py-2.5 text-sm text-ink-secondary hover:bg-hover hover:text-ink">Sign out</button></form>
+            </nav>
+          </details>
           <CommandBar />
           <Link href="/app/notifications" className="absolute right-5 top-1/2 -translate-y-1/2 h-9 w-9 grid place-items-center rounded-[10px] text-ink-secondary hover:text-ink hover:bg-hover"
             aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} data-bell>
@@ -95,7 +104,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
             )}
           </Link>
         </header>
-        <main className="p-8">{children}</main>
+        <main className="p-4 md:p-8">{children}</main>
       </div>
     </div>
   );

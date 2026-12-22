@@ -263,10 +263,10 @@ export async function setAsideMany(input: z.input<typeof Base>): Promise<SelectR
 
 /* ---------- one cell of the list ---------- */
 
-const ROW_FIELDS = ["title", "supplier", "cost", "price", "quantity", "link"] as const;
+const ROW_FIELDS = ["title", "supplier", "cost", "price", "rough", "quantity", "link", "notes"] as const;
 export type RowField = (typeof ROW_FIELDS)[number];
 /** What the row shows after the edit. Only the cells that changed are present. */
-export type RowPatch = { title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null };
+export type RowPatch = { title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; roughPct?: string | null };
 export type RowResult =
   | { ok: true; standing: Record<string, Standing>; row: RowPatch; note?: string }
   | { ok: false; error: string };
@@ -305,7 +305,8 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
         if (title === l.snapshotTitle) return { done: 0 };
         await tx.update(L).set({ snapshotTitle: title, updatedAt: now }).where(eq(L.id, l.id));
         if (card.title === l.snapshotTitle) {
-          const { title: _named, ...checks } = (card.aiNeedsCheckFields ?? {}) as Record<string, boolean>;
+          // A name she typed herself no longer needs checking.
+          const checks = Object.fromEntries(Object.entries((card.aiNeedsCheckFields ?? {}) as Record<string, boolean>).filter(([k]) => k !== "title"));
           await tx.update(C).set({ title, aiNeedsCheckFields: checks, updatedAt: now }).where(eq(C.id, card.id));
         }
         await log({ to: title, was: l.snapshotTitle });
@@ -354,18 +355,35 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
       }
 
       if (field === "price") {
-        const price = money(value);
-        if (price === "invalid") throw new Refused("Type the price as a number, such as 1.250,00.");
-        if (price === l.snapshotClientPrice) return { done: 0 };
+        // "900 ±15" is a rough price, give or take 15%. A plain number leaves the price as real or rough as it was.
+        const m = value.match(/^(.*?)\s*(?:±|\+\s*-|\+\/-)\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*%?$/);
+        const price = money(m ? m[1].trim() : value);
+        if (price === "invalid" || (m && !price)) throw new Refused("Type the price as a number, such as 1.250,00.");
+        const pct = m ? Number(m[2].replace(",", ".")) : null;
+        if (pct != null && !(pct > 0 && pct <= 100)) throw new Refused("A rough price is plus or minus a percentage between 1 and 100.");
+        const rough = !price ? null : pct != null ? pct.toFixed(2) : l.priceRoughPct;
+        if (price === l.snapshotClientPrice && rough === l.priceRoughPct) return { done: 0 };
         await tx.update(L).set(price
-          ? { snapshotClientPrice: price, pricingFormulaType: "custom", pricingFormulaValue: null, isCustomPrice: true, updatedAt: now }
-          : { snapshotClientPrice: null, pricingFormulaType: "trade_plus_pct", pricingFormulaValue: null, isCustomPrice: false, updatedAt: now }).where(eq(L.id, l.id));
+          ? { snapshotClientPrice: price, pricingFormulaType: "custom", pricingFormulaValue: null, isCustomPrice: true, priceRoughPct: rough, updatedAt: now }
+          : { snapshotClientPrice: null, pricingFormulaType: "trade_plus_pct", pricingFormulaValue: null, isCustomPrice: false, priceRoughPct: null, updatedAt: now }).where(eq(L.id, l.id));
+        row.roughPct = rough;
         await log(price ? { clientPrice: price, was: l.snapshotClientPrice, currency: l.currency, how: "typed" } : { clientPriceCleared: true });
         if (price) {
           const onFinal = await priceOntoBoq(tx, await currentBoq(tx, projectId), l, price);
           if (onFinal) note = "The final list keeps its price until you open a new version.";
         }
         row.clientPrice = price;
+      }
+
+      if (field === "rough") {
+        const pct = value ? Number(value.replace(",", ".")) : null;
+        if (pct != null && !(pct > 0 && pct <= 100)) throw new Refused("A rough price is plus or minus a percentage between 1 and 100.");
+        if (pct != null && l.snapshotClientPrice == null) throw new Refused("Type a price first, then mark it as rough.");
+        const rough = pct != null ? pct.toFixed(2) : null;
+        if (rough === l.priceRoughPct) return { done: 0 };
+        await tx.update(L).set({ priceRoughPct: rough, updatedAt: now }).where(eq(L.id, l.id));
+        await log({ rough: rough ?? "real" });
+        row.roughPct = rough;
       }
 
       if (field === "quantity") {
@@ -394,6 +412,14 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
         await tx.update(C).set({ sourceUrl: url, updatedAt: now }).where(eq(C.id, card.id));
         await log({ link: url ? "set" : "cleared" });
         row.sourceUrl = url;
+      }
+
+      if (field === "notes") {
+        const notes = value.slice(0, 2000) || null;
+        if (notes === l.notes) return { done: 0 };
+        await tx.update(L).set({ notes, updatedAt: now }).where(eq(L.id, l.id));
+        await log({ note: notes ? "set" : "cleared" });
+        row.notes = notes;
       }
       return { done: 1, note };
     });

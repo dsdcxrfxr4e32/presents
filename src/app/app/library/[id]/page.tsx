@@ -401,6 +401,17 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       if (m.clientAnswer === "cleared") return `cleared the client's answer recorded by the studio${code ? ` in ${code}` : ""}`;
       if (m.approvalTakenBack) return `took the approval back${code ? ` in ${code}` : ""}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
       if (typeof m.clientPrice === "string") return `set the client's price${code ? ` for ${code}` : ""} to ${formatMoney(m.clientPrice, typeof m.currency === "string" ? m.currency : "EUR")}${m.how === "markup" && typeof m.pct === "number" ? `, the supplier's price plus ${m.pct}%` : m.how === "retail" ? ", the retail price" : ""}`;
+      if (typeof m.row === "string") {
+        const where = code ? ` in ${code}` : "";
+        if (m.row === "title" && typeof m.to === "string") return `renamed it to ${quoted(m.to)}${where}`;
+        if (m.row === "supplier") return typeof m.to === "string" ? `set the supplier to ${m.to}${where}` : `cleared the supplier${where}`;
+        if (m.row === "cost") return typeof m.supplierPrice === "string" ? `set the supplier's price${where} to ${formatMoney(m.supplierPrice, typeof m.currency === "string" ? m.currency : "EUR")}` : `cleared the supplier's price${where}`;
+        if (m.row === "price" && m.clientPriceCleared) return `cleared the client's price${where}`;
+        if (m.row === "rough") return m.rough === "real" ? `marked the price as real${where}` : `marked the price as a rough estimate, plus or minus ${Number(m.rough)}%${where}`;
+        if (m.row === "quantity" && typeof m.quantity === "string") return `changed the quantity${where} to ${Number(m.quantity)}`;
+        if (m.row === "link") return `${m.link === "set" ? "changed" : "removed"} its web link`;
+        if (m.row === "notes") return `${m.note === "set" ? "wrote" : "cleared"} its note${where}`;
+      }
       if (m.setAside) return `set it aside${code ? ` in ${code}` : ""}, off the board and into the project's archive`;
       if (m.clientCleared) return `took back their answer on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
       if (typeof m.removedFromBoq === "number") return `took it off the BOQ${code ? ` of ${code}` : ""}, version ${m.removedFromBoq}`;

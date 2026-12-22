@@ -8,6 +8,10 @@ export type Item = {
   supplierName: string | null; groupName: string | null;
   /** The page the product came from, for the studio's own eyes only. */
   sourceUrl?: string | null;
+  /** The studio's own note on this product in this project. */
+  notes?: string | null;
+  /** Set while the price is a rough estimate: the plus-or-minus percentage. */
+  roughPct?: string | null;
   /** An accepted AI alternative (spec 3.4.5): marked on its tile so it reads as the second option beside the original. */
   isAlternative?: boolean;
   /** Where the product stands by itself: its step, the flags left on it, its cost and price. Missing on a product added a moment ago. */

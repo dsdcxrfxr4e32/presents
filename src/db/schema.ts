@@ -323,6 +323,10 @@ export const projectLinks = pgTable("project_links", {
   pricingFormulaValue: numeric("pricing_formula_value", { precision: 14, scale: 4 }),
   isCustomPrice: boolean("is_custom_price").notNull().default(false),
   whoOrders: whoOrders("who_orders").notNull().default("firm"),
+  /** The studio's own note on this product in this project. Never on a client's or supplier's page. */
+  notes: text("notes"),
+  /** Set while the client's price is a rough estimate: the plus-or-minus percentage the studio gives it. Null for a real price. */
+  priceRoughPct: numeric("price_rough_pct", { precision: 5, scale: 2 }),
   activeQuoteLineId: uuid("active_quote_line_id").references((): AnyPgColumn => quoteLines.id),
   finishStatus: finishStatus("finish_status"),
   finishNotes: text("finish_notes"),
@@ -344,6 +348,7 @@ export const projectLinks = pgTable("project_links", {
   index("links_firm_card_idx").on(t.firmId, t.productCardId),
   index("links_tracking_idx").on(t.firmId, t.trackingStatus, t.shipDate),
   check("links_quantity_positive", sql`${t.quantity} > 0`),
+  check("links_rough_range", sql`${t.priceRoughPct} is null or (${t.priceRoughPct} > 0 and ${t.priceRoughPct} <= 100)`),
 ]);
 
 export const projectLinkZones = pgTable("project_link_zones", {
@@ -563,6 +568,8 @@ export const presentationItems = pgTable("presentation_items", {
   frozenGalleryBlobUrls: jsonb("frozen_gallery_blob_urls").$type<string[]>().notNull().default([]),
   frozenQuantity: numeric("frozen_quantity", { precision: 12, scale: 2 }).notNull(),
   frozenClientPrice: money("frozen_client_price"),
+  /** The price was a rough estimate when it was shown: plus or minus this percentage. */
+  frozenPriceRoughPct: numeric("frozen_price_rough_pct", { precision: 5, scale: 2 }),
   frozenCurrency: char("frozen_currency", { length: 3 }).notNull().default("EUR"),
   isAiAlternative: boolean("is_ai_alternative").notNull().default(false),
   pairedWithItemId: uuid("paired_with_item_id").references((): AnyPgColumn => presentationItems.id),

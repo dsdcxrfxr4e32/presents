@@ -285,7 +285,7 @@ function ProductsByArea({ projectId, canAdd, zones, items, placements, archivedI
       </div>
       {items.length === 0 ? (
         <p className="p-5 text-sm text-ink-secondary">
-          No products yet. Paste a link to a product page and the card fills itself in, or pick something your studio has used before from the library.
+          No products yet. <Link href={`/app/projects/${projectId}/board`} className="text-ink underline underline-offset-4">Open the board</Link> and drag your photos in, or paste a link.
         </p>
       ) : (
         <div className="p-5 space-y-8">

@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
-import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
-import { standingOf } from "@/lib/item-standing";
+import { loadBoard } from "@/lib/board-load";
 import { Board } from "./board";
 
 export const metadata = { title: "Board · presents.design" };
@@ -21,33 +21,13 @@ export default async function BoardPage({ params, searchParams }: {
   const s = await requireSession();
   const perms = await getPermissions(s);
 
-  const data = await withTenantContext(s.firm.id, async (tx) => {
-    const [p] = await tx.select({ id: schema.projects.id, name: schema.projects.name, code: schema.projects.projectCode, status: schema.projects.status })
-      .from(schema.projects).where(eq(schema.projects.id, id)).limit(1);
-    if (!p) return null;
-    const zones = await tx.select({
-      id: schema.zones.id, name: schema.zones.name, x: schema.zones.canvasX, y: schema.zones.canvasY, w: schema.zones.canvasWidth, h: schema.zones.canvasHeight,
-    }).from(schema.zones).where(eq(schema.zones.projectId, id)).orderBy(schema.zones.sortOrder, schema.zones.createdAt);
-    if (!perms.capture.canView) return { p, zones, items: [], placements: [] };
-    // Rejected and substituted products live in the project archive, not on the board.
-    const items = await tx.select({
-      linkId: schema.projectLinks.id, cardId: schema.projectLinks.productCardId, title: schema.projectLinks.snapshotTitle,
-      brand: schema.projectLinks.snapshotBrand, imageUrl: schema.projectLinks.snapshotImageBlobUrl, quantity: schema.projectLinks.quantity,
-      currency: schema.projectLinks.currency, clientPrice: schema.projectLinks.snapshotClientPrice, publicPrice: schema.projectLinks.snapshotPublicPrice,
-      supplierName: schema.suppliers.name, groupName: schema.selectionGroups.name, isAlternative: schema.productCards.isAiAlternative,
-    }).from(schema.projectLinks)
-      .innerJoin(schema.productCards, eq(schema.productCards.id, schema.projectLinks.productCardId))
-      .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.projectLinks.snapshotSupplierId))
-      .leftJoin(schema.selectionGroups, eq(schema.selectionGroups.id, schema.productCards.selectionGroupId))
-      .where(and(eq(schema.projectLinks.projectId, id), inArray(schema.projectLinks.linkStatus, ["dump", "active", "approved"])))
-      .orderBy(asc(schema.projectLinks.linkedAt));
-    const liveIds = new Set(items.map((it) => it.linkId));
-    const placements = await tx.select({
-      id: schema.projectLinkZones.id, linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId,
-      x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY,
-    }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectId, id)).orderBy(schema.projectLinkZones.id);
-    const standing = await standingOf(tx, id, items.map((it) => it.linkId), { seeCost: perms.quotes.canView });
-    return { p, zones, items: items.map((it) => ({ ...it, standing: standing.get(it.linkId) })), placements: placements.filter((pl) => liveIds.has(pl.linkId)) };
+  const { data, hasLibrary } = await withTenantContext(s.firm.id, async (tx) => {
+    const data = await loadBoard(tx, id, perms);
+    // An empty project offers the library only when the studio has one to offer.
+    const any = data && data.items.length === 0 && perms.capture.canView
+      ? await tx.select({ id: schema.productCards.id }).from(schema.productCards).where(eq(schema.productCards.status, "active")).limit(1)
+      : [];
+    return { data, hasLibrary: any.length > 0 };
   });
   if (!data) notFound();
   const readOnly = data.p.status === "completed";
@@ -58,8 +38,11 @@ export default async function BoardPage({ params, searchParams }: {
       initialZones={data.zones}
       initialItems={data.items}
       initialPlacements={data.placements}
+      suppliers={data.suppliers}
+      hasLibrary={hasLibrary}
       initialView={view === "areas" || view === "types" || view === "list" ? view : "canvas"}
       can={{
+        rename: !readOnly,
         seeProducts: perms.capture.canView,
         edit: perms.zones.canEdit && !readOnly,
         createArea: perms.zones.canCreate && !readOnly,
@@ -67,6 +50,7 @@ export default async function BoardPage({ params, searchParams }: {
         findAlternatives: perms.capture.canCreate && !readOnly,
         setAside: perms.capture.canEdit && !readOnly,
         setPrice: perms.capture.canEdit && !readOnly,
+        editRow: perms.capture.canEdit && !readOnly,
         seeCost: perms.quotes.canView,
         askPrices: perms.rfq.canCreate && !readOnly,
         show: perms.presentations.canCreate && !readOnly,

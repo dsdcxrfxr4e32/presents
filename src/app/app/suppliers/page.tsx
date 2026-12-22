@@ -60,7 +60,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
           </form>
           {shown.length === 0 ? (
             <p className="p-6 text-sm text-ink-secondary">
-              {q ? "No supplier matches that search." : archived ? "No archived suppliers." : "No suppliers yet. Add one here, or pick one while you add a product to the library."}
+              {q ? "No supplier matches that search." : archived ? "No archived suppliers." : "No suppliers yet. Add one here. A supplier you type on a project's list is added by itself."}
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border-hairline)]" data-supplier-list>

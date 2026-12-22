@@ -1,0 +1,3 @@
+ALTER TABLE "presentation_items" ADD COLUMN "frozen_price_rough_pct" numeric(5, 2);--> statement-breakpoint
+ALTER TABLE "project_links" ADD COLUMN "price_rough_pct" numeric(5, 2);--> statement-breakpoint
+ALTER TABLE "project_links" ADD CONSTRAINT "links_rough_range" CHECK ("project_links"."price_rough_pct" is null or ("project_links"."price_rough_pct" > 0 and "project_links"."price_rough_pct" <= 100));

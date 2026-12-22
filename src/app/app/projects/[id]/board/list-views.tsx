@@ -2,11 +2,13 @@
 import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { AltButton } from "./alt-button";
 import { ProductCard } from "@/components/product-card";
 import { formatMoney } from "@/lib/money";
 import type { Frame, Item, Placement } from "@/lib/board-geometry";
 import { Flags, StepPill } from "./standing";
+import type { RowField } from "./select-actions";
 
 const NO_GROUP = "No type yet";
 const byArrival = (a: Placement, b: Placement) => (a.id < b.id ? -1 : 1);
@@ -96,14 +98,92 @@ export function GridView({ by, zones, items, placements, projectId, canAdd, onSe
 }
 
 /** Spec 6.5 "Table List": every product on the project in one table. */
-export function ListView({ zones, items, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany }: {
+/** True on a phone-sized screen, where the list is laid out as cards. Starts false, so the first paint matches the server's. */
+export function usePhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(max-width: 767px)");
+    const on = () => setPhone(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return phone;
+}
+
+type Move = "down" | "right" | "left" | null;
+const MORE_KEY = "presents.list.more";
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
+const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(iso));
+
+/**
+ * One cell of the list, typed over like a cell in a sheet: click, type, Enter. Enter goes down, Tab goes across,
+ * Escape leaves it as it was. The row shows what was typed while it is being saved.
+ */
+function EditCell({ field, label, value, active, onStart, onSave, onMove, children, align = "left", listId, numeric = false, placeholder }: {
+  field: RowField; label: string; value: string; active: boolean; onStart: () => void; onSave: (next: string) => Promise<boolean>; onMove: (m: Move) => void;
+  children: React.ReactNode; align?: "left" | "right"; listId?: string; numeric?: boolean; placeholder: string;
+}) {
+  const [text, setText] = useState(value);
+  const [saving, setSaving] = useState<string | null>(null);
+  const done = useRef(false);
+  useEffect(() => { if (active) { setText(value); done.current = false; } }, [active, value]);
+  const commit = (move: Move) => {
+    if (done.current) return;
+    done.current = true;
+    const next = text.replace(/\s+/g, " ").trim();
+    onMove(move);
+    if (next === value.trim()) return;
+    setSaving(next);
+    void onSave(next).finally(() => setSaving(null));
+  };
+  if (!active) {
+    return (
+      <button type="button" onClick={onStart} data-cell={field} aria-label={`${label}: ${value || "empty"}. Click to change`}
+        className={`block w-full min-h-[32px] rounded-[8px] px-2 -mx-2 py-1 border border-transparent hover:border-hairline hover:bg-surface focus-visible:border-strong cursor-text ${align === "right" ? "text-right" : "text-left"}`}>
+        {saving != null ? <span className="text-ink-muted">{saving || "\u00a0"}</span> : value ? children : <span className="text-ink-muted">{placeholder}</span>}
+      </button>
+    );
+  }
+  return (
+    <input autoFocus value={text} aria-label={label} data-cell-input={field} list={listId} inputMode={numeric ? "decimal" : undefined} placeholder={placeholder}
+      onChange={(e) => setText(e.target.value)} onFocus={(e) => e.currentTarget.select()} onBlur={() => commit(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); commit("down"); }
+        else if (e.key === "Tab") { e.preventDefault(); commit(e.shiftKey ? "left" : "right"); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done.current = true; onMove(null); }
+      }}
+      className={`input h-8 w-full min-w-[84px] px-2 -mx-2 text-[13px] ${numeric ? "num" : ""} ${align === "right" ? "text-right" : ""}`} />
+  );
+}
+
+/**
+ * The project as one light list (founder, 22 Dec 2026): each line is a product's photo and name, then its area,
+ * price, link, note and what the client said. Everything else sits under "More columns" or inside the product.
+ */
+export function ListView({ zones, items, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers }: {
   zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string; onSetAside: ((linkId: string) => void) | null;
   /** People who may see supplier prices also see each product's cost and profit here. */
   seeCost: boolean;
   selected: Set<string>; onToggle: ((linkId: string) => void) | null; onChooseMany: ((linkIds: string[]) => void) | null;
+  /** Saves one typed cell. Null when the person may not change products. */
+  onEdit: ((linkId: string, field: RowField, value: string) => Promise<boolean>) | null;
+  /** One tap for what the client said; the date is kept by itself. */
+  onAnswer: ((linkId: string, answer: "yes" | "no" | "clear") => void) | null;
+  onArea: ((linkId: string, zoneId: string) => void) | null;
+  onAddRow: ((text: string) => Promise<boolean>) | null;
+  suppliers: string[];
 }) {
+  const phone = usePhone();
+  const [more, setMore] = useState(false);
+  const [editing, setEditing] = useState<{ linkId: string; field: RowField } | null>(null);
+  const [areaFor, setAreaFor] = useState<string | null>(null);
+  const [adding, setAdding] = useState("");
+  const [addBusy, setAddBusy] = useState(false);
+  useEffect(() => { try { setMore(window.localStorage.getItem(MORE_KEY) === "1"); } catch { /* private window */ } }, []);
+  const toggleMore = () => setMore((m) => { try { window.localStorage.setItem(MORE_KEY, m ? "0" : "1"); } catch { /* private window */ } return !m; });
+
   const tools = Boolean(altFor || onSetAside);
-  const cols = 7 + (onToggle ? 1 : 0) + (seeCost ? 2 : 0) + (tools ? 1 : 0);
   const allChosen = items.length > 0 && items.every((it) => selected.has(it.linkId));
   // Totals only make sense in one currency; with several, each row still shows its own.
   const oneCurrency = new Set(items.map((it) => it.currency)).size <= 1 ? items[0]?.currency ?? null : null;
@@ -114,9 +194,225 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
   const unpriced = items.filter((it) => it.clientPrice == null).length;
   const zoneName = new Map(zones.map((z) => [z.id, z.name]));
   const order = new Map(zones.map((z, i) => [z.id, i]));
+
+  // The cells Tab and Enter walk through, in the order they sit on screen.
+  const fields: RowField[] = more
+    ? ["title", "quantity", "supplier", ...(seeCost ? ["cost" as const] : []), "price", "link", "notes"]
+    : ["title", "price", "link", "notes"];
+  const move = (linkId: string, field: RowField, m: Move) => {
+    if (!m) { setEditing(null); return; }
+    const row = items.findIndex((it) => it.linkId === linkId), col = fields.indexOf(field);
+    let r = row, c = col;
+    if (m === "down") r++;
+    else if (m === "right") { c++; if (c >= fields.length) { c = 0; r++; } }
+    else { c--; if (c < 0) { c = fields.length - 1; r--; } }
+    setEditing(r >= 0 && r < items.length && c >= 0 ? { linkId: items[r].linkId, field: fields[c] } : null);
+  };
+  const cell = (it: Item, field: RowField) => ({
+    field, active: editing?.linkId === it.linkId && editing.field === field,
+    onStart: () => setEditing({ linkId: it.linkId, field }),
+    onSave: (next: string) => onEdit!(it.linkId, field, next),
+    onMove: (m: Move) => move(it.linkId, field, m),
+  });
+  const addRow = async () => {
+    const text = adding.trim();
+    if (!text || !onAddRow || addBusy) return;
+    setAddBusy(true);
+    if (await onAddRow(text)) setAdding("");
+    setAddBusy(false);
+  };
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 5 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const th = "font-medium px-4 py-2.5 whitespace-nowrap";
+  const side = phone ? "left" as const : "right" as const;
+
+  /** Every cell of one product, made once and laid out as a table row on a desk or as a card on a phone. */
+  const cellsOf = (it: Item) => {
+    const inZones = placements.filter((p) => p.linkId === it.linkId).map((p) => p.zoneId);
+    const areas = [...inZones].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0)).map((z) => zoneName.get(z)).filter(Boolean);
+    const price = it.clientPrice ?? it.publicPrice;
+    const cost = it.standing?.cost ?? null;
+    const profit = it.clientPrice != null && cost != null ? Number(it.clientPrice) - Number(cost) : null;
+    const client = it.standing?.client ?? null;
+    const qty = Number(it.quantity);
+    const rough = it.clientPrice && it.roughPct ? Number(it.roughPct) : null;
+    return {
+      choose: onToggle && (
+        <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={selected.has(it.linkId)} onChange={() => onToggle(it.linkId)} aria-label={`Choose ${it.title}`} data-choose />
+      ),
+      product: (
+        <span className="flex items-start gap-3 min-w-0">
+          <Link href={productHref(it.cardId, projectId, "board")} title="Open the product" aria-label={`Open ${it.title}`} data-open-product
+            className="relative h-11 w-11 shrink-0 rounded-[8px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
+            {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="88px" className="object-contain p-1 mix-blend-multiply" />}
+          </Link>
+          <span className="min-w-0 flex-1 font-display text-[16px] leading-tight" data-title>
+            {onEdit
+              ? <EditCell {...cell(it, "title")} label="Name" value={it.title} placeholder="Name">{it.title}</EditCell>
+              : <span className="block py-1">{it.title}</span>}
+          </span>
+        </span>
+      ),
+      area: onArea ? (
+        <>
+          <button type="button" onClick={() => setAreaFor(areaFor === it.linkId ? null : it.linkId)} aria-expanded={areaFor === it.linkId} data-area-open
+            className="block w-full min-h-[32px] text-left rounded-[8px] px-2 -mx-2 py-1 border border-transparent hover:border-hairline hover:bg-surface">
+            {areas.length ? areas.join(", ") : <span className="text-ink-muted">Choose</span>}
+          </button>
+          {areaFor === it.linkId && (
+            <>
+              <button type="button" aria-label="Close" className="fixed inset-0 z-30 cursor-default" onClick={() => setAreaFor(null)} />
+              <div className="absolute z-40 left-2 top-[calc(100%-4px)] w-[220px] max-h-[260px] overflow-y-auto rounded-[12px] bg-surface border border-hairline shadow-lift p-1.5" data-area-menu>
+                {zones.length === 0 && <p className="px-2.5 py-2 text-ink-secondary">This project has no areas yet. Add one with + Area.</p>}
+                {zones.map((z) => (
+                  <label key={z.id} className="flex items-center gap-2.5 px-2.5 min-h-[40px] rounded-[8px] hover:bg-hover cursor-pointer">
+                    <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)]" checked={inZones.includes(z.id)} onChange={() => onArea(it.linkId, z.id)} data-area={z.id} />
+                    <span className="truncate">{z.name}</span>
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      ) : <span className="block py-1">{areas.length ? areas.join(", ") : <span className="text-ink-muted">Not in an area yet</span>}</span>,
+      quantity: onEdit
+        ? <EditCell {...cell(it, "quantity")} label="Quantity" value={String(qty)} align={side} numeric placeholder="1">{qty}</EditCell>
+        : <span className="block py-1">{qty}</span>,
+      supplier: onEdit
+        ? <EditCell {...cell(it, "supplier")} label="Supplier" value={it.supplierName ?? ""} listId="list-suppliers" placeholder="Add">{it.supplierName}</EditCell>
+        : <span className="block py-1">{it.supplierName ?? <span className="text-ink-muted">Not set</span>}</span>,
+      cost: onEdit
+        ? <EditCell {...cell(it, "cost")} label="Supplier's price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
+        : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>,
+      price: (
+        <>
+          {onEdit
+            ? <EditCell {...cell(it, "price")} label="Price" value={it.clientPrice ? String(Number(it.clientPrice)) : ""} align={side} numeric placeholder={it.publicPrice ? formatMoney(it.publicPrice, it.currency) : "Add"}>{price ? `${rough ? "≈ " : ""}${formatMoney(price, it.currency)}` : null}</EditCell>
+            : <span className="block py-1">{price ? formatMoney(price, it.currency) : <span className="text-ink-muted">Not set</span>}</span>}
+          {!it.clientPrice && it.publicPrice && <span className="block text-[11px] text-ink-muted">shop price</span>}
+          {it.clientPrice && qty !== 1 && <span className="block text-[11px] text-ink-muted">each, for {qty}</span>}
+          {it.clientPrice && onEdit && (
+            // One tap: a real price, a rough one give or take 10%, then 20%. Another margin is typed with the price, as in "900 ±15".
+            <button type="button" data-rough={rough ?? "real"} onClick={() => void onEdit(it.linkId, "rough", !rough ? "10" : rough === 10 ? "20" : "")}
+              title={rough ? `A rough estimate, give or take ${rough}%. The client sees it as rough too. Tap to change.` : "Tap if this price is a rough estimate. For another margin, type it with the price, such as 900 ±15."}
+              className={`mt-0.5 inline-flex items-center h-[22px] max-md:h-7 px-2 rounded-full text-[11px] ${rough ? "pill-yellow font-medium" : "text-ink-muted hover:text-ink hover:bg-hover"}`}>
+              {rough ? `rough, ±${rough}%` : "real price"}
+            </button>
+          )}
+          {it.clientPrice && !onEdit && rough && <span className="block text-[11px] text-ink-muted">rough, ±{rough}%</span>}
+        </>
+      ),
+      profit: profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}{Number(cost) > 0 && <span className="block text-[11px] text-ink-muted">{Math.round((profit / Number(cost)) * 100)}% on cost</span>}</> : "",
+      link: (
+        <span className="flex items-start gap-1">
+          <span className="min-w-0 flex-1 truncate">
+            {onEdit
+              ? <EditCell {...cell(it, "link")} label="Link" value={it.sourceUrl ?? ""} placeholder="Paste a link"><span className="block truncate">{it.sourceUrl ? hostOf(it.sourceUrl) : null}</span></EditCell>
+              : <span className="block py-1 truncate">{it.sourceUrl ? hostOf(it.sourceUrl) : <span className="text-ink-muted">None</span>}</span>}
+          </span>
+          {it.sourceUrl && !(editing?.linkId === it.linkId && editing.field === "link") && (
+            <a href={it.sourceUrl} target="_blank" rel="noopener noreferrer" title="Open the page" aria-label={`Open the page of ${it.title}`} data-open-link
+              className="h-8 w-8 shrink-0 grid place-items-center rounded-[8px] text-ink-secondary hover:bg-hover hover:text-ink">↗</a>
+          )}
+        </span>
+      ),
+      notes: onEdit
+        ? <EditCell {...cell(it, "notes")} label="Notes" value={it.notes ?? ""} placeholder="Add a note"><span className="line-clamp-3 whitespace-normal">{it.notes}</span></EditCell>
+        : <span className="block py-1 line-clamp-3">{it.notes}</span>,
+      answer: client?.answer ?? "none",
+      client: (
+        <>
+          {onAnswer ? (
+            <span className="inline-flex rounded-[10px] border border-hairline bg-surface p-0.5" role="group" aria-label={`What the client said about ${it.title}`}>
+              {(["yes", "no"] as const).map((a) => (
+                <button key={a} type="button" aria-pressed={client?.answer === a} data-client={a} onClick={() => onAnswer(it.linkId, client?.answer === a ? "clear" : a)}
+                  className={`h-8 max-md:h-10 min-w-[44px] max-md:min-w-[64px] px-3 rounded-[8px] text-[13px] font-medium ${client?.answer === a ? (a === "yes" ? "pill-green" : "pill-red") : "text-ink-secondary hover:bg-hover hover:text-ink"}`}>
+                  {a === "yes" ? "Yes" : "No"}
+                </button>
+              ))}
+            </span>
+          ) : client ? <span className={`pill ${client.answer === "yes" ? "pill-green" : "pill-red"}`}>{client.answer === "yes" ? "Yes" : "No"}</span> : null}
+          {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[11px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
+        </>
+      ),
+      type: it.groupName ?? <span className="text-ink-muted">Not set</span>,
+      tools: tools && (
+        <span className="flex justify-end gap-1">
+          {altFor && <AltButton projectId={altFor} linkId={it.linkId} title={it.title} back={`/app/projects/${altFor}/board?view=list`} />}
+          {onSetAside && <AsideButton item={it} onSetAside={onSetAside} />}
+        </span>
+      ),
+    };
+  };
+
+  const top = (
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{onEdit && !phone ? ". Click a cell to change it." : ""}</p>
+      <button type="button" className="btn-quiet" aria-pressed={more} onClick={toggleMore} data-more-columns>{more ? "Fewer columns" : "More columns"}</button>
+    </div>
+  );
+  const empty = "Nothing here yet. Drop screenshots, photos or links anywhere on this page, and each one becomes a line.";
+  const newLine = onAddRow && (
+    <form onSubmit={(e) => { e.preventDefault(); void addRow(); }} className="flex items-center gap-3">
+      <span aria-hidden className="h-11 w-11 shrink-0 rounded-[8px] border border-dashed border-strong grid place-items-center text-ink-muted text-[18px]">+</span>
+      <input value={adding} onChange={(e) => setAdding(e.target.value)} disabled={addBusy} maxLength={2000} aria-label="New line: type a name or paste a link" enterKeyHint="done"
+        placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="input h-9 max-md:h-11 flex-1 min-w-0 max-w-[520px] text-[13px]" data-add-row-input />
+      {addBusy && <span className="text-[12px] text-ink-muted">Adding…</span>}
+    </form>
+  );
+  const totalText = <>Total{unpriced > 0 && <>. <span className="num">{unpriced}</span> {unpriced === 1 ? "product has" : "products have"} no price yet and {unpriced === 1 ? "is" : "are"} left out</>}</>;
+
+  if (phone) {
+    const label = "text-[12px] text-ink-muted pt-1.5";
+    return (
+      <div className="h-full overflow-y-auto" data-list="cards">
+        <div className="px-3 py-4">
+          {top}
+          {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
+          {items.length === 0 && <p className="rounded-[16px] bg-surface border border-hairline px-4 py-6 text-[13px] text-ink-secondary" data-list-empty>{empty}</p>}
+          <ul className="space-y-2.5">
+            {items.map((it) => {
+              const c = cellsOf(it);
+              return (
+                <li key={it.linkId} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined}
+                  className={`rounded-[16px] border shadow-card p-3 text-[13px] ${selected.has(it.linkId) ? "bg-hover border-strong" : "bg-surface border-hairline"}`}>
+                  <div className="flex items-start gap-2.5">
+                    <div className="min-w-0 flex-1">{c.product}</div>
+                    {c.choose && <span className="pt-1.5">{c.choose}</span>}
+                  </div>
+                  <dl className="mt-2 grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-0.5">
+                    <dt className={label}>Client</dt><dd className="py-0.5" data-client-answer={c.answer}>{c.client}</dd>
+                    <dt className={label}>Area</dt><dd className="relative" data-areas>{c.area}</dd>
+                    <dt className={label}>Price</dt><dd className="num" data-client-price>{c.price}</dd>
+                    <dt className={label}>Link</dt><dd data-source>{c.link}</dd>
+                    <dt className={label}>Notes</dt><dd className="leading-snug" data-notes>{c.notes}</dd>
+                    {more && <><dt className={label}>Quantity</dt><dd className="num" data-quantity>{c.quantity}</dd></>}
+                    {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd></>}
+                    {more && seeCost && <><dt className={label}>Their price</dt><dd className="num" data-cost>{c.cost}</dd></>}
+                    {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
+                    {more && <><dt className={label}>Stands</dt><dd className="py-1"><StepPill item={it} /></dd></>}
+                  </dl>
+                  {c.tools && <div className="mt-1">{c.tools}</div>}
+                </li>
+              );
+            })}
+          </ul>
+          {newLine && <div className="mt-2.5 rounded-[16px] bg-surface border border-hairline p-3" data-add-row>{newLine}</div>}
+          {items.length > 0 && oneCurrency && (
+            <p className="mt-3 flex justify-between gap-3 px-1 text-[13px]" data-list-totals>
+              <span className="text-ink-secondary">{totalText}</span>
+              <span className="num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</span>
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="max-w-[1480px] mx-auto px-8 py-8">
+    <div className="h-full overflow-y-auto" data-list="table">
+      <div className={`${more ? "max-w-[1680px]" : "max-w-[1240px]"} mx-auto px-8 py-8`}>
+        {top}
+        {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
         <div className="rounded-[20px] bg-surface border border-hairline shadow-card overflow-x-auto">
           <table className="w-full text-[13px]">
             <thead className="text-left text-[12px] text-ink-muted bg-subtle">
@@ -127,82 +423,56 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
                       onChange={() => onChooseMany?.(items.map((it) => it.linkId))} />
                   </th>
                 )}
-                <th className="font-medium px-4 py-2.5">Product</th>
-                <th className="font-medium px-4 py-2.5">Type</th>
-                <th className="font-medium px-4 py-2.5">Areas</th>
-                <th className="font-medium px-4 py-2.5 text-right">Quantity</th>
-                {seeCost && <th className="font-medium px-4 py-2.5 text-right">Cost</th>}
-                <th className="font-medium px-4 py-2.5 text-right">Client price</th>
-                {seeCost && <th className="font-medium px-4 py-2.5 text-right">Profit</th>}
-                <th className="font-medium px-4 py-2.5">Stands</th>
-                <th className="font-medium px-4 py-2.5">Flags</th>
+                <th className={th}>Product</th>
+                <th className={th}>Area</th>
+                {more && <th className={`${th} text-right`}>Quantity</th>}
+                {more && <th className={th}>Supplier</th>}
+                {more && seeCost && <th className={`${th} text-right`}>Supplier&rsquo;s price</th>}
+                <th className={`${th} text-right`}>Price</th>
+                {more && seeCost && <th className={`${th} text-right`}>Profit</th>}
+                <th className={th}>Link</th>
+                <th className={th}>Notes</th>
+                <th className={th}>Client</th>
+                {more && <th className={th}>Type</th>}
+                {more && <th className={th}>Stands</th>}
+                {more && <th className={th}>Flags</th>}
                 {tools && <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
-              {items.length === 0 && <tr><td colSpan={cols} className="px-4 py-6 text-ink-secondary">No products on this project yet.</td></tr>}
+              {items.length === 0 && <tr><td colSpan={cols} className="px-4 py-8 text-ink-secondary" data-list-empty>{empty}</td></tr>}
               {items.map((it) => {
-                const areas = placements.filter((p) => p.linkId === it.linkId)
-                  .sort((a, b) => (order.get(a.zoneId) ?? 0) - (order.get(b.zoneId) ?? 0))
-                  .map((p) => zoneName.get(p.zoneId)).filter(Boolean);
-                const price = it.clientPrice ?? it.publicPrice;
-                const cost = it.standing?.cost ?? null;
-                const profit = it.clientPrice != null && cost != null ? Number(it.clientPrice) - Number(cost) : null;
+                const c = cellsOf(it);
                 return (
-                  <tr key={it.linkId} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}>
-                    {onToggle && (
-                      <td className="pl-4 py-2.5">
-                        <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={selected.has(it.linkId)} onChange={() => onToggle(it.linkId)} aria-label={`Choose ${it.title}`} data-choose />
-                      </td>
-                    )}
-                    <td className="px-4 py-2.5">
-                      <Link href={productHref(it.cardId, projectId, "board")} className="flex items-center gap-3 min-w-0">
-                        <span className="relative h-10 w-10 shrink-0 rounded-[8px] bg-matte overflow-hidden">
-                          {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="80px" className="object-contain p-1 mix-blend-multiply" />}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block font-display text-[16px] leading-tight truncate">{it.title}</span>
-                          <span className="block text-[12px] text-ink-muted truncate">{it.brand ?? "Brand not set"}</span>
-                        </span>
-                      </Link>
-                    </td>
-                    <td className="px-4 py-2.5">{it.groupName ?? <span className="text-ink-muted">Not set</span>}</td>
-                    <td className="px-4 py-2.5">{areas.length ? areas.join(", ") : <span className="text-ink-muted">Not in an area yet</span>}</td>
-                    <td className="px-4 py-2.5 text-right num">{Number(it.quantity)}</td>
-                    {seeCost && <td className="px-4 py-2.5 text-right num" data-cost>{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</td>}
-                    <td className="px-4 py-2.5 text-right num" data-client-price>
-                      {price ? formatMoney(price, it.currency) : <span className="text-ink-muted">Not set</span>}
-                      {!it.clientPrice && it.publicPrice && <span className="block text-[11px] text-ink-muted">retail, not set yet</span>}
-                    </td>
-                    {seeCost && (
-                      <td className="px-4 py-2.5 text-right num" data-profit>
-                        {profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}{Number(cost) > 0 && <span className="block text-[11px] text-ink-muted">{Math.round((profit / Number(cost)) * 100)}% on cost</span>}</> : ""}
-                      </td>
-                    )}
-                    <td className="px-4 py-2.5 whitespace-nowrap"><StepPill item={it} /></td>
-                    <td className="px-4 py-2.5 text-[12px] leading-snug min-w-[180px]"><Flags item={it} /></td>
-                    {tools && (
-                      <td className="px-4 py-2.5">
-                        <span className="flex justify-end gap-1">
-                          {altFor && <AltButton projectId={altFor} linkId={it.linkId} title={it.title} back={`/app/projects/${altFor}/board?view=list`} />}
-                          {onSetAside && <AsideButton item={it} onSetAside={onSetAside} />}
-                        </span>
-                      </td>
-                    )}
+                  <tr key={it.linkId} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
+                    {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
+                    <td className="px-4 py-2.5 min-w-[260px]">{c.product}</td>
+                    <td className="px-4 py-2.5 relative min-w-[130px]" data-areas>{c.area}</td>
+                    {more && <td className="px-4 py-2.5 text-right num w-[90px]" data-quantity>{c.quantity}</td>}
+                    {more && <td className="px-4 py-2.5 min-w-[150px]" data-supplier>{c.supplier}</td>}
+                    {more && seeCost && <td className="px-4 py-2.5 text-right num min-w-[120px]" data-cost>{c.cost}</td>}
+                    <td className="px-4 py-2.5 text-right num min-w-[120px]" data-client-price>{c.price}</td>
+                    {more && seeCost && <td className="px-4 py-3.5 text-right num whitespace-nowrap" data-profit>{c.profit}</td>}
+                    <td className="px-4 py-2.5 min-w-[150px] max-w-[220px]" data-source>{c.link}</td>
+                    <td className="px-4 py-2.5 min-w-[200px] max-w-[320px] leading-snug" data-notes>{c.notes}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap" data-client-answer={c.answer}>{c.client}</td>
+                    {more && <td className="px-4 py-3.5">{c.type}</td>}
+                    {more && <td className="px-4 py-3 whitespace-nowrap"><StepPill item={it} /></td>}
+                    {more && <td className="px-4 py-3.5 text-[12px] leading-snug min-w-[180px]"><Flags item={it} /></td>}
+                    {tools && <td className="px-4 py-2.5">{c.tools}</td>}
                   </tr>
                 );
               })}
+              {newLine && <tr data-add-row><td colSpan={cols} className="px-4 py-2.5">{newLine}</td></tr>}
             </tbody>
             {items.length > 0 && oneCurrency && (
               <tfoot className="border-t border-strong text-[13px]" data-list-totals>
                 <tr>
-                  <td colSpan={(onToggle ? 1 : 0) + 4} className="px-4 py-3 text-ink-secondary">
-                    Totals for the quantities shown{unpriced > 0 && <>. <span className="num">{unpriced}</span> {unpriced === 1 ? "product has" : "products have"} no client price yet and {unpriced === 1 ? "is" : "are"} left out</>}
-                  </td>
-                  {seeCost && <td className="px-4 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
+                  <td colSpan={(onToggle ? 1 : 0) + 2 + (more ? 2 : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
+                  {more && seeCost && <td className="px-4 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
                   <td className="px-4 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>
-                  {seeCost && <td className="px-4 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
-                  <td colSpan={2 + (tools ? 1 : 0)} />
+                  {more && seeCost && <td className="px-4 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
+                  <td colSpan={3 + (more ? 3 : 0) + (tools ? 1 : 0)} />
                 </tr>
               </tfoot>
             )}

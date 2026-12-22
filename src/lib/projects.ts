@@ -14,3 +14,6 @@ export const TRANSITION_LABEL: Record<string, string> = {
   "active>completed": "Mark completed",
   "completed>active": "Reopen for a new phase of work",
 };
+
+/** The name a project carries when it was started by dropping pictures, until someone names it. */
+export const UNNAMED_PROJECT = "Untitled project";

@@ -122,6 +122,7 @@ export async function createPresentation(form: FormData) {
         frozenDimensionsText: r.link.snapshotDimensionsText, frozenMaterialsText: r.link.snapshotMaterialsText,
         frozenFinishSpecText: r.link.snapshotFinishSpecText, frozenImageBlobUrl: photos[0] ?? null, frozenGalleryBlobUrls: photos,
         frozenQuantity: r.link.quantity, frozenClientPrice: r.link.snapshotClientPrice, frozenCurrency: r.link.currency, sortOrder: i,
+        frozenPriceRoughPct: r.link.snapshotClientPrice ? r.link.priceRoughPct : null,
       };
     }));
     for (const r of ordered) await logCard(tx, s, r.link.productCardId, "presented", projectId, { presentation: title });

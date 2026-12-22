@@ -6,10 +6,12 @@ import { CanvasView } from "./canvas-view";
 import { GridView, ListView } from "./list-views";
 import { LibraryPanel } from "./library-panel";
 import { ActionBar } from "./action-bar";
-import type { SelectResult } from "./select-actions";
-import { createFrame, movePlacement, placeProduct, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
-import { dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult } from "./drop-actions";
-import { carriesSomething, readDrop, readPaste, type Dropped } from "./drops";
+import { editRow, recordAnswer, type RowField, type SelectResult } from "./select-actions";
+import { createFrame, freshBoard, movePlacement, nameProject, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
+import { addNamed, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
+import { carriesSomething, readDrop, readPaste, takeHeldDrop, type Dropped } from "./drops";
+import { PasteSpot, useMac } from "./empty-hints";
+import { UNNAMED_PROJECT } from "@/lib/projects";
 import { downscale } from "@/lib/images-client";
 import {
   NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, reveal, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
@@ -17,9 +19,11 @@ import {
 
 type View = "canvas" | "areas" | "types" | "list";
 export type Can = {
+  /** The project is open, so its name can be changed from the board. */
+  rename: boolean;
   seeProducts: boolean; edit: boolean; createArea: boolean; addProduct: boolean; findAlternatives: boolean; setAside: boolean;
   /** What the person may do to a selection of products. `seeCost`: may see what suppliers charge. */
-  setPrice: boolean; seeCost: boolean; askPrices: boolean; show: boolean; recordAnswer: boolean; approve: boolean; unapprove: boolean; order: boolean;
+  setPrice: boolean; editRow: boolean; seeCost: boolean; askPrices: boolean; show: boolean; recordAnswer: boolean; approve: boolean; unapprove: boolean; order: boolean;
 };
 const mayChoose = (c: Can) => c.setPrice || c.askPrices || c.show || c.recordAnswer || c.approve || c.unapprove || c.order || c.setAside;
 type Toast = { id: number; text: string };
@@ -29,6 +33,17 @@ const VIEWS: { key: View; label: string }[] = [
 ];
 const OFFLINE = "That change couldn't be saved. Check your connection and try again.";
 const PICTURES_PER_READING = 8;
+/** The name a picture carries until someone, or the card filler, has looked at it (same text as lib/capture/pictures). */
+const UNNAMED = "Unnamed product";
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+/** A stored picture, small, for the card filler to look at. */
+async function pictureOf(url: string): Promise<Blob> {
+  const small = await fetch(`/_next/image?url=${encodeURIComponent(url)}&w=384&q=75`).catch(() => null);
+  if (small?.ok) return small.blob();
+  const full = await fetch(url);
+  if (!full.ok) throw new Error("picture");
+  return full.blob();
+}
 type Work = { text: string; done: number; total: number };
 
 /** Runs jobs a few at a time, so a pile of pictures doesn't flood the connection. */
@@ -39,7 +54,11 @@ async function inTurns<T>(jobs: T[], width: number, run: (job: T) => Promise<voi
   }));
 }
 
-export function Board({ project, initialZones, initialItems, initialPlacements, initialView, can, lockNote, usualPct }: {
+export function Board({ project, initialZones, initialItems, initialPlacements, initialView, can, lockNote, usualPct, suppliers, hasLibrary }: {
+  /** The studio already has products in its library. Only then does an empty project offer it. */
+  hasLibrary: boolean;
+  /** The studio's supplier names, offered while a supplier is typed into the list. */
+  suppliers: string[];
   /** The studio's usual percentage on top of a supplier's price, offered first when a client price is set. */
   usualPct: string | null;
   project: { id: string; name: string; code: string };
@@ -78,8 +97,55 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
 
   /** Optimistic: the board has already changed; if the server refuses, put it back and say why (spec 6.6). */
   const run = useCallback((call: () => Promise<BoardResult>, undo: () => void) => {
-    call().then((r) => { if (!r.ok) { undo(); toast(r.error); } }).catch(() => { undo(); toast(OFFLINE); });
+    pending.current++;
+    call().then((r) => { if (!r.ok) { undo(); toast(r.error); } }).catch(() => { undo(); toast(OFFLINE); }).finally(() => { pending.current--; });
   }, [toast]);
+
+  /* ---------- seeing each other's changes ---------- */
+
+  // Several people work on one project at once. Every change saves by itself, and the board takes in what the
+  // others did every little while, as long as nothing of this person's own is half done.
+  const pending = useRef(0);
+  const stamp = useRef(0);
+  const holding = useRef(false);
+  useEffect(() => { stamp.current++; }, [zones, placements, items]);
+  useEffect(() => {
+    const down = () => { holding.current = true; };
+    const up = () => { holding.current = false; };
+    const quiet = () => !busy.current && !namingNow.current && pending.current === 0 && !holding.current && document.visibilityState === "visible";
+    let running = false;
+    const look = async () => {
+      if (running || !quiet()) return;
+      running = true;
+      const at = stamp.current;
+      try {
+        const r = await freshBoard({ projectId: project.id });
+        if (r.ok && stamp.current === at && quiet()) {
+          setZones(r.zones); setItems(r.items); setPlacements(r.placements);
+          const live = new Set(r.items.map((it) => it.linkId));
+          setSelected((old) => ([...old].every((id) => live.has(id)) ? old : new Set([...old].filter((id) => live.has(id)))));
+        }
+      } catch { /* offline for a moment: the next look will do */ }
+      running = false;
+    };
+    const timer = window.setInterval(look, 20_000);
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    window.addEventListener("focus", look);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("focus", look);
+    };
+  }, [project.id]);
+
+  // A phone opens on the list: the canvas is made for a mouse and a wide screen.
+  useEffect(() => {
+    if (initialView === "canvas" && !new URL(window.location.href).searchParams.has("view") && window.matchMedia("(max-width: 767px)").matches) setView("list");
+  }, [initialView]);
 
   // Keep the chosen view in the address bar without reloading anything.
   useEffect(() => {
@@ -195,6 +261,40 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     return () => window.removeEventListener("keydown", onKey);
   }, [choosing, clearChosen]);
 
+  /* ---------- the list, edited like a sheet ---------- */
+
+  const onRowEdit = useCallback(async (linkId: string, field: RowField, value: string): Promise<boolean> => {
+    try {
+      const r = await editRow({ projectId: project.id, linkId, field, value });
+      if (!r.ok) { toast(r.error); return false; }
+      const st = r.standing[linkId];
+      setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, ...r.row, ...(st ? { standing: st, clientPrice: st.clientPrice } : {}) } : it)));
+      if (r.note) toast(r.note);
+      return true;
+    } catch { toast(OFFLINE); return false; }
+  }, [project.id, toast]);
+
+  /** One tap for what the client said. Taking back an answer the client gave on a link is theirs to do, so it stays. */
+  const onAnswer = useCallback((linkId: string, answer: "yes" | "no" | "clear") => {
+    recordAnswer({ projectId: project.id, linkIds: [linkId], answer }).then((r) => {
+      if (!r.ok) { toast("error" in r ? r.error : OFFLINE); return; }
+      onActed(r);
+      if (answer === "clear" && r.standing[linkId]?.client) toast("That answer came from the client on a link, so it stays.");
+    }).catch(() => toast(OFFLINE));
+  }, [onActed, project.id, toast]);
+
+  const onArea = useCallback((linkId: string, zoneId: string) => {
+    const before = latest.current.placements.find((p) => p.linkId === linkId && p.zoneId === zoneId);
+    if (before) {
+      setPlacements((ps) => ps.filter((p) => p.id !== before.id));
+      run(() => takeOutOfArea({ projectId: project.id, linkId, zoneId }), () => setPlacements((ps) => [...ps, before]));
+      return;
+    }
+    const added: Placement = { id: uuidv7(), linkId, zoneId, x: null, y: null };
+    setPlacements((ps) => [...ps, added]);
+    run(() => putInArea({ projectId: project.id, linkId, zoneId, placementId: added.id }), () => setPlacements((ps) => ps.filter((p) => p.id !== added.id)));
+  }, [project.id, run]);
+
   /* ---------- taking in photos, links and library products ---------- */
 
   const landed = useCallback((r: DropResult): r is Extract<DropResult, { ok: true }> => {
@@ -203,6 +303,70 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     if (r.placement) setPlacements((ps) => [...ps, r.placement!]);
     return true;
   }, []);
+
+  /* ---------- naming pictures, quietly ---------- */
+
+  const nameQueue = useRef<{ cardId: string; file?: File; url?: string }[]>([]);
+  const namingNow = useRef(false);
+  const alive = useRef(true);
+  const [toName, setToName] = useState(0);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  /**
+   * The card filler names and sorts new pictures eight at a time, paced to the AI plan's requests per minute, so a pile
+   * of 300 takes a few minutes while she already works with them. It never blocks anything; if it can't go on, it says so once.
+   */
+  const runNaming = useCallback(async () => {
+    if (namingNow.current) return;
+    namingNow.current = true;
+    let fails = 0;
+    try {
+      while (alive.current && nameQueue.current.length) {
+        const batch = nameQueue.current.slice(0, PICTURES_PER_READING);
+        setToName(nameQueue.current.length);
+        const fd = new FormData();
+        for (const b of batch) {
+          try {
+            const thumb = await downscale(b.file ?? await pictureOf(b.url!), 384, 384, 0.7);
+            fd.append("cardId", b.cardId);
+            fd.append("thumb", new File([thumb], "thumb.jpg", { type: "image/jpeg" }));
+          } catch { /* a picture that can't be read keeps its name */ }
+        }
+        let pause = 0;
+        if (fd.has("cardId")) {
+          let r: NamedResult;
+          try { r = await nameDropped(fd); } catch { r = { ok: false, error: OFFLINE, retry: true }; }
+          if (!r.ok) {
+            if (!r.retry || ++fails >= 3) { if (alive.current) toast(r.error); break; }
+            await sleep(30_000);
+            continue;
+          }
+          fails = 0;
+          pause = r.pauseMs;
+          const byCard = new Map(r.named.map((n) => [n.cardId, n]));
+          setItems((its) => its.map((it) => {
+            const n = byCard.get(it.cardId);
+            return n ? { ...it, title: it.title === UNNAMED ? n.title : it.title, groupName: n.groupName ?? it.groupName } : it;
+          }));
+        }
+        nameQueue.current = nameQueue.current.filter((q) => !batch.includes(q));
+        if (nameQueue.current.length && pause) await sleep(pause);
+      }
+    } finally {
+      nameQueue.current = [];
+      namingNow.current = false;
+      if (alive.current) setToName(0);
+    }
+  }, [toast]);
+
+  // Pictures that were still waiting for a name when the board was last closed pick up where they stopped.
+  useEffect(() => {
+    if (!can.addProduct) return;
+    const waiting = initialItems.filter((it) => it.title === UNNAMED && it.imageUrl).map((it) => ({ cardId: it.cardId, url: it.imageUrl! }));
+    if (!waiting.length) return;
+    nameQueue.current.push(...waiting.filter((w, i) => waiting.findIndex((x) => x.cardId === w.cardId) === i));
+    void runNaming();
+  }, [can.addProduct, initialItems, runNaming]);
 
   /** Everything dropped, pasted or picked comes through here. `zoneId` is the area it was dropped in, if any. */
   const takeIn = useCallback(async (d: Dropped, zoneId: string | null) => {
@@ -240,25 +404,9 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         });
         if (unread) problems.push(`${unread} ${unread === 1 ? "file" : "files"} couldn't be read as ${unread === 1 ? "a picture" : "pictures"}.`);
 
-        // The card filler looks at the new pictures a few at a time and gives each a plain name and a group.
-        for (let i = 0; i < added.length; i += PICTURES_PER_READING) {
-          setWork({ text: "Naming and sorting them", done: i, total: added.length });
-          const batch = added.slice(i, i + PICTURES_PER_READING);
-          const fd = new FormData();
-          try {
-            for (const b of batch) {
-              fd.append("cardId", b.cardId);
-              fd.append("thumb", new File([await downscale(b.file, 384, 384, 0.7)], "thumb.jpg", { type: "image/jpeg" }));
-            }
-            const r = await nameDropped(fd);
-            if (!r.ok) { problems.push(r.error); break; }
-            const byCard = new Map(r.named.map((n) => [n.cardId, n]));
-            setItems((its) => its.map((it) => {
-              const n = byCard.get(it.cardId);
-              return n ? { ...it, title: n.title, groupName: n.groupName ?? it.groupName } : it;
-            }));
-          } catch { problems.push("The pictures are in, but they couldn't be named just now."); break; }
-        }
+        // Naming and sorting goes on behind her back, a few pictures at a time; the products are usable meanwhile.
+        nameQueue.current.push(...added);
+        void runNaming();
       }
     } catch {
       problems.push(OFFLINE);
@@ -267,7 +415,21 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       setWork(null);
     }
     [...new Set(problems)].slice(0, 3).forEach(toast);
-  }, [can.addProduct, landed, project.id, toast]);
+  }, [can.addProduct, landed, project.id, runNaming, toast]);
+
+  /** A new line typed at the foot of the list: a pasted link is read like a dropped one, anything else is the product's name. */
+  const onAddRow = useCallback(async (text: string): Promise<boolean> => {
+    if (/^(https?:\/\/|www\.)\S+$/i.test(text)) {
+      if (busy.current) { toast("Still adding the last ones. Try again in a moment."); return false; }
+      await takeIn({ files: [], urls: [/^https?:/i.test(text) ? text : `https://${text}`], cardId: null }, null);
+      return true;
+    }
+    try {
+      const r = await addNamed({ projectId: project.id, name: text });
+      if (!landed(r)) { toast(r.error); return false; }
+      return true;
+    } catch { toast(OFFLINE); return false; }
+  }, [landed, project.id, takeIn, toast]);
 
   // Paste works anywhere on the board, as long as the person isn't typing in a field.
   useEffect(() => {
@@ -289,6 +451,41 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     setOver(false);
     void readDrop(dt).then((d) => takeIn(d, zoneId));
   }, [takeIn]);
+
+  // Pictures or a link dropped on the studio's first screen started this project; they were held for this board.
+  const takeInRef = useRef(takeIn);
+  takeInRef.current = takeIn;
+  useEffect(() => {
+    const d = takeHeldDrop();
+    if (d) void takeInRef.current(d, null);
+  }, []);
+  const onTake = useCallback((d: Dropped) => { void takeIn(d, null); }, [takeIn]);
+  const onPickPictures = useCallback(() => picker.current?.click(), []);
+
+  /** No product yet: the board shows the canvas with its two hints and nothing that competes with them. */
+  const blank = items.length === 0 && can.addProduct;
+  const shown: View = blank ? "canvas" : view;
+  const mac = useMac();
+  const stage = useRef<HTMLDivElement>(null);
+  const [spot, setSpot] = useState<{ x: number; y: number } | null>(null);
+  const onBackgroundClick = useCallback((x: number, y: number) => {
+    const r = stage.current?.getBoundingClientRect();
+    if (!r) return;
+    setSpot({ x: Math.max(12, Math.min(x - r.left - 20, r.width - 352)), y: Math.max(12, Math.min(y - r.top - 22, r.height - 64)) });
+  }, []);
+  useEffect(() => { if (!blank) setSpot(null); }, [blank]);
+
+  const [name, setName] = useState(project.name);
+  const [renaming, setRenaming] = useState(false);
+  const unnamed = name === UNNAMED_PROJECT;
+  const saveName = (raw: string) => {
+    setRenaming(false);
+    const next = raw.trim();
+    if (!next || next === name) return;
+    const before = name;
+    setName(next);
+    void nameProject({ projectId: project.id, name: next }).then((r) => { if (!r.ok) { setName(before); toast(r.error); } });
+  };
 
   const addArea = (raw: string) => {
     const name = raw.trim().slice(0, 120);
@@ -319,20 +516,33 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const [fitSignal, setFitSignal] = useState(0);
 
   return (
-    <div className="-m-8 h-[calc(100vh-3.5rem)] flex flex-col bg-canvas" data-board data-dragging-over={over || undefined}
+    <div className="-m-4 md:-m-8 h-[calc(100dvh-3.5rem)] flex flex-col bg-canvas" data-board data-dragging-over={over || undefined}
       onDragOver={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); onExternalDrop(e.dataTransfer, null); } }}>
-      <header className="h-14 shrink-0 border-b border-hairline bg-surface/80 backdrop-blur px-4 flex items-center gap-4">
-        <div className="flex-1 min-w-0 flex items-center gap-2.5">
+      <header className="min-h-14 md:h-14 shrink-0 border-b border-hairline bg-surface/80 backdrop-blur px-3 md:px-4 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2">
+        <div className="basis-full md:basis-0 flex-1 min-w-0 flex items-center gap-2.5">
           <Link href={`/app/projects/${project.id}`} aria-label="Back to the project"
             className="h-8 w-8 grid place-items-center rounded-[8px] text-ink-secondary hover:bg-hover hover:text-ink">←</Link>
-          <h1 className="font-display text-[21px] leading-none truncate">{project.name}</h1>
+          {renaming ? (
+            <form className="min-w-0 flex-1 max-w-[360px]" onSubmit={(e) => { e.preventDefault(); saveName(String(new FormData(e.currentTarget).get("name") ?? "")); }}>
+              <input name="name" autoFocus defaultValue={unnamed ? "" : name} maxLength={160} placeholder="Project name, e.g. Seaside house" aria-label="Project name"
+                onBlur={(e) => saveName(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Escape") setRenaming(false); }}
+                className="input h-9 w-full font-display text-[19px]" data-project-name-input />
+            </form>
+          ) : can.rename ? (
+            <button type="button" onClick={() => setRenaming(true)} title="Click to rename this project" data-project-name
+              className={`min-w-0 rounded-[8px] px-1.5 -mx-1.5 h-9 font-display text-[21px] leading-none truncate text-left hover:bg-hover ${unnamed ? "text-ink-muted underline decoration-dashed decoration-1 underline-offset-[6px]" : ""}`}>
+              <h1 className="truncate">{unnamed ? "Name this project" : name}</h1>
+            </button>
+          ) : (
+            <h1 className="font-display text-[21px] leading-none truncate">{name}</h1>
+          )}
           <span className="font-mono text-[11px] text-ink-muted shrink-0">{project.code}</span>
           {lockNote && <span className="pill pill-neutral shrink-0" title={lockNote}>View only</span>}
         </div>
 
-        <div role="tablist" aria-label="Board view" className="shrink-0 flex rounded-[10px] bg-subtle border border-hairline p-0.5">
+        <div role="tablist" aria-label="Board view" hidden={blank} className={`shrink-0 rounded-[10px] bg-subtle border border-hairline p-0.5 ${blank ? "" : "flex"}`}>
           {VIEWS.map((v) => (
             <button key={v.key} role="tab" aria-selected={view === v.key} onClick={() => setView(v.key)}
               className={`h-8 px-3.5 rounded-[8px] text-[13px] font-medium ${view === v.key ? "bg-surface text-ink shadow-card" : "text-ink-secondary hover:text-ink"}`}>
@@ -341,8 +551,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
           ))}
         </div>
 
-        <div className="flex-1 min-w-0 flex items-center justify-end gap-2">
-          {view === "canvas" && cam && (
+        <div className="flex-1 md:flex-none min-w-0 flex items-center justify-end gap-2 whitespace-nowrap">
+          {shown === "canvas" && cam && !blank && (
             <div className="flex items-center rounded-[10px] border border-hairline bg-surface">
               <button className="h-8 w-8 grid place-items-center text-ink-secondary hover:text-ink disabled:opacity-40" onClick={() => zoomBy(1 / 1.2)} disabled={cam.z <= ZOOM_MIN} aria-label="Zoom out">−</button>
               <button className="h-8 min-w-[52px] px-1 text-[12px] num text-ink-secondary hover:text-ink" onClick={() => setFitSignal((n) => n + 1)} title="Show every area">
@@ -351,7 +561,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
               <button className="h-8 w-8 grid place-items-center text-ink-secondary hover:text-ink disabled:opacity-40" onClick={() => zoomBy(1.2)} disabled={cam.z >= ZOOM_MAX} aria-label="Zoom in">+</button>
             </div>
           )}
-          {can.createArea && view !== "list" && (naming ? (
+          <span className="hidden md:contents">
+          {can.createArea && (naming ? (
             <form onSubmit={(e) => { e.preventDefault(); addArea(String(new FormData(e.currentTarget).get("name") ?? "")); }}>
               <input name="name" autoFocus maxLength={120} placeholder="Area name, e.g. Terrace" aria-label="New area name"
                 onBlur={(e) => addArea(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Escape") setNaming(false); }}
@@ -360,36 +571,40 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
           ) : (
             <button className="btn-quiet" onClick={() => setNaming(true)}>+ Area</button>
           ))}
+          </span>
           {can.addProduct && (
             <>
-              <button type="button" className="btn-quiet" aria-pressed={library} onClick={() => setLibrary((v) => !v)} data-open-library>Library</button>
-              <button type="button" className="btn-quiet" onClick={() => picker.current?.click()} data-add-pictures>Add pictures</button>
+              {(!blank || hasLibrary) && <span className="hidden md:contents"><button type="button" className="btn-quiet" aria-pressed={library} onClick={() => setLibrary((v) => !v)} data-open-library>{blank ? "Bring from the library" : "Library"}</button></span>}
+              {!blank && <button type="button" className="btn-quiet" onClick={() => picker.current?.click()} data-add-pictures>Add pictures</button>}
               <input ref={picker} type="file" accept="image/*" multiple hidden data-picture-input
                 onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void takeIn({ files, urls: [], cardId: null }, null); }} />
-              <Link href={`/app/library/new?project=${project.id}`} className="btn-primary min-h-[36px] text-[13px] px-4">Add product</Link>
+              {!blank && <span className="hidden md:contents"><Link href={`/app/library/new?project=${project.id}`} className="btn-primary min-h-[36px] text-[13px] px-4">Add product</Link></span>}
             </>
           )}
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 relative">
-        {view === "canvas" && (
+      <div ref={stage} className="flex-1 min-h-0 relative">
+        {shown === "canvas" && (
           <CanvasView
             projectId={project.id}
             zones={zones} setZones={setZones} items={items} placements={placements}
             can={can} cam={cam} setCam={setCam} viewport={viewport} fitSignal={fitSignal}
             onFrameChanged={onFrameChanged} onRename={onRename} onReposition={onReposition} onPlace={onPlace} onTakeOut={onTakeOut}
             onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside}
+            onBackgroundClick={blank ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           />
         )}
-        {(view === "areas" || view === "types") && (
-          <GridView by={view === "areas" ? "area" : "type"} zones={zones} items={items} placements={placements} projectId={project.id}
+        {spot && blank && <PasteSpot mac={mac} onTake={onTake} onClose={() => setSpot(null)} className="absolute z-30" style={{ left: spot.x, top: spot.y }} />}
+        {(shown === "areas" || shown === "types") && (
+          <GridView by={shown === "areas" ? "area" : "type"} zones={zones} items={items} placements={placements} projectId={project.id}
             canAdd={can.addProduct} onSetAside={can.setAside ? onSetAside : null}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null} />
         )}
-        {view === "list" && <ListView zones={zones} items={items} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null}
-          seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null} />}
+        {shown === "list" && <ListView zones={zones} items={items} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null}
+          seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
+          onEdit={can.editRow ? onRowEdit : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers} />}
         {choosing && <ActionBar projectId={project.id} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} toast={toast} />}
         {library && can.addProduct && (
           <LibraryPanel projectId={project.id} added={fromLibrary} onClose={() => setLibrary(false)}
@@ -412,6 +627,13 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             <div className="h-full rounded-full bg-ink/70 transition-[width] duration-300" style={{ width: `${work.total ? Math.max(4, (work.done / work.total) * 100) : 4}%` }} />
           </div>
         </div>
+      )}
+
+      {toName > 0 && !work && (
+        <p role="status" data-naming className="fixed left-4 bottom-4 z-40 rounded-full bg-surface border border-hairline shadow-card px-3.5 h-8 inline-flex items-center gap-2 text-[12px] text-ink-secondary">
+          <span className="h-1.5 w-1.5 rounded-full bg-ink/60 animate-pulse" aria-hidden />
+          Naming and sorting <span className="num">{toName}</span> {toName === 1 ? "picture" : "pictures"}. You can keep working.
+        </p>
       )}
 
       <div aria-live="polite" className="fixed right-5 bottom-5 z-50 flex flex-col items-end gap-2">

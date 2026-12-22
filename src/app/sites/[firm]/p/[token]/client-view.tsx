@@ -260,11 +260,12 @@ function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, on
         {item.brand && <p className="mt-1.5 text-[13px] text-ink-secondary">by {item.brand}</p>}
         {item.alternativeTo && <p className="mt-1 text-[12px] text-ink-muted" data-alternative-to>An alternative to {item.alternativeTo}</p>}
         {also.length > 0 && <p className="mt-1 text-[12px] text-ink-muted">{by === "area" ? "Also for" : "For"} {also.join(", ")}</p>}
-        <p className="mt-6 text-[11px] tracking-[0.22em] uppercase text-ink-secondary">Client price</p>
+        <p className="mt-6 text-[11px] tracking-[0.22em] uppercase text-ink-secondary" data-price-kind={item.clientPrice != null && item.roughPct ? "rough" : "price"}>{item.clientPrice != null && item.roughPct ? "Rough estimate" : "Client price"}</p>
         {item.clientPrice != null ? (
           <>
             <p className="mt-1.5 font-display text-[30px] sm:text-[34px] leading-none num" data-price>{price(item.clientPrice, item.currency)}</p>
-            {q !== 1 && <p className="mt-2 text-[13px] text-ink-secondary num">Each, for {qtyText(item.quantity)}: {price(total(item.clientPrice, item.quantity), item.currency)} in total</p>}
+            {item.roughPct && <p className="mt-2 text-[13px] text-ink-secondary num" data-rough>About this much, give or take {Number(item.roughPct)}%. The final price follows.</p>}
+            {q !== 1 && <p className="mt-2 text-[13px] text-ink-secondary num">Each, for {qtyText(item.quantity)}: {item.roughPct ? "about " : ""}{price(total(item.clientPrice, item.quantity), item.currency)} in total</p>}
           </>
         ) : (
           <>
