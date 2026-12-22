@@ -3,8 +3,8 @@ import Link from "next/link";
 const TABS = [
   { key: "overview", label: "Overview", path: "" },
   { key: "board", label: "Board", path: "/board" },
-  { key: "presentations", label: "Presentations", path: "/presentations" },
   { key: "quotes", label: "Quotes", path: "/quotes" },
+  { key: "presentations", label: "Presentations", path: "/presentations" },
   { key: "boq", label: "BOQ", path: "/boq" },
   { key: "tracking", label: "Tracking", path: "/tracking" },
   { key: "documents", label: "Documents", path: "/documents" },

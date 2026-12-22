@@ -59,7 +59,7 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
       tone: !rows.length ? (products ? "act" : "quiet") : pending ? "waiting" : "done",
     });
     if (!rows.length && products && open && perms.presentations.canCreate) {
-      steps.push({ rank: 40, text: "Nothing has gone to the client yet. Choose the products to present and send the link.", href: `${base}/presentations/new`, action: "New presentation" });
+      steps.push({ rank: 40, text: "Nothing has gone to the client yet. Choose the products to present, with their prices.", href: `${base}/presentations/new`, action: "New presentation" });
     }
   }
 
@@ -118,7 +118,12 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
       steps.push({ rank: 80, text: "Everything is delivered. Mark the project completed when you are ready.", href: base, action: "" });
     }
   }
-  void presented;
+  // Her order of work: research, then suppliers' prices, then the client chooses with prices in front of them.
+  const ORDER = ["products", "quotes", "presentations", "boq", "tracking"];
+  stages.sort((x, y) => ORDER.indexOf(x.key) - ORDER.indexOf(y.key));
+  if (products && !presented && p.status === "active" && perms.rfq.canCreate && !stages.some((x) => x.key === "quotes" && x.tone !== "quiet")) {
+    steps.push({ rank: 35, text: "Ask suppliers for prices, lead times and finishes, so the client chooses with real numbers.", href: `${base}/quotes/new`, action: "Request quotes" });
+  }
 
   steps.sort((a, b) => a.rank - b.rank);
   return { stages, next: open && steps.length ? steps[0] : null };
