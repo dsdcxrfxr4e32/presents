@@ -9,6 +9,8 @@ import { Notice } from "@/components/auth-card";
 import { ProductCard, type ProductCardData } from "@/components/product-card";
 import { ProjectTabs } from "@/components/project-tabs";
 import { ARCHIVED_LINK, LIVE_LINK } from "@/lib/project-archive";
+import { productHref } from "@/lib/links";
+import { projectStanding, type Standing } from "@/lib/project-standing";
 import { NEXT_STATUS, ROLE_LABEL, STATUS_LABEL, STATUS_PILL, TRANSITION_LABEL } from "@/lib/projects";
 import {
   addTeamMember, addZone, changeStatus, deleteZone, moveZone, removeTeamMember, renameZone, startNextPhase, updateDetails,
@@ -77,10 +79,11 @@ export default async function ProjectPage({ params, searchParams }: {
       ? await tx.select({ linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId }).from(schema.projectLinkZones)
         .where(eq(schema.projectLinkZones.projectId, id))
       : [];
-    return { p, zones, zoneItems, team, people: people.filter((u) => u.status !== "revoked"), related, items, placements, archivedItems };
+    const standing = await projectStanding(tx, p, perms);
+    return { p, zones, zoneItems, team, people: people.filter((u) => u.status !== "revoked"), related, items, placements, archivedItems, standing };
   });
   if (!data) notFound();
-  const { p, zones, zoneItems, team, people, related, items, placements, archivedItems } = data;
+  const { p, zones, zoneItems, team, people, related, items, placements, archivedItems, standing } = data;
   const readOnly = p.status === "completed";
   const z_ = perms.zones;
   const itemsIn = (zoneId: string) => zoneItems.find((x) => x.zoneId === zoneId)?.n ?? 0;
@@ -119,6 +122,8 @@ export default async function ProjectPage({ params, searchParams }: {
       <Notice error={error ? ERR[error] ?? "Something went wrong." : undefined}
         ok={ok ? `${OK[ok] ?? ""}${ok === "product" && photos === "failed" ? " Some photos couldn't be copied from the shop; add them on the product card." : ""}` || undefined : undefined} />
       {LOCK_NOTE[p.status] && <p className="text-sm text-ink-secondary rounded-[12px] bg-subtle border border-hairline px-4 py-3">{LOCK_NOTE[p.status]}</p>}
+
+      <WhereItStands standing={standing} />
 
       {perms.capture.canView && (
         <ProductsByArea
@@ -289,11 +294,41 @@ function ProductsByArea({ projectId, canAdd, zones, items, placements, archivedI
               <h3 className="font-display text-[20px] leading-tight mb-3">{g.name} <span className="font-sans text-xs text-ink-muted num align-middle ml-1">{g.items.length}</span></h3>
               <ul className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                 {g.items.map((it) => (
-                  <li key={`${g.key}-${it.linkId}`}><ProductCard p={it.card} href={`/app/library/${it.card.id}`} /></li>
+                  <li key={`${g.key}-${it.linkId}`}><ProductCard p={it.card} href={productHref(it.card.id, projectId)} /></li>
                 ))}
               </ul>
             </div>
           ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const TONE: Record<Standing["stages"][number]["tone"], string> = {
+  quiet: "bg-[var(--border-strong)]", waiting: "bg-[var(--pill-yellow-ink)]", act: "bg-[var(--pill-red-ink)]", done: "bg-[var(--pill-green-ink)]",
+};
+
+/** Where the project stands, stage by stage, each one a way into its tab, and the step that moves it forward. */
+function WhereItStands({ standing }: { standing: Standing }) {
+  if (standing.stages.length === 0) return null;
+  return (
+    <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-standing>
+      <ol className="grid grid-cols-2 md:grid-cols-3 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none divide-x divide-[var(--border-hairline)]">
+        {standing.stages.map((st, i) => (
+          <li key={st.key} className="min-w-0">
+            <Link href={st.href} className="block h-full px-5 py-4 hover:bg-hover first:rounded-tl-[24px]" data-stage={st.key} data-tone={st.tone}>
+              <p className="eyebrow flex items-center gap-2"><span className="num">{i + 1}</span>{st.label}<span className={`ml-auto h-1.5 w-1.5 rounded-full ${TONE[st.tone]}`} aria-hidden /></p>
+              <p className="font-display text-[19px] leading-tight mt-2">{st.headline}</p>
+              <p className="text-xs text-ink-muted mt-1">{st.detail}</p>
+            </Link>
+          </li>
+        ))}
+      </ol>
+      {standing.next && (
+        <div className="border-t border-hairline px-5 py-3.5 flex flex-wrap items-center gap-3" data-next-step>
+          <p className="flex-1 min-w-[260px] text-sm"><span className="text-ink-muted">Next: </span>{standing.next.text}</p>
+          {standing.next.action && <Link href={standing.next.href} className="btn-primary min-h-[36px] text-[13px] px-4">{standing.next.action}</Link>}
         </div>
       )}
     </section>

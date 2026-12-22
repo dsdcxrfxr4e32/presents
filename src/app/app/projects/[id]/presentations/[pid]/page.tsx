@@ -1,3 +1,4 @@
+import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -124,6 +125,28 @@ export default async function PresentationPage({ params, searchParams }: {
         )}
       </section>
 
+      {(count("approved") > 0 || count("rejected") > 0) && (
+        <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-5" data-what-next>
+          <h2 className="section-title">What happens with the answers</h2>
+          <ul className="mt-3 space-y-2 text-sm text-ink-secondary">
+            {count("approved") > 0 && (
+              <li>
+                <span className="num">{count("approved")}</span> approved {count("approved") === 1 ? "product is" : "products are"} on the project&apos;s BOQ and in its tracking.{" "}
+                {perms.boq.canView && <Link href={`/app/projects/${id}/boq`} className="underline underline-offset-4 text-ink" data-to-boq>Open the BOQ</Link>}
+                {perms.boq.canView && (perms.rfq.canCreate || perms.quotes.canView) && " · "}
+                {(perms.rfq.canCreate || perms.quotes.canView) && <Link href={`/app/projects/${id}/quotes`} className="underline underline-offset-4 text-ink">Ask suppliers for prices</Link>}
+              </li>
+            )}
+            {count("rejected") > 0 && (
+              <li>
+                <span className="num">{count("rejected")}</span> declined {count("rejected") === 1 ? "product has" : "products have"} left the board for the project&apos;s archive, where you can put one back.{" "}
+                <Link href={`/app/projects/${id}/archive`} className="underline underline-offset-4 text-ink" data-to-archive>Open the archive</Link>
+              </li>
+            )}
+          </ul>
+        </section>
+      )}
+
       <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
         <div className="p-5 border-b border-hairline">
           <h2 className="section-title">Answers</h2>
@@ -145,7 +168,7 @@ export default async function PresentationPage({ params, searchParams }: {
                         {it.frozenImageBlobUrl && <Image src={it.frozenImageBlobUrl} alt="" fill sizes="128px" className="object-contain p-1 mix-blend-multiply" />}
                       </span>
                       <div className="flex-1 min-w-0">
-                        <Link href={`/app/library/${it.productCardId}`} className="font-display text-[18px] leading-snug hover:underline underline-offset-4">{it.frozenTitle}</Link>
+                        <Link href={productHref(it.productCardId, id, "presentations")} className="font-display text-[18px] leading-snug hover:underline underline-offset-4">{it.frozenTitle}</Link>
                         <p className="text-xs text-ink-muted mt-0.5 num">
                           Quantity {Number(it.frozenQuantity)} · {it.frozenClientPrice ? formatMoney(it.frozenClientPrice, it.frozenCurrency) : "Price on request"}
                           {it.zoneNames.length > 1 ? ` · also in ${it.zoneNames.slice(1).join(", ")}` : ""}

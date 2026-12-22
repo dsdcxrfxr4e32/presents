@@ -1,4 +1,5 @@
 "use client";
+import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { AltButton } from "./alt-button";
@@ -44,7 +45,7 @@ export function AreasView({ zones, items, placements, projectId, canAdd }: {
               <p className="mt-2 text-sm text-ink-muted">Nothing in this area yet.</p>
             ) : (
               <ul className="mt-4 grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {g.items.map((it) => <li key={`${g.key}-${it.linkId}`}><ProductCard p={asCard(it)} href={`/app/library/${it.cardId}`} /></li>)}
+                {g.items.map((it) => <li key={`${g.key}-${it.linkId}`}><ProductCard p={asCard(it)} href={productHref(it.cardId, projectId, "board")} /></li>)}
               </ul>
             )}
           </section>
@@ -55,7 +56,7 @@ export function AreasView({ zones, items, placements, projectId, canAdd }: {
 }
 
 /** Spec 6.5 "Table List": every product on the project in one table. */
-export function ListView({ zones, items, placements, altFor }: { zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null }) {
+export function ListView({ zones, items, placements, altFor, projectId }: { zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string }) {
   const zoneName = new Map(zones.map((z) => [z.id, z.name]));
   const order = new Map(zones.map((z, i) => [z.id, i]));
   return (
@@ -83,7 +84,7 @@ export function ListView({ zones, items, placements, altFor }: { zones: Frame[];
                 return (
                   <tr key={it.linkId} className="hover:bg-hover/60">
                     <td className="px-4 py-2.5">
-                      <Link href={`/app/library/${it.cardId}`} className="flex items-center gap-3 min-w-0">
+                      <Link href={productHref(it.cardId, projectId, "board")} className="flex items-center gap-3 min-w-0">
                         <span className="relative h-10 w-10 shrink-0 rounded-[8px] bg-matte overflow-hidden">
                           {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="80px" className="object-contain p-1 mix-blend-multiply" />}
                         </span>

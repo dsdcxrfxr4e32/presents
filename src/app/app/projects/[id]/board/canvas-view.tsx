@@ -1,4 +1,5 @@
 "use client";
+import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { AltButton } from "./alt-button";
@@ -311,7 +312,7 @@ export function CanvasView({
     else onPlace(g.linkId, frame.id, g.from?.zoneId ?? null, spot.x, spot.y, e.altKey);
   };
 
-  const onOpen = useCallback((cardId: string) => router.push(`/app/library/${cardId}`), [router]);
+  const onOpen = useCallback((cardId: string) => router.push(productHref(cardId, projectId, "board")), [router, projectId]);
   const dot = cam ? 22 * cam.z : 22;
   const dragItem = dragging ? itemsById.get(dragging.linkId) : undefined;
   const fromName = dragging?.zoneId ? zones.find((z) => z.id === dragging.zoneId)?.name : undefined;
@@ -341,7 +342,7 @@ export function CanvasView({
                   <span className="block text-[12px] text-ink-muted truncate">{it.brand ?? "Brand not set"}</span>
                 </span>
                 {can.findAlternatives && <AltButton projectId={projectId} linkId={it.linkId} title={it.title} back={`/app/projects/${projectId}/board`} className="tile-btn opacity-60 hover:opacity-100" />}
-                <Link href={`/app/library/${it.cardId}`} aria-label={`Open ${it.title}`} className="tile-btn opacity-60 hover:opacity-100">↗</Link>
+                <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn opacity-60 hover:opacity-100">↗</Link>
               </li>
             ))}
             {unsorted.length === 0 && (
@@ -375,7 +376,7 @@ export function CanvasView({
           {zones.map((f) => (
             <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} areasCount={areasCount}
               hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
-              draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} altFor={can.findAlternatives ? projectId : null}
+              draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} altFor={can.findAlternatives ? projectId : null} projectId={projectId}
               onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} />
           ))}
         </div>
@@ -415,11 +416,11 @@ export function CanvasView({
 }
 
 const FrameView = memo(function FrameView({
-  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, onRename, onTakeOut, onOpen,
+  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onTakeOut, onOpen,
 }: {
   frame: Frame; list: Placement[]; items: Map<string, Item>; areasCount: Map<string, number>;
   hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
-  canEdit: boolean; altFor: string | null;
+  canEdit: boolean; altFor: string | null; projectId: string;
   onRename: (zoneId: string, name: string) => void; onTakeOut: (linkId: string, zoneId: string) => void; onOpen: (cardId: string) => void;
 }) {
   const pos = useMemo(() => resolvePositions(frame.w, list), [frame.w, list]);
@@ -459,7 +460,7 @@ const FrameView = memo(function FrameView({
             <TileFace item={item} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} />
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
-              <Link href={`/app/library/${item.cardId}`} aria-label={`Open ${item.title}`} className="tile-btn">↗</Link>
+              <Link href={productHref(item.cardId, projectId, "board")} aria-label={`Open ${item.title}`} className="tile-btn">↗</Link>
               {canEdit && (
                 <button type="button" aria-label={`Take ${item.title} out of ${frame.name}`} title={`Take it out of ${frame.name}`}
                   onClick={() => onTakeOut(p.linkId, p.zoneId)} className="tile-btn">×</button>

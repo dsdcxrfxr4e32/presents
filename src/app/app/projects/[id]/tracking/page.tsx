@@ -1,3 +1,4 @@
+import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -101,6 +102,10 @@ export default async function TrackingPage({ params, searchParams }: {
               <p className="text-sm text-ink-secondary mt-2 max-w-[520px] mx-auto">
                 Products show up here once the client approves them in a presentation, or once they go on the BOQ.
               </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {perms.presentations.canView && <Link href={`/app/projects/${p.id}/presentations`} className="btn-quiet border border-hairline">Go to presentations</Link>}
+                {perms.boq.canView && <Link href={`/app/projects/${p.id}/boq`} className="btn-quiet border border-hairline">Go to the BOQ</Link>}
+              </div>
             </section>
           ) : (
             <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-tracking>
@@ -204,7 +209,7 @@ export default async function TrackingPage({ params, searchParams }: {
                                   <p className="mt-0.5 whitespace-pre-line">{note.note}</p>
                                 </div>
                               ) : <p className="text-ink-muted">No notes yet.</p>}
-                              <p><Link href={`/app/library/${r.productCardId}`} className="underline underline-offset-4 text-ink-secondary hover:text-ink">Open the product card</Link></p>
+                              <p><Link href={productHref(r.productCardId, p.id, "tracking")} className="underline underline-offset-4 text-ink-secondary hover:text-ink">Open the product card</Link></p>
                             </div>
                           </div>
                         </details>

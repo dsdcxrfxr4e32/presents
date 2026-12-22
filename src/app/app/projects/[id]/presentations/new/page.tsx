@@ -76,7 +76,9 @@ export default async function NewPresentationPage({ params, searchParams }: {
       <Notice error={error ? ERR[error] ?? "Something went wrong." : undefined} />
       {links.length === 0 ? (
         <p className="text-sm text-ink-secondary rounded-[12px] bg-subtle border border-hairline px-4 py-3">
-          This project has no products to present yet. Add some from the library first.
+          This project has no products to present yet.{" "}
+          <Link href={`/app/library/new?project=${p.id}`} className="underline underline-offset-4 text-ink">Add a product</Link> or{" "}
+          <Link href={`/app/library?to=${p.id}`} className="underline underline-offset-4 text-ink">pick from the library</Link> first.
         </p>
       ) : (
         <NewPresentationForm

@@ -11,6 +11,7 @@ import { checksFromColumns, FIELD_LABEL, type CheckField } from "@/lib/capture/f
 import { FORMULA_LABEL, formatMoney } from "@/lib/money";
 import { STATUS_LABEL, STATUS_PILL } from "@/lib/projects";
 import { formatDay } from "@/lib/tracking";
+import { FROM_TABS, type FromTab } from "@/lib/links";
 import { FINISH, QUOTE_STATUS } from "@/lib/quote-labels";
 import { Notice } from "@/components/auth-card";
 import { LocalTime } from "@/components/local-time";
@@ -44,7 +45,7 @@ const CHANGE_LABEL: Record<string, string> = {
   primaryImageBlobUrl: "photos", galleryImageBlobUrls: "photos", aiNeedsCheckFields: "checks",
 };
 
-type SP = Promise<{ ok?: string; error?: string; photos?: string; to?: string }>;
+type SP = Promise<{ ok?: string; error?: string; photos?: string; to?: string; from?: string; at?: string }>;
 
 // Find Alternatives can be started from a product's page and searches after the response; it needs the longer limit.
 export const maxDuration = 300;
@@ -119,6 +120,9 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   const checks = Object.entries(checksFromColumns(card.aiNeedsCheckFields)).filter(([, v]) => v).map(([k]) => FIELD_LABEL[k as CheckField].toLowerCase());
   const archived = card.status === "archived";
   const pickFor = data.projects.find((p) => p.id === sp.to) ?? null;
+  // Opened from a project: lead back to the tab it was opened from.
+  const cameFrom = data.links.find((l) => l.projectId === sp.from) ?? null;
+  const fromTab: FromTab = sp.at && sp.at in FROM_TABS ? (sp.at as FromTab) : "overview";
   const ok = sp.ok ? OK[sp.ok] : undefined;
   const okWithPhotos = ok && sp.photos === "failed" ? `${ok} Some photos couldn't be copied from the shop; add them again from your computer.` : ok;
   const money = (v: string | null) => (v ? formatMoney(v, card.currency) : null);
@@ -127,7 +131,8 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   return (
     <div className="max-w-[1180px] space-y-6">
       <div className="flex items-center gap-3">
-        <Link href={archived ? "/app/library?view=archive" : "/app/library"} className="text-xs text-ink-muted hover:text-ink">← {archived ? "Office archive" : "Library"}</Link>
+        {cameFrom && <Link href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} className="text-xs text-ink-muted hover:text-ink" data-back-to-project>← {cameFrom.code} {cameFrom.name}</Link>}
+        <Link href={archived ? "/app/library?view=archive" : "/app/library"} className="text-xs text-ink-muted hover:text-ink">{cameFrom ? "" : "← "}{archived ? "Office archive" : "Library"}</Link>
         {pickFor && <Link href={`/app/projects/${pickFor.id}`} className="text-xs text-ink-muted hover:text-ink">← {pickFor.code} {pickFor.name}</Link>}
       </div>
       <Notice error={sp.error ? ERR[sp.error] ?? "Something went wrong." : undefined} ok={okWithPhotos} />
@@ -285,7 +290,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
                 const removable = perms.capture.canDelete && l.projectStatus !== "completed" && (l.status === "dump" || l.status === "active");
                 return (
                   <li key={l.id} className="px-5 py-3 flex items-center gap-3">
-                    <Link href={`/app/projects/${l.projectId}`} className="flex-1 min-w-0 hover:underline underline-offset-4">
+                    <Link href={`/app/projects/${l.projectId}${LINK_NOTE[l.status] ? "/archive" : "/board"}`} className="flex-1 min-w-0 hover:underline underline-offset-4">
                       <p className="text-sm truncate"><span className="font-mono text-xs text-ink-muted mr-2">{l.code}</span>{l.name}</p>
                       <p className="text-xs text-ink-muted mt-0.5">
                         <span className="num">Quantity {Number(l.quantity)}</span>

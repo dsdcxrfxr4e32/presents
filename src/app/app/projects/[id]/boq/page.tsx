@@ -1,3 +1,4 @@
+import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -109,6 +110,7 @@ export default async function BoqPage({ params, searchParams }: {
   const flagged = lines.filter((x) => x.line.priceChangedFlag).length;
   const unpriced = lines.filter((x) => Number(x.line.unitPrice) === 0).length;
   const declined = lines.filter((x) => x.linkStatus === "rejected").length;
+  const unquoted = lines.filter((x) => !x.line.quoteId).length;
   const ok = q.ok && OK[q.ok] ? OK[q.ok](q) : null;
   const error = q.error ? ERROR[q.error] ?? "That didn't work. Try again." : null;
   const draftExists = versions.some((v) => v.status === "draft");
@@ -128,9 +130,10 @@ export default async function BoqPage({ params, searchParams }: {
           <p className="text-sm text-ink-secondary mt-2 max-w-[520px] mx-auto">
             Products the client approves in a presentation go onto the draft BOQ by themselves. You can also add products by hand.
           </p>
-          {perms.boq.canCreate && !archived && (
-            <Link href={`/app/projects/${p.id}/boq/add`} className="btn-primary mt-5">Add products</Link>
-          )}
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {perms.presentations.canView && <Link href={`/app/projects/${p.id}/presentations`} className="btn-quiet border border-hairline">Go to presentations</Link>}
+            {perms.boq.canCreate && !archived && <Link href={`/app/projects/${p.id}/boq/add`} className="btn-primary">Add products</Link>}
+          </div>
         </section>
       ) : (
         <>
@@ -187,6 +190,14 @@ export default async function BoqPage({ params, searchParams }: {
                 {flagged > 0 && <span className="pill pill-yellow" data-flag-count>{plural(flagged, "price to check", "prices to check")}</span>}
                 {unpriced > 0 && <span className="pill pill-neutral">{plural(unpriced, "line without a price", "lines without a price")}</span>}
                 {declined > 0 && <span className="pill pill-red">{plural(declined, "product the client declined", "products the client declined")}</span>}
+                {isCurrent && unquoted > 0 && p.status === "active" && perms.rfq.canCreate && (
+                  <Link href={`/app/projects/${p.id}/quotes/new`} className="text-xs underline underline-offset-4 text-ink-secondary hover:text-ink self-center" data-to-quotes>
+                    {plural(unquoted, "line has", "lines have")} no supplier quote. Request quotes
+                  </Link>
+                )}
+                {isCurrent && boq.status === "final" && perms.tracking.canView && (
+                  <Link href={`/app/projects/${p.id}/tracking`} className="text-xs underline underline-offset-4 text-ink-secondary hover:text-ink self-center" data-to-tracking>Follow the orders in Tracking</Link>
+                )}
               </div>
             </div>
 
@@ -290,7 +301,7 @@ export default async function BoqPage({ params, searchParams }: {
                             {l.finishNotes && <p className="text-sm text-ink-secondary"><span className="text-ink">Supplier&apos;s note on availability:</span> {l.finishNotes}</p>}
 
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                              <Link href={`/app/library/${l.productCardId}`} className="text-ink-secondary hover:text-ink underline underline-offset-4">Open the product card</Link>
+                              <Link href={productHref(l.productCardId, p.id, "boq")} className="text-ink-secondary hover:text-ink underline underline-offset-4">Open the product card</Link>
                               {l.quoteId && <Link href={`/app/projects/${p.id}/quotes/${l.quoteId}`} className="text-ink-secondary hover:text-ink underline underline-offset-4">Open the quote</Link>}
                               {editable && perms.boq.canEdit && (
                                 <Link href={`/app/projects/${p.id}/boq/lines/${l.id}/replace`} className="text-ink-secondary hover:text-ink underline underline-offset-4">Replace with another product</Link>
