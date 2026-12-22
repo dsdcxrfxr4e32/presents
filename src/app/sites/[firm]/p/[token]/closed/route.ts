@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { resolveShareToken } from "@/lib/presentations";
+import { sharePath } from "@/lib/share-key";
 
 /**
  * Where a closed presentation link lands (spec 4.7, OD-04, OD-21): HTTP 410 with a short note in the studio's
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ firm
   const host = firmSlugFromHost(req.headers.get("host"));
   const p = host === firm ? await resolveShareToken(token, firm) : null;
   if (!p) return new NextResponse("Not found", { status: 404, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
-  if (p.state === "live") return NextResponse.redirect(new URL(`/p/${token}`, req.url), { status: 303 });
+  if (p.state === "live") return NextResponse.redirect(new URL(sharePath(token), req.url), { status: 303 });
 
   const b = p.branding;
   const studio = esc(b.name);

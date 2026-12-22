@@ -7,6 +7,7 @@ import { StudioFooter as Footer, StudioMark, type Studio } from "@/components/st
 import { brandColor } from "@/lib/brand";
 import { ANSWER_TAP, CLIENT_ANSWERS, type ClientAnswer } from "@/lib/item-steps";
 import type { ClientComment, ClientItem } from "@/lib/presentations";
+import { sharePath } from "@/lib/share-key";
 import { addNote, decide, sendChoices, type ClientFail } from "./actions";
 
 /**
@@ -74,7 +75,7 @@ export function ClientView(props: {
   const queue = useRef<Record<string, Promise<void>>>({});
   const seq = useRef<Record<string, number>>({});
 
-  const closed = () => window.location.replace(`/p/${token}/closed`);
+  const closed = () => window.location.replace(`${sharePath(token)}/closed`);
 
   function answer(id: string, choice: ClientAnswer) {
     if (phase !== "open" && phase !== "confirm") return;

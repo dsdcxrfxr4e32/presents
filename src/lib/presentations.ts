@@ -1,11 +1,9 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { schema, systemDb, withTenantContext } from "@/db";
 import type { FirmBrandingSnapshot } from "@/db/schema";
 import { firmUrl } from "./hosts";
-
-/** randomToken(32) is 43 URL-safe characters. Anything else is not a share token. */
-export const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+import { isShareKey, isShareName, sharePath } from "./share-key";
 
 /**
  * Live links can be answered; every other state is closed for good (spec 4.7, OD-04, OD-21). "finalized" is a link
@@ -21,7 +19,8 @@ export function linkState(p: { isLinkActive: boolean; expiresAt: Date; submitted
   return "live";
 }
 
-export const presentationUrl = (firmSlug: string, token: string) => firmUrl(firmSlug, `/p/${token}`);
+/** The link a studio sends: the readable address when the presentation has one, the first kind of link otherwise. */
+export const presentationUrl = (firmSlug: string, p: { shareToken: string; shareSlug: string | null }) => firmUrl(firmSlug, sharePath(p.shareSlug ?? p.shareToken));
 
 /** Spec 4.7: presentations are auto-named "YYYY-MM-DD — {description}". */
 export const presentationTitle = (date: string, description: string) => `${date} — ${description}`;
@@ -40,11 +39,12 @@ export type SharedPresentation = {
 };
 
 /**
- * Pre-tenant lookup for the public client page (spec 5.6). The share token is the only credential, and the
- * token's studio must be the subdomain it was opened on, so one studio's address never shows another's work.
+ * Pre-tenant lookup for the public client page (spec 5.6). The last part of the link is the only credential: the
+ * 43-character token, or the readable name with its random code. Its studio must be the subdomain it was opened
+ * on, so one studio's address never shows another's work.
  */
 export async function resolveShareToken(token: string, hostSlug: string | null): Promise<SharedPresentation | null> {
-  if (!hostSlug || !TOKEN_RE.test(token)) return null;
+  if (!hostSlug || !isShareKey(token)) return null;
   const [row] = await systemDb().select({
     p: {
       id: schema.presentations.id, firmId: schema.presentations.firmId, projectId: schema.presentations.projectId,
@@ -56,7 +56,7 @@ export async function resolveShareToken(token: string, hostSlug: string | null):
     slug: schema.firms.slug,
   }).from(schema.presentations)
     .innerJoin(schema.firms, eq(schema.firms.id, schema.presentations.firmId))
-    .where(eq(schema.presentations.shareToken, token)).limit(1);
+    .where(isShareName(token) ? and(eq(schema.firms.slug, hostSlug), eq(schema.presentations.shareSlug, token)) : eq(schema.presentations.shareToken, token)).limit(1);
   if (!row || row.slug !== hostSlug) return null;
   const { p } = row;
   return {

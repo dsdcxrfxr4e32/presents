@@ -6,6 +6,7 @@ import { clientPrice, formatMoney } from "@/lib/money";
 import type { Can } from "./board";
 import { ANSWER_SAID } from "@/lib/item-steps";
 import { UNNAMED_PROJECT } from "@/lib/projects";
+import { slugOf } from "@/lib/share-key";
 import { approve, recordAnswer, setAsideMany, setPrices, showToClient, startOrders, type SelectResult, type ShowResult } from "./select-actions";
 
 /**
@@ -299,6 +300,9 @@ function ShowDialog({ projectId, chosen, suggested, onClose, onMade, onFull }: {
         <p className="mt-1 text-[13px] text-ink-secondary">You get a link in your studio&apos;s look. Your client opens it and says what they think of each one.</p>
         <label className="block mt-4 text-[13px] text-ink-secondary" htmlFor="show-name">Title your client sees</label>
         <input id="show-name" className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoFocus placeholder="Living room, first ideas" data-show-name />
+        <p className="mt-1.5 text-[12px] text-ink-muted" data-show-address>
+          The link will read <span className="font-mono text-ink-secondary">{slugOf(suggested) || slugOf(name) || "presentation"}</span>, from the project&apos;s name, then a few random characters to keep it private.
+        </p>
         <label className="mt-3 flex items-center gap-2 text-[13px] text-ink-secondary">
           The link stays open for
           <select className="input h-9 w-auto num" value={days} onChange={(e) => setDays(Number(e.target.value))} data-show-days aria-label="Days the link stays open">

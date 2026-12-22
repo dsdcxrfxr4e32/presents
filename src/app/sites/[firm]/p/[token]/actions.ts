@@ -6,7 +6,8 @@ import { schema, withTenantContext } from "@/db";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { notifyTeam } from "@/lib/notifications";
 import { ANSWER_KIND } from "@/lib/item-steps";
-import { resolveShareToken, TOKEN_RE, type ClientComment, type SharedPresentation } from "@/lib/presentations";
+import { resolveShareToken, type ClientComment, type SharedPresentation } from "@/lib/presentations";
+import { isShareKey } from "@/lib/share-key";
 
 /**
  * What a client may do on a live presentation link (spec 5.6): answer each product and leave notes, then send
@@ -23,7 +24,7 @@ const GONE: ClientFail = { ok: false, error: "That piece is no longer part of th
 const NOTE_LIMIT = 500;
 
 async function openLink(token: unknown): Promise<SharedPresentation | ClientFail> {
-  if (typeof token !== "string" || !TOKEN_RE.test(token)) return CLOSED;
+  if (!isShareKey(token)) return CLOSED;
   const slug = firmSlugFromHost((await headers()).get("host"));
   const p = await resolveShareToken(token, slug);
   return p && p.state === "live" ? p : CLOSED;

@@ -81,7 +81,7 @@ export default async function PresentationPage({ params, searchParams }: {
   const okText = ok === "approved" ? `${moved} ${moved === 1 ? "product" : "products"} approved and on the final list.`
     : ok === "aside" ? `${moved} ${moved === 1 ? "product" : "products"} set aside. Kept in this project's archive.` : ok ? OK[ok] : undefined;
   const state = linkState(pres);
-  const url = presentationUrl(s.firm.slug, pres.shareToken);
+  const url = presentationUrl(s.firm.slug, pres);
   const count = (d: string) => items.filter((i) => saidOf(i) === d).length;
 
   // Products appear under their first area, as the client sees them.

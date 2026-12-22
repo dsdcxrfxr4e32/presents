@@ -535,6 +535,8 @@ export const presentations = pgTable("presentations", {
   description: text("description").notNull(),
   title: text("title").notNull(),
   shareToken: text("share_token").notNull(),
+  /** The readable last part of the client link, "{project-name}-{8 random characters}". Null on links made before 23 Dec 2026, which open by token only. */
+  shareSlug: text("share_slug"),
   isLinkActive: boolean("is_link_active").notNull().default(true),
   killedBy: userRef("killed_by"),
   killedAt: ts("killed_at"),
@@ -546,6 +548,7 @@ export const presentations = pgTable("presentations", {
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex("presentations_token_uq").on(t.shareToken),
+  uniqueIndex("presentations_firm_slug_uq").on(t.firmId, t.shareSlug),
   index("presentations_project_date_idx").on(t.firmId, t.projectId, t.presentationDate.desc(), t.createdAt.desc()),
 ]);
 

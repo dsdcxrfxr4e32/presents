@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { loadClientView, resolveShareToken } from "@/lib/presentations";
+import { sharePath } from "@/lib/share-key";
 import { ClientView } from "./client-view";
 
 /**
@@ -38,7 +39,7 @@ export default async function ClientPresentationPage({ params }: { params: Param
   const { firm, token } = await params;
   const p = await open(firm, token);
   if (!p) notFound();
-  if (p.state !== "live") redirect(`/p/${token}/closed`);
+  if (p.state !== "live") redirect(`${sharePath(token)}/closed`);
   const { items, comments } = await loadClientView(p);
   const b = p.branding;
   return (

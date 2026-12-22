@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { firmSlugFromHost } from "@/lib/hosts";
+import { isShareName } from "@/lib/share-key";
 
 /**
  * {firm}.presents.design serves ONLY the two public surfaces (spec 5.6):
- *   /p/{share_token}            client presentation (and /p/{share_token}/closed, its 410 page)
+ *   /{project-name}-{code}      client presentation at its readable address (founder, 22 Dec 2026), and its /closed page
+ *   /p/{share_token}            the same presentation by its token: every link made before the readable address existed
  *   /supplier-rfq/{token}       supplier upload page (and /supplier-rfq/{token}/upload, its file permission)
  * Requests are rewritten to /sites/{firm}/..., where the page also checks that the
  * token's firm matches the subdomain. Everything else on a firm subdomain is a 404.
@@ -17,6 +19,13 @@ export function middleware(req: NextRequest) {
     if (/^\/p\/[A-Za-z0-9_-]+(\/closed)?\/?$/.test(pathname) || /^\/supplier-rfq\/[A-Za-z0-9_-]+(\/upload)?\/?$/.test(pathname)) {
       const url = req.nextUrl.clone();
       url.pathname = `/sites/${slug}${pathname}`;
+      return NextResponse.rewrite(url);
+    }
+    // A readable client link sits at the root of the studio's address. It is served by the same page as /p/{token}.
+    const [, name, closed] = /^\/([a-z0-9-]{10,80})(\/closed)?\/?$/.exec(pathname) ?? [];
+    if (name && isShareName(name)) {
+      const url = req.nextUrl.clone();
+      url.pathname = `/sites/${slug}/p/${name}${closed ?? ""}`;
       return NextResponse.rewrite(url);
     }
     return new NextResponse("Not found", { status: 404 });

@@ -78,6 +78,13 @@
       "when": 1797980094019,
       "tag": "0010_client_remarks",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797981440312,
+      "tag": "0011_readable_links",
+      "breakpoints": true
     }
   ]
 }

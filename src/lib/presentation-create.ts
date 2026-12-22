@@ -3,8 +3,11 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import { schema, withTenantContext } from "@/db";
 import { logCard } from "@/lib/cards";
+import { randomInt } from "node:crypto";
 import { randomToken } from "@/lib/crypto";
 import { brandingOf, presentationTitle } from "@/lib/presentations";
+import { CODE_ALPHABET, CODE_LENGTH, slugOf } from "@/lib/share-key";
+import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { requireSession } from "@/lib/session";
 
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
@@ -27,7 +30,7 @@ function dayOf(local: string | undefined): string {
  */
 export async function freezePresentation(tx: Tx, s: Session, d: { projectId: string; description: string; linkIds: string[]; hours: number; localDate?: string }) {
   const { projectId, description, linkIds } = d;
-  const [p] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+  const [p] = await tx.select({ status: schema.projects.status, name: schema.projects.name }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
   if (!p) return { error: "missing" } as const;
   if (p.status === "completed") return { error: "archived" } as const;
 
@@ -81,8 +84,11 @@ export async function freezePresentation(tx: Tx, s: Session, d: { projectId: str
   const date = dayOf(d.localDate);
   const title = presentationTitle(date, description);
   const token = randomToken(32);
+  // The readable address: the project's name (the title when the project has none yet), then eight random characters.
+  const code = Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+  const shareSlug = `${(p.name === UNNAMED_PROJECT ? "" : slugOf(p.name)) || slugOf(description) || "presentation"}-${code}`;
   const [pres] = await tx.insert(schema.presentations).values({
-    firmId: s.firm.id, projectId, presentationDate: date, description, title, shareToken: token,
+    firmId: s.firm.id, projectId, presentationDate: date, description, title, shareToken: token, shareSlug,
     frozenFirmBranding: brandingOf(firm), expiresAt: new Date(Date.now() + d.hours * 3_600_000), createdBy: s.user.id,
   }).returning({ id: schema.presentations.id });
 
@@ -102,5 +108,5 @@ export async function freezePresentation(tx: Tx, s: Session, d: { projectId: str
   }));
   for (const r of ordered) await logCard(tx, s, r.link.productCardId, "presented", projectId, { presentation: title });
   await tx.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
-  return { id: pres.id, token, shown: ordered.length, noPrice: ordered.filter((r) => !r.link.snapshotClientPrice).length } as const;
+  return { id: pres.id, token, shareSlug, shown: ordered.length, noPrice: ordered.filter((r) => !r.link.snapshotClientPrice).length } as const;
 }

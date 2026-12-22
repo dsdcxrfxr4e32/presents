@@ -456,7 +456,7 @@ export async function showToClient(input: z.input<typeof ShowInput>): Promise<Sh
       if ("error" in r) return { ok: false, error: r.error === "archived" ? MSG.completed : MSG.none };
       const standing = await standingOf(tx, projectId, linkIds, { seeCost: perms.quotes.canView });
       return {
-        ok: true, url: presentationUrl(s.firm.slug, r.token), page: `/app/projects/${projectId}/presentations/${r.id}`,
+        ok: true, url: presentationUrl(s.firm.slug, { shareToken: r.token, shareSlug: r.shareSlug }), page: `/app/projects/${projectId}/presentations/${r.id}`,
         shown: r.shown, noPrice: r.noPrice, standing: Object.fromEntries(standing),
       };
     });
