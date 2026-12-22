@@ -8,10 +8,11 @@ type Session = Awaited<ReturnType<typeof requireSession>>;
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 
 /**
- * The project archive (spec 6.7, 3.3.8, 3.6.3): products the client declined and products replaced on the BOQ.
+ * The project archive (spec 6.7, 3.3.8, 3.6.3): products the client declined, products replaced on the BOQ,
+ * and products the studio set aside while narrowing down its research.
  * They leave the board, the presentations and the quote requests, and are never deleted.
  */
-export const ARCHIVED_LINK = ["rejected", "substituted"] as const;
+export const ARCHIVED_LINK = ["rejected", "substituted", "set_aside"] as const;
 /** Products still in play in the project: on the board, presentable, requestable, addable to the BOQ. */
 export const LIVE_LINK = ["dump", "active", "approved"] as const;
 

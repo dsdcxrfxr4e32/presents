@@ -272,7 +272,7 @@ function ProductsByArea({ projectId, canAdd, zones, items, placements, archivedI
           <h2 className="section-title">Products</h2>
           <p className="text-xs text-ink-muted mt-0.5 num">
             {items.length} {items.length === 1 ? "product" : "products"}{zones.length > 0 ? ", shown by area" : ""}
-            {archivedItems > 0 && <>{" · "}<Link href={`/app/projects/${projectId}/archive`} className="underline underline-offset-4 hover:text-ink" data-archive-count>{archivedItems} declined or replaced in the archive</Link></>}
+            {archivedItems > 0 && <>{" · "}<Link href={`/app/projects/${projectId}/archive`} className="underline underline-offset-4 hover:text-ink" data-archive-count>{archivedItems} set aside, declined or replaced in the archive</Link></>}
           </p>
         </div>
         {items.length > 0 && <Link href={`/app/projects/${projectId}/board`} className="btn-quiet">Open the board</Link>}

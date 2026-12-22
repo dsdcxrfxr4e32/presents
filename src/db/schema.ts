@@ -48,6 +48,8 @@ export const trackingStatus = pgEnum("tracking_status_type", [
 ]);
 export const projectLinkStatus = pgEnum("project_link_status", [
   "dump", "active", "approved", "rejected", "substituted",
+  // The studio's own "not this one": off the board and kept in the project archive, like a client's decline.
+  "set_aside",
 ]);
 export const cardActivityType = pgEnum("card_activity_type", [
   "viewed", "created", "updated", "linked", "duplicated", "read", "ai_extracted", "rfq_sent",

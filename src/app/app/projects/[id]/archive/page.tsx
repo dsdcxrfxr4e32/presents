@@ -2,7 +2,7 @@ import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
 import { LocalTime } from "@/components/local-time";
@@ -38,7 +38,7 @@ export default async function ProjectArchivePage({ params, searchParams }: {
     const [p] = await tx.select({ id: schema.projects.id, name: schema.projects.name, code: schema.projects.projectCode, status: schema.projects.status, clientName: schema.projects.clientName })
       .from(schema.projects).where(eq(schema.projects.id, id)).limit(1);
     if (!p) return null;
-    const none = { p, links: [], areas: [], declines: [], notes: [], replacements: [], swaps: [], onBoq: [] };
+    const none = { p, links: [], areas: [], declines: [], notes: [], replacements: [], swaps: [], aside: [], onBoq: [] };
     if (!perms.capture.canView) return none;
 
     const L = schema.projectLinks, C = schema.productCards;
@@ -75,11 +75,16 @@ export default async function ProjectArchivePage({ params, searchParams }: {
     const swaps = await tx.select({ cardId: A.productCardId, at: A.createdAt, by: A.actorLabel, metadata: A.metadata }).from(A)
       .where(and(eq(A.projectId, id), eq(A.eventType, "substituted"), inArray(A.productCardId, links.map((l) => l.cardId))))
       .orderBy(desc(A.createdAt));
+    const aside = links.some((l) => l.status === "set_aside")
+      ? await tx.select({ cardId: A.productCardId, at: A.createdAt, by: A.actorLabel }).from(A)
+        .where(and(eq(A.projectId, id), eq(A.eventType, "updated"), sql`${A.metadata} ->> 'setAside' = 'true'`, inArray(A.productCardId, links.map((l) => l.cardId))))
+        .orderBy(desc(A.createdAt))
+      : [];
 
     const BL = schema.boqLines;
     const onBoq = await tx.select({ linkId: BL.projectLinkId, version: schema.boqs.versionNumber, status: schema.boqs.status }).from(BL)
       .innerJoin(schema.boqs, eq(schema.boqs.id, BL.boqId)).where(and(inArray(BL.projectLinkId, ids), inArray(schema.boqs.status, ["draft", "final"])));
-    return { p, links, areas, declines, notes, replacements, swaps, onBoq };
+    return { p, links, areas, declines, notes, replacements, swaps, aside, onBoq };
   });
   if (!data) notFound();
   const { p, links } = data;
@@ -100,11 +105,13 @@ export default async function ProjectArchivePage({ params, searchParams }: {
       notes: decline ? data.notes.filter((n) => n.itemId === decline.itemId) : [],
       replacement: data.replacements.find((r) => r.id === l.replacedBy),
       swap,
+      aside: data.aside.find((x) => x.cardId === l.cardId),
       boq: data.onBoq.find((b) => b.linkId === l.id),
     };
   });
   const declined = rows.filter((r) => r.status === "rejected");
   const replaced = rows.filter((r) => r.status === "substituted");
+  const setAsideRows = rows.filter((r) => r.status === "set_aside");
 
   type Row = (typeof rows)[number];
   const Item = ({ r }: { r: Row }) => {
@@ -131,7 +138,11 @@ export default async function ProjectArchivePage({ params, searchParams }: {
               {r.areas.map((a) => <span key={a} className="area-label">{a}</span>)}
             </p>
           )}
-          {r.status === "rejected" ? (
+          {r.status === "set_aside" ? (
+            <p className="mt-2 text-sm" data-archive-story>
+              Set aside{r.aside ? <> by {r.aside.by} on <LocalTime iso={r.aside.at.toISOString()} withTime={false} /></> : " by the studio"} while narrowing down.
+            </p>
+          ) : r.status === "rejected" ? (
             <p className="mt-2 text-sm" data-archive-story>
               {r.decline ? (
                 <>The client declined it{r.decline.at && <> on <LocalTime iso={r.decline.at.toISOString()} withTime={false} /></>} in the presentation {quoted(r.decline.presentation)}.</>
@@ -193,9 +204,13 @@ export default async function ProjectArchivePage({ params, searchParams }: {
         <>
           <p className="text-sm text-ink-secondary" data-archive-intro>
             {rows.length
-              ? `${plural(rows.length, "product", "products")} out of play: off the board, the presentations and the quote requests, and kept here with their history.${editable ? " Put one back when the client changes their mind." : " This project is completed, so they stay as they are."}`
-              : "Nothing here yet. When the client declines a product on a presentation, or one is replaced on the BOQ, it moves here with its history. Nothing is ever deleted."}
+              ? `${plural(rows.length, "product", "products")} out of play: off the board, the presentations and the quote requests, and kept here with their history.${editable ? " Put one back whenever minds change." : " This project is completed, so they stay as they are."}`
+              : "Nothing here yet. When you set a product aside on the board, the client declines one on a presentation, or one is replaced on the BOQ, it moves here with its history. Nothing is ever deleted."}
           </p>
+          {setAsideRows.length > 0 && (
+            <Section kind="set-aside" title="Set aside by the studio" items={setAsideRows}
+              intro="Taken off the board while narrowing down. Put one back whenever you change your mind." />
+          )}
           {declined.length > 0 && (
             <Section kind="declined" title="Declined by the client" items={declined}
               intro="Declined on a presentation. Move the ones worth keeping to the office archive, so the studio can use them in future projects." />

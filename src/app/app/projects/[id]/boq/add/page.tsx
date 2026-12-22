@@ -47,7 +47,7 @@ export default async function AddToBoqPage({ params }: { params: Promise<{ id: s
           </p>
         </div>
         {blocked ? <p className="p-5 text-sm text-ink-secondary">{blocked}</p>
-          : options.length === 0 ? <p className="p-5 text-sm text-ink-secondary">Every product in this project is already on the BOQ, or was declined or replaced.</p>
+          : options.length === 0 ? <p className="p-5 text-sm text-ink-secondary">Every product in this project is already on the BOQ, or is out of play in the archive.</p>
           : (
             <form action={addProducts.bind(null, p.id)} data-add-form>
               <div className="divide-y divide-[var(--border-hairline)]">

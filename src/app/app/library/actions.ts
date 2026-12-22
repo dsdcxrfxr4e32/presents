@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { uuidv7 } from "uuidv7";
 import { withTenantContext, schema } from "@/db";
@@ -9,9 +9,10 @@ import { requireSession } from "@/lib/session";
 import { can } from "@/lib/access";
 import { fetchPage, fetchImage, CaptureFetchError, IMAGE_TYPES } from "@/lib/capture/fetch";
 import { parsePage } from "@/lib/capture/parse";
-import { extractFromPage, extractFromScreenshot, type ExtractResult } from "@/lib/capture/extract";
+import { extractFromPage, extractFromScreenshot } from "@/lib/capture/extract";
+import { captureContext, toDraft } from "@/lib/capture/draft";
 import { CHECK_FIELDS, checksFromColumns, checksToColumns, type CheckField } from "@/lib/capture/fields";
-import type { CaptureDraft, CaptureResult, SaveState } from "@/lib/capture/types";
+import type { CaptureResult, SaveState } from "@/lib/capture/types";
 import { FORMULAS, clientPrice, parseMoney } from "@/lib/money";
 import { storeImage } from "@/lib/storage";
 import { linkCard, logCard, type LinkOutcome } from "@/lib/cards";
@@ -20,61 +21,9 @@ import { aiLimitText, aiTurn } from "@/lib/ai-limits";
 type Session = Awaited<ReturnType<typeof requireSession>>;
 const UUID = z.string().uuid();
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, "").toLowerCase(); } catch { return null; } };
-const isHttpUrl = (u: string) => { try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; } };
+import { hostOf, isHttpUrl } from "@/lib/capture/draft";
 
 /* ---------- capture: read a page or a screenshot into a draft (nothing is saved) ---------- */
-
-async function captureContext(s: Session) {
-  return withTenantContext(s.firm.id, async (tx) => ({
-    groups: await tx.select({ id: schema.selectionGroups.id, slug: schema.selectionGroups.slug }).from(schema.selectionGroups)
-      .orderBy(asc(schema.selectionGroups.sortOrder), asc(schema.selectionGroups.name)),
-    suppliers: await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name, websiteUrl: schema.suppliers.websiteUrl })
-      .from(schema.suppliers).where(isNull(schema.suppliers.deletedAt)),
-  }));
-}
-type Ctx = Awaited<ReturnType<typeof captureContext>>;
-
-/** Proposes the supplier: an existing one with the same website or name, else a new one named after the shop. */
-function suggestSupplier(ctx: Ctx, sourceUrl: string | null, sellerName: string | null): CaptureDraft["supplier"] {
-  const host = sourceUrl ? hostOf(sourceUrl) : null;
-  const byHost = host ? ctx.suppliers.find((x) => x.websiteUrl && hostOf(x.websiteUrl) === host) : undefined;
-  const name = sellerName?.trim().slice(0, 120) || null;
-  const byName = name ? ctx.suppliers.find((x) => x.name.toLowerCase() === name.toLowerCase()) : undefined;
-  const match = byHost ?? byName;
-  if (match) return { id: match.id, name: match.name, website: match.websiteUrl };
-  if (!name && !host) return null;
-  return { id: null, name: name ?? host!, website: sourceUrl ? new URL(sourceUrl).origin : null };
-}
-
-function toDraft(s: Session, ctx: Ctx, { extraction: ex, model }: ExtractResult, sourceUrl: string | null, candidates: string[], siteName: string | null): CaptureDraft {
-  const e = ex.extracted;
-  const group = ctx.groups.find((g) => g.slug === e.selectionGroupSlug) ?? ctx.groups[0];
-  let picked = [...new Set(e.imageIndexes.filter((i) => Number.isInteger(i) && i >= 0 && i < candidates.length).map((i) => candidates[i]))].slice(0, 8);
-  // The first candidate comes from the page's own product data (JSON-LD or og:image), so it is the
-  // safest cover when the model picked nothing usable. The designer confirms the photos anyway.
-  if (picked.length === 0 && candidates.length > 0) picked = [candidates[0]];
-  const currency = /^[A-Za-z]{3}$/.test(e.currency ?? "") ? e.currency!.toUpperCase() : s.firm.defaultCurrency;
-  const needsCheck: CaptureDraft["needsCheck"] = {};
-  for (const f of CHECK_FIELDS) if (ex.needsHumanCheck[f]) needsCheck[f] = true;
-  if (!e.currency && e.publicPrice != null) needsCheck.currency = true;
-  const clean = (v: string | null, max: number) => (v ?? "").trim().slice(0, max);
-  return {
-    sourceUrl,
-    title: clean(e.title, 200), brand: clean(e.brand, 120), skuCode: clean(e.skuCode, 80),
-    description: clean(e.description, 4000), dimensionsText: clean(e.dimensionsText, 300),
-    materialsText: clean(e.materialsText, 500), finishSpecText: clean(e.finishSpecText, 300),
-    publicPrice: e.publicPrice != null && Number.isFinite(e.publicPrice) && e.publicPrice >= 0 ? e.publicPrice.toFixed(2) : "",
-    currency, selectionGroupId: group.id,
-    styleTags: e.styleTags.map((t) => t.toLowerCase().trim()).filter(Boolean).slice(0, 6).join(", "),
-    needsCheck,
-    imageCandidates: [...picked, ...candidates.filter((c) => !picked.includes(c))],
-    selectedImages: picked,
-    supplier: suggestSupplier(ctx, sourceUrl, e.sellerName ?? siteName),
-    aiExtracted: true,
-    aiModel: model.slice(0, 80),
-  };
-}
 
 const NO_PERMISSION: CaptureResult = { ok: false, error: "You don't have permission to add products.", offerScreenshot: false };
 const AI_DOWN = "The card filler couldn't read this just now. Try again in a minute, or start blank and type the details.";

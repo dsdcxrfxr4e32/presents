@@ -3,6 +3,7 @@ import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { AltButton } from "./alt-button";
+import { carriesSomething } from "./drops";
 import { useRouter } from "next/navigation";
 import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
@@ -48,7 +49,7 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea,
+  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside,
 }: {
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
@@ -61,6 +62,9 @@ export function CanvasView({
   onPlace: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean) => void;
   onTakeOut: (linkId: string, zoneId: string) => void;
   onAddArea: () => void;
+  /** Pictures, links or a library product dropped from outside the board; `zoneId` is the area under the pointer, if any. */
+  onExternalDrop: (dt: DataTransfer, zoneId: string | null) => void;
+  onSetAside: (linkId: string) => void;
 }) {
   const router = useRouter();
   const reduce = useReducedMotion();
@@ -319,7 +323,23 @@ export function CanvasView({
 
   return (
     <div className="absolute inset-0 flex" style={{ touchAction: "none" }}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={cancel}>
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={cancel}
+      onDragOver={(e) => {
+        if (!can.addProduct || !carriesSomething(e.dataTransfer)) return;
+        e.preventDefault();
+        const t = can.edit ? hitTarget(e.clientX, e.clientY) : null;
+        const next = t?.kind === "frame" ? t : null;
+        if (next?.id !== (drop?.kind === "frame" ? drop.id : undefined)) setDrop(next);
+      }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null); }}
+      onDrop={(e) => {
+        if (!can.addProduct || !carriesSomething(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const t = can.edit ? hitTarget(e.clientX, e.clientY) : null;
+        setDrop(null);
+        onExternalDrop(e.dataTransfer, t?.kind === "frame" ? t.id : null);
+      }}>
       {can.seeProducts && (
         <aside ref={tray} aria-label="Products not in an area yet"
           className={`relative w-[260px] shrink-0 border-r border-hairline flex flex-col ${drop?.kind === "tray" ? "bg-hover" : "bg-surface/70"}`}>
@@ -343,19 +363,18 @@ export function CanvasView({
                 </span>
                 {can.findAlternatives && <AltButton projectId={projectId} linkId={it.linkId} title={it.title} back={`/app/projects/${projectId}/board`} className="tile-btn opacity-60 hover:opacity-100" />}
                 <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn opacity-60 hover:opacity-100">↗</Link>
+                {can.setAside && (
+                  <button type="button" aria-label={`Set ${it.title} aside`} title="Set aside: off the board, kept in the archive"
+                    onClick={() => onSetAside(it.linkId)} className="tile-btn opacity-60 hover:opacity-100" data-set-aside>⊘</button>
+                )}
               </li>
             ))}
             {unsorted.length === 0 && (
               <li className="px-3 py-4 text-[13px] text-ink-muted">
-                {items.length ? "Every product is in an area." : can.edit ? "No products yet. New products land here first, ready to drag into an area." : "No products in this project."}
+                {items.length ? "Every product is in an area." : can.addProduct ? "No products yet. Drop pictures or web links anywhere on the board, and they land here or in the area you drop them on." : "No products in this project."}
               </li>
             )}
           </ul>
-          {can.addProduct && (
-            <div className="p-3 border-t border-hairline">
-              <Link href={`/app/library?to=${projectId}`} className="btn-quiet w-full">From the library</Link>
-            </div>
-          )}
           {dragging?.zoneId && (
             <div className={`pointer-events-none absolute inset-2 rounded-[14px] border-2 border-dashed grid place-items-center p-6 text-center text-[13px] ${drop?.kind === "tray" ? "border-[var(--ink-secondary)] text-ink bg-surface/80" : "border-strong text-ink-secondary bg-surface/60"}`}>
               Drop here to take it out of {fromName ?? "this area"}
@@ -377,16 +396,18 @@ export function CanvasView({
             <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} areasCount={areasCount}
               hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
               draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} altFor={can.findAlternatives ? projectId : null} projectId={projectId}
-              onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} />
+              onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} onSetAside={can.setAside ? onSetAside : null} />
           ))}
         </div>
 
         {zones.length === 0 && (
           <div className="absolute inset-0 grid place-items-center pointer-events-none p-6">
             <div className="pointer-events-auto max-w-[400px] text-center rounded-[24px] bg-surface border border-hairline shadow-card p-8">
-              <h2 className="font-display text-[26px] leading-tight">Start with your areas</h2>
+              <h2 className="font-display text-[26px] leading-tight">{can.addProduct ? "Drop anything here to begin" : "Start with your areas"}</h2>
               <p className="mt-2 text-[14px] text-ink-secondary">
-                Add a frame for each room or part of the project, such as a living room, a terrace or the curtains. Then drag products into them.
+                {can.addProduct
+                  ? "Drag in pictures, whole folders or web links, or paste them. Open the library to reuse what the studio already has. Add an area for each room or part of the project whenever you are ready."
+                  : "Add a frame for each room or part of the project, such as a living room, a terrace or the curtains. Then drag products into them."}
               </p>
               {can.createArea && <button className="btn-primary mt-5" onClick={onAddArea}>+ Area</button>}
             </div>
@@ -396,6 +417,7 @@ export function CanvasView({
         {zones.length > 0 && (
           <p className="pointer-events-none absolute left-4 bottom-3 max-w-[640px] text-[11px] leading-relaxed text-ink-muted">
             Drag the background to move around; pinch, or hold Ctrl or ⌘ and scroll, to zoom.
+            {can.addProduct && " Drop or paste pictures and web links anywhere to add them."}
             {can.edit && " Drag an area by its title. Hold Option (⌥) on a Mac, or Alt on Windows, as you drop a product to put it in a second area too."}
           </p>
         )}
@@ -416,12 +438,13 @@ export function CanvasView({
 }
 
 const FrameView = memo(function FrameView({
-  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onTakeOut, onOpen,
+  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onTakeOut, onOpen, onSetAside,
 }: {
   frame: Frame; list: Placement[]; items: Map<string, Item>; areasCount: Map<string, number>;
   hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
   canEdit: boolean; altFor: string | null; projectId: string;
   onRename: (zoneId: string, name: string) => void; onTakeOut: (linkId: string, zoneId: string) => void; onOpen: (cardId: string) => void;
+  onSetAside: ((linkId: string) => void) | null;
 }) {
   const pos = useMemo(() => resolvePositions(frame.w, list), [frame.w, list]);
   const size = displaySize(frame, pos.values());
@@ -464,6 +487,10 @@ const FrameView = memo(function FrameView({
               {canEdit && (
                 <button type="button" aria-label={`Take ${item.title} out of ${frame.name}`} title={`Take it out of ${frame.name}`}
                   onClick={() => onTakeOut(p.linkId, p.zoneId)} className="tile-btn">×</button>
+              )}
+              {onSetAside && (
+                <button type="button" aria-label={`Set ${item.title} aside`} title="Set aside: off the board, kept in the archive"
+                  onClick={() => onSetAside(p.linkId)} className="tile-btn" data-set-aside>⊘</button>
               )}
             </div>
           </div>

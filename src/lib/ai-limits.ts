@@ -15,7 +15,7 @@ export const AI_PER_PERSON_HOUR = 100;
 export const AI_AUTOMATIC_PER_STUDIO_HOUR = 50;
 const HOUR = 3_600_000;
 
-export type AiFeature = "capture_link" | "capture_screenshot" | "quote_file" | "quote_email" | "alternatives_search" | "alternatives_accept";
+export type AiFeature = "capture_link" | "capture_screenshot" | "capture_pictures" | "quote_file" | "quote_email" | "alternatives_search" | "alternatives_accept";
 
 /**
  * Takes one AI reading for this person, or for the studio's automatic email reading when userId is null.

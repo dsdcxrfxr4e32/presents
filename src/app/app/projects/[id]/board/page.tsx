@@ -56,13 +56,14 @@ export default async function BoardPage({ params, searchParams }: {
       initialZones={data.zones}
       initialItems={data.items}
       initialPlacements={data.placements}
-      initialView={view === "areas" || view === "list" ? view : "canvas"}
+      initialView={view === "areas" || view === "types" || view === "list" ? view : "canvas"}
       can={{
         seeProducts: perms.capture.canView,
         edit: perms.zones.canEdit && !readOnly,
         createArea: perms.zones.canCreate && !readOnly,
         addProduct: perms.capture.canCreate && !readOnly,
         findAlternatives: perms.capture.canCreate && !readOnly,
+        setAside: perms.capture.canEdit && !readOnly,
       }}
       lockNote={readOnly ? "This project is completed, so its board is read-only." : !perms.zones.canEdit ? "You can look around; ask your studio admin for permission to arrange areas." : null}
     />

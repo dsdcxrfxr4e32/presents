@@ -210,3 +210,36 @@ export async function takeOutOfArea(input: z.input<typeof OutInput>): Promise<Bo
     await touch(tx, projectId);
   });
 }
+
+const AsideInput = z.object({ projectId: ID, linkId: ID });
+
+/**
+ * The studio's own "not this one" while narrowing down: the product leaves the board for the project archive,
+ * where it is kept with its history and can be put back. Products the client has approved stay where they are.
+ */
+export async function setAside(input: z.input<typeof AsideInput>): Promise<BoardResult> {
+  const d = AsideInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, linkId } = d.data;
+  const s = await requireSession();
+  if (!(await can(s, "capture", "canEdit"))) return { ok: false, error: "You don't have permission to set products aside. Ask your studio admin." };
+  try {
+    await withTenantContext(s.firm.id, async (tx) => {
+      const [p] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+      if (!p) throw new Refused(MSG.missing);
+      if (p.status === "completed") throw new Refused(MSG.archived);
+      const link = await loadLink(tx, projectId, linkId);
+      if (link.status === "approved") throw new Refused("The client has approved this one, so it stays. Replace it on the BOQ if it has to change.");
+      const done = await tx.update(schema.projectLinks).set({ linkStatus: "set_aside", updatedAt: new Date() })
+        .where(and(eq(schema.projectLinks.id, linkId), inArray(schema.projectLinks.linkStatus, ["dump", "active"]))).returning({ id: schema.projectLinks.id });
+      if (!done.length) throw new Refused(MSG.missing);
+      await logCard(tx, s, link.cardId, "updated", projectId, { setAside: true });
+      await touch(tx, projectId);
+    });
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof Refused) return { ok: false, error: e.message };
+    console.error("board: set aside failed", e);
+    return { ok: false, error: MSG.failed };
+  }
+}

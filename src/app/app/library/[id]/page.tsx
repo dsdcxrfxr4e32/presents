@@ -391,6 +391,7 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
     case "rejected": return `declined it on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
     case "updated": {
       if (typeof m.tracking === "string") return trackingText(type, m, code);
+      if (m.setAside) return `set it aside${code ? ` in ${code}` : ""}, off the board and into the project's archive`;
       if (m.clientCleared) return `took back their answer on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
       if (typeof m.removedFromBoq === "number") return `took it off the BOQ${code ? ` of ${code}` : ""}, version ${m.removedFromBoq}`;
       if (Array.isArray(m.boqFields)) {
