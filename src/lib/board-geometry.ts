@@ -10,6 +10,8 @@ export type Item = {
   sourceUrl?: string | null;
   /** The studio's own note on this product in this project. */
   notes?: string | null;
+  /** The newest note the client wrote about this product on a link, in their own words. */
+  clientNote?: { body: string; by: string; at: string; more: number } | null;
   /** Set while the price is a rough estimate: the plus-or-minus percentage. */
   roughPct?: string | null;
   /** An accepted AI alternative (spec 3.4.5): marked on its tile so it reads as the second option beside the original. */

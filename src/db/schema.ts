@@ -574,11 +574,14 @@ export const presentationItems = pgTable("presentation_items", {
   isAiAlternative: boolean("is_ai_alternative").notNull().default(false),
   pairedWithItemId: uuid("paired_with_item_id").references((): AnyPgColumn => presentationItems.id),
   clientDecision: clientDecision("client_decision").notNull().default("pending"),
+  /** A remark that is neither yes nor no: "price" (likes it, unsure about the price) or "cheaper" (find something similar but cheaper). */
+  clientRemark: text("client_remark"),
   decidedAt: ts("decided_at"),
   sortOrder: integer("sort_order").notNull().default(0),
 }, (t) => [
   index("pitems_presentation_sort_idx").on(t.presentationId, t.sortOrder),
   index("pitems_firm_link_idx").on(t.firmId, t.projectLinkId),
+  check("pitems_remark", sql`${t.clientRemark} is null or ${t.clientRemark} in ('price', 'cheaper')`),
 ]);
 
 /**
@@ -591,7 +594,7 @@ export const itemFlags = pgTable("item_flags", {
   firmId: firmId(),
   projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
   projectLinkId: uuid("project_link_id").notNull().references(() => projectLinks.id, { onDelete: "cascade" }),
-  /** client_yes or client_no. */
+  /** client_yes, client_no, client_price (likes it, unsure about the price) or client_cheaper (wants something similar but cheaper). */
   kind: text("kind").notNull(),
   /** link: the client answered on a presentation link. studio: a person in the studio recorded what the client said. */
   via: text("via").notNull(),
@@ -601,7 +604,7 @@ export const itemFlags = pgTable("item_flags", {
   createdAt: createdAt(),
 }, (t) => [
   index("item_flags_link_idx").on(t.firmId, t.projectLinkId, t.createdAt.desc()),
-  check("item_flags_kind", sql`${t.kind} in ('client_yes', 'client_no')`),
+  check("item_flags_kind", sql`${t.kind} in ('client_yes', 'client_no', 'client_price', 'client_cheaper')`),
   check("item_flags_via", sql`${t.via} in ('link', 'studio')`),
 ]);
 

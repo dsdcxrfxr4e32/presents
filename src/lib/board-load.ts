@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import type { Permissions } from "@/lib/access";
 import { standingOf } from "@/lib/item-standing";
@@ -38,9 +38,19 @@ export async function loadBoard(tx: Tx, projectId: string, perms: Permissions) {
     x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY,
   }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectId, projectId)).orderBy(schema.projectLinkZones.id);
   const standing = await standingOf(tx, projectId, items.map((it) => it.linkId), { seeCost: perms.quotes.canView });
+  // What the client wrote about each product on a link, newest first. The studio sees it beside the client's answer.
+  const C = schema.cardClientComments, PI = schema.presentationItems;
+  const said = perms.presentations.canView && items.length
+    ? await tx.select({ linkId: PI.projectLinkId, body: C.body, by: C.clientAuthorLabel, at: C.createdAt }).from(C)
+      .innerJoin(PI, eq(PI.id, C.presentationItemId)).where(eq(C.projectId, projectId)).orderBy(desc(C.createdAt), desc(C.id)).limit(2000)
+    : [];
+  const noteOf = (linkId: string) => {
+    const mine = said.filter((n) => n.linkId === linkId);
+    return mine.length ? { body: mine[0].body.slice(0, 600), by: mine[0].by, at: mine[0].at.toISOString(), more: mine.length - 1 } : null;
+  };
   // The studio's supplier names, offered while typing a supplier into the list.
   const suppliers = perms.capture.canEdit
     ? (await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(isNull(schema.suppliers.deletedAt)).orderBy(asc(schema.suppliers.name)).limit(500)).map((r) => r.name)
     : [];
-  return { p, zones, items: items.map((it) => ({ ...it, standing: standing.get(it.linkId) })), placements: placements.filter((pl) => liveIds.has(pl.linkId)), suppliers };
+  return { p, zones, items: items.map((it) => ({ ...it, standing: standing.get(it.linkId), clientNote: noteOf(it.linkId) })), placements: placements.filter((pl) => liveIds.has(pl.linkId)), suppliers };
 }

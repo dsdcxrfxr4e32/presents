@@ -5,16 +5,28 @@ import { useRef, useState } from "react";
 import { LocalTime } from "@/components/local-time";
 import { StudioFooter as Footer, StudioMark, type Studio } from "@/components/studio-mark";
 import { brandColor } from "@/lib/brand";
+import { ANSWER_TAP, CLIENT_ANSWERS, type ClientAnswer } from "@/lib/item-steps";
 import type { ClientComment, ClientItem } from "@/lib/presentations";
 import { addNote, decide, sendChoices, type ClientFail } from "./actions";
 
 /**
  * The page a studio's client opens (design references 01 and 04): the studio's mark top right, one large card
- * per piece with its photo, letter-spaced serif name and client price, and plain Approve and Decline buttons.
+ * per piece with its photo, letter-spaced serif name and client price, and one answer per piece in the words
+ * clients use (founder, 22 Dec 2026): let's get this, I like it but the price, something similar but cheaper, or no.
  * Answers save as the client goes (the studio is told each time); "Send my choices" closes the link for good.
  */
 
-type Decision = ClientItem["decision"];
+/** What the client has said about one piece; "none" until they tap. */
+type Said = ClientAnswer | "none";
+const saidOf = (i: Pick<ClientItem, "decision" | "remark">): Said => (i.decision === "approved" ? "yes" : i.decision === "rejected" ? "no" : i.remark ?? "none");
+const wire = (s: Said) => ({ decision: s === "yes" ? "approved" as const : s === "no" ? "rejected" as const : "pending" as const, remark: s === "price" || s === "cheaper" ? s : null });
+/** The words on the photo once an answer is given. */
+const SAID_PILL: Record<ClientAnswer, [string, string]> = {
+  yes: ["Let\u2019s get this", "pill-green"], price: ["Unsure about the price", "pill-yellow"], cheaper: ["Find something cheaper", "pill-yellow"], no: ["Not this one", "pill-red"],
+};
+const SAID_ON: Record<ClientAnswer, string> = {
+  yes: "bg-[var(--pill-green-ink)]", price: "bg-[var(--pill-yellow-ink)]", cheaper: "bg-[var(--pill-yellow-ink)]", no: "bg-[var(--pill-red-ink)]",
+};
 
 const NAME_KEY = "presents:client-name";
 const OFFLINE: ClientFail = { ok: false, error: "That didn't save. Check your connection and try again." };
@@ -48,7 +60,7 @@ export function ClientView(props: {
   token: string; studio: Studio; description: string; date: string; expiresAt: string; items: ClientItem[]; comments: ClientComment[];
 }) {
   const { token, studio, items } = props;
-  const [decisions, setDecisions] = useState<Record<string, Decision>>(() => Object.fromEntries(items.map((i) => [i.id, i.decision])));
+  const [decisions, setDecisions] = useState<Record<string, Said>>(() => Object.fromEntries(items.map((i) => [i.id, saidOf(i)])));
   const [notes, setNotes] = useState(props.comments);
   const [inflight, setInflight] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -58,20 +70,20 @@ export function ClientView(props: {
   const [by, setBy] = useState<"area" | "category">(hasAreas ? "area" : "category");
 
   // Answers for one piece go to the server one after another, so the last tap always wins.
-  const saved = useRef<Record<string, Decision>>({ ...decisions });
+  const saved = useRef<Record<string, Said>>({ ...decisions });
   const queue = useRef<Record<string, Promise<void>>>({});
   const seq = useRef<Record<string, number>>({});
 
   const closed = () => window.location.replace(`/p/${token}/closed`);
 
-  function answer(id: string, choice: "approved" | "rejected") {
+  function answer(id: string, choice: ClientAnswer) {
     if (phase !== "open" && phase !== "confirm") return;
-    const next: Decision = decisions[id] === choice ? "pending" : choice;
+    const next: Said = decisions[id] === choice ? "none" : choice;
     setDecisions((s) => ({ ...s, [id]: next }));
     const mine = (seq.current[id] = (seq.current[id] ?? 0) + 1);
     setInflight((n) => n + 1);
     queue.current[id] = (queue.current[id] ?? Promise.resolve()).then(async () => {
-      const r = await decide({ token, itemId: id, decision: next }).catch(() => OFFLINE);
+      const r = await decide({ token, itemId: id, ...wire(next) }).catch(() => OFFLINE);
       if (r.ok) { saved.current[id] = next; return; }
       if (r.closed) return closed();
       if (seq.current[id] === mine) setDecisions((s) => ({ ...s, [id]: saved.current[id] }));
@@ -94,9 +106,14 @@ export function ClientView(props: {
   const loadName = () => { if (name === null) { try { setName(localStorage.getItem(NAME_KEY) ?? ""); } catch { setName(""); } } };
 
   const values = Object.values(decisions);
-  const approved = values.filter((d) => d === "approved").length;
-  const declined = values.filter((d) => d === "rejected").length;
-  const answered = approved + declined;
+  const said = (k: Said) => values.filter((d) => d === k).length;
+  const answered = items.length - said("none");
+  const summary = [
+    said("yes") ? `said yes to ${plural(said("yes"), "piece", "pieces")}` : null,
+    said("price") ? `liked ${said("price")} but were unsure about the price` : null,
+    said("cheaper") ? `asked for something cheaper in place of ${said("cheaper")}` : null,
+    said("no") ? `said no to ${said("no")}` : null,
+  ].filter(Boolean) as string[];
   const band = brandColor(studio.color);
   const brandStyle = band ? ({ "--brand": band } as React.CSSProperties) : undefined;
   const btn = band ? "btn-primary btn-brand" : "btn-primary";
@@ -111,7 +128,7 @@ export function ClientView(props: {
           <p className="mt-5 text-[16px] leading-relaxed text-ink-secondary">
             {answered === 0
               ? <>Your presentation is back with {studio.name}. You left every piece without an answer, so the studio will be in touch to talk them through.</>
-              : <>Your choices are with {studio.name}. You approved {plural(approved, "piece", "pieces")} and declined {declined}
+              : <>Your choices are with {studio.name}. You {summary.length > 1 ? `${summary.slice(0, -1).join(", ")} and ${summary[summary.length - 1]}` : summary[0]}
                 {items.length - answered > 0 ? `, and left ${items.length - answered} without an answer` : ""}. The studio will be in touch about the next steps.</>}
           </p>
           <p className="mt-3 text-[14px] text-ink-muted">This link is now closed, so your answers stay exactly as you sent them.</p>
@@ -138,8 +155,8 @@ export function ClientView(props: {
         <p className="eyebrow">Prepared for you · <LocalTime iso={`${props.date}T12:00:00Z`} withTime={false} /></p>
         <h1 className="mt-4 font-display text-[36px] sm:text-[48px] leading-[1.06]">{props.description}</h1>
         <p className="mt-5 text-[15px] sm:text-[16px] leading-relaxed text-ink-secondary">
-          Approve or decline each piece, and leave a note wherever you have a thought. The studio sees every answer as you give it.
-          When you have decided, send your choices and the presentation closes.
+          Tell us what you think of each piece with one tap, and add a note wherever you have a thought. The studio sees every answer as you give it.
+          When you are done, send your choices and the presentation closes.
         </p>
         <p className="mt-4 text-[13px] text-ink-muted">
           {plural(items.length, "piece", "pieces")} · this link is open until <LocalTime iso={props.expiresAt} />
@@ -222,8 +239,8 @@ export function ClientView(props: {
 }
 
 function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, onNote, name, onName, onLoadName }: {
-  first: boolean; btn: string; item: ClientItem; decision: Decision; locked: boolean; by: "area" | "category"; notes: ClientComment[];
-  onAnswer: (id: string, d: "approved" | "rejected") => void; onNote: (body: string) => Promise<boolean>;
+  first: boolean; btn: string; item: ClientItem; decision: Said; locked: boolean; by: "area" | "category"; notes: ClientComment[];
+  onAnswer: (id: string, d: ClientAnswer) => void; onNote: (body: string) => Promise<boolean>;
   name: string | null; onName: (v: string) => void; onLoadName: () => void;
 }) {
   const photos = [item.imageUrl, ...item.gallery].filter((u, i, a): u is string => Boolean(u) && a.indexOf(u) === i);
@@ -232,16 +249,14 @@ function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, on
   const q = Number(item.quantity);
   const also = by === "area" ? item.zoneNames.slice(1) : item.zoneNames;
   return (
-    <article className="rounded-[28px] bg-surface border border-hairline shadow-card p-3 sm:p-4 flex flex-col" data-piece={item.id} data-decision={decision}>
+    <article className="rounded-[28px] bg-surface border border-hairline shadow-card p-3 sm:p-4 flex flex-col" data-piece={item.id} data-decision={wire(decision).decision} data-said={decision}>
       <div className="relative aspect-[4/3] rounded-[18px] bg-matte overflow-hidden">
         {photos.length ? (
           <Image src={photos[shown]} alt={item.title} fill sizes="(max-width: 1024px) 100vw, 560px" className="object-contain p-6 sm:p-8 mix-blend-multiply" priority={first && shown === 0} />
         ) : (
           <span className="absolute inset-0 grid place-items-center font-display italic text-[18px] text-ink-muted">Photo to follow</span>
         )}
-        {decision !== "pending" && (
-          <span className={`absolute left-3 top-3 pill ${decision === "approved" ? "pill-green" : "pill-red"}`}>{decision === "approved" ? "Approved" : "Declined"}</span>
-        )}
+        {decision !== "none" && <span className={`absolute left-3 top-3 pill ${SAID_PILL[decision][1]}`} data-said-pill>{SAID_PILL[decision][0]}</span>}
       </div>
       {photos.length > 1 && (
         <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1" aria-label="More photos">
@@ -298,20 +313,19 @@ function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, on
       )}
 
       <div className="mt-auto px-2 sm:px-5 pt-6">
-        <div className="grid grid-cols-2 gap-2.5">
-          {(["approved", "rejected"] as const).map((d) => {
+        <div className="grid grid-cols-2 gap-2.5" role="group" aria-label={`What do you think of ${item.title}?`} data-answers>
+          {CLIENT_ANSWERS.map((d) => {
             const on = decision === d;
-            const tone = d === "approved" ? "bg-[var(--pill-green-ink)]" : "bg-[var(--pill-red-ink)]";
             return (
               <button key={d} type="button" disabled={locked} aria-pressed={on} onClick={() => onAnswer(item.id, d)}
-                aria-label={`${d === "approved" ? "Approve" : "Decline"} ${item.title}`} data-answer={d}
-                className={`h-12 rounded-[14px] border text-[15px] font-medium transition-colors disabled:opacity-50 ${on ? `${tone} border-transparent text-white` : "bg-surface border-strong text-ink hover:bg-hover"}`}>
-                {d === "approved" ? (on ? "Approved" : "Approve") : (on ? "Declined" : "Decline")}
+                data-answer={d === "yes" ? "approved" : d === "no" ? "rejected" : d}
+                className={`min-h-[52px] px-2 py-2 rounded-[14px] border text-[14px] sm:text-[15px] leading-tight font-medium transition-colors disabled:opacity-50 ${on ? `${SAID_ON[d]} border-transparent text-white` : "bg-surface border-strong text-ink hover:bg-hover"}`}>
+                {ANSWER_TAP[d]}
               </button>
             );
           })}
         </div>
-        <p className="mt-2 h-4 text-center text-[12px] text-ink-muted">{decision !== "pending" ? "Tap it again to take your answer back." : ""}</p>
+        <p className="mt-2 h-4 text-center text-[12px] text-ink-muted">{decision !== "none" ? "Tap it again to take your answer back." : ""}</p>
         <Notes btn={btn} notes={notes} onNote={onNote} name={name} onName={onName} onLoadName={onLoadName} locked={locked} />
       </div>
     </article>

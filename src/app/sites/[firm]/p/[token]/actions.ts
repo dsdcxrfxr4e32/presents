@@ -5,6 +5,7 @@ import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { notifyTeam } from "@/lib/notifications";
+import { ANSWER_KIND } from "@/lib/item-steps";
 import { resolveShareToken, TOKEN_RE, type ClientComment, type SharedPresentation } from "@/lib/presentations";
 
 /**
@@ -32,7 +33,7 @@ const answerUrl = (p: SharedPresentation) => `/app/projects/${p.projectId}/prese
 
 async function itemOf(tx: Parameters<Parameters<typeof withTenantContext>[1]>[0], p: SharedPresentation, itemId: string) {
   const t = schema.presentationItems;
-  const [item] = await tx.select({ id: t.id, linkId: t.projectLinkId, cardId: t.productCardId, title: t.frozenTitle, decision: t.clientDecision })
+  const [item] = await tx.select({ id: t.id, linkId: t.projectLinkId, cardId: t.productCardId, title: t.frozenTitle, decision: t.clientDecision, remark: t.clientRemark })
     .from(t).where(and(eq(t.id, itemId), eq(t.presentationId, p.id))).limit(1);
   return item ?? null;
 }
@@ -46,31 +47,40 @@ async function tooBusy(tx: Parameters<Parameters<typeof withTenantContext>[1]>[0
 }
 const BUSY: ClientFail = { ok: false, error: "That's a lot of changes at once. Wait a minute, then try again." };
 
-const DecideInput = z.object({ token: z.string(), itemId: z.string().uuid(), decision: z.enum(["approved", "rejected", "pending"]) });
+const DecideInput = z.object({
+  token: z.string(), itemId: z.string().uuid(), decision: z.enum(["approved", "rejected", "pending"]),
+  /** A remark that is neither yes nor no; it travels with decision "pending". */
+  remark: z.enum(["price", "cheaper"]).nullish(),
+});
 
-/** Say yes, say no, or take an answer back. A yes to one product never says no to another (spec 4.7). */
+/**
+ * One answer per piece, in the words clients use (founder, 22 Dec 2026): let's get this, I like it but the price,
+ * something similar but cheaper, or no. Or take the answer back. A yes to one product never says no to another (spec 4.7).
+ */
 export async function decide(input: z.input<typeof DecideInput>): Promise<ClientResult> {
   const d = DecideInput.safeParse(input);
   if (!d.success) return FAILED;
   const p = await openLink(d.data.token);
   if (!("id" in p)) return p;
   const next = d.data.decision;
+  const remark = next === "pending" ? d.data.remark ?? null : null;
+  const answer = next === "approved" ? "yes" as const : next === "rejected" ? "no" as const : remark;
   try {
     return await withTenantContext(p.firmId, async (tx): Promise<ClientResult> => {
       const item = await itemOf(tx, p, d.data.itemId);
       if (!item) return GONE;
-      if (item.decision === next) return { ok: true };
+      if (item.decision === next && (item.remark ?? null) === remark) return { ok: true };
       if (await tooBusy(tx, p)) return BUSY;
-      await tx.update(schema.presentationItems).set({ clientDecision: next, decidedAt: next === "pending" ? null : new Date() })
+      await tx.update(schema.presentationItems).set({ clientDecision: next, clientRemark: remark, decidedAt: answer ? new Date() : null })
         .where(eq(schema.presentationItems.id, item.id));
 
       // The answer is a flag on the product (founder, 22 Dec 2026): it never moves the product by itself. The studio
       // sees it on the board and decides what follows. Taking an answer back takes this link's flag away.
       const F = schema.itemFlags;
       await tx.delete(F).where(and(eq(F.projectLinkId, item.linkId), eq(F.presentationId, p.id)));
-      if (next !== "pending") {
+      if (answer) {
         await tx.insert(F).values({
-          firmId: p.firmId, projectId: p.projectId, projectLinkId: item.linkId, kind: next === "approved" ? "client_yes" : "client_no",
+          firmId: p.firmId, projectId: p.projectId, projectLinkId: item.linkId, kind: ANSWER_KIND[answer],
           via: "link", presentationId: p.id, actorUserId: null, actorLabel: "Client",
         });
       }
@@ -78,12 +88,15 @@ export async function decide(input: z.input<typeof DecideInput>): Promise<Client
       await tx.insert(schema.cardActivityLogs).values({
         firmId: p.firmId, productCardId: item.cardId, projectId: p.projectId, eventType: next === "pending" ? "updated" : next,
         actorType: "client", actorUserId: null, actorLabel: "Client",
-        metadata: next === "pending" ? { presentation: p.title, clientCleared: true } : { presentation: p.title, flag: true },
+        metadata: !answer ? { presentation: p.title, clientCleared: true } : remark ? { presentation: p.title, clientRemark: remark } : { presentation: p.title, flag: true },
       });
       await notifyTeam(tx, {
         firmId: p.firmId, projectId: p.projectId, createdBy: p.createdBy, body: p.title, actionUrl: answerUrl(p),
-        eventKey: next === "approved" ? "presentation.item_approved" : next === "rejected" ? "presentation.item_rejected" : "presentation.item_cleared",
-        title: next === "approved" ? `Client said yes to ${item.title}` : next === "rejected" ? `Client said no to ${item.title}` : `Client took back their answer on ${item.title}`,
+        eventKey: next === "approved" ? "presentation.item_approved" : next === "rejected" ? "presentation.item_rejected" : remark ? "presentation.client_commented" : "presentation.item_cleared",
+        title: answer === "yes" ? `Client said yes to ${item.title}` : answer === "no" ? `Client said no to ${item.title}`
+          : answer === "price" ? `Client likes ${item.title} but is unsure about the price`
+          : answer === "cheaper" ? `Client asks for something similar to ${item.title}, but cheaper`
+          : `Client took back their answer on ${item.title}`,
       });
       return { ok: true };
     });
@@ -135,13 +148,14 @@ export async function sendChoices(input: { token: string }): Promise<ClientResul
       const done = await tx.update(t).set({ submittedAt: new Date(), isLockedBySubmission: true })
         .where(and(eq(t.id, p.id), isNull(t.submittedAt), eq(t.isLinkActive, true))).returning({ id: t.id });
       if (!done.length) return CLOSED;
-      const tally = await tx.select({ decision: schema.presentationItems.clientDecision, n: count() }).from(schema.presentationItems)
-        .where(eq(schema.presentationItems.presentationId, p.id)).groupBy(schema.presentationItems.clientDecision);
-      const n = (k: string) => tally.find((x) => x.decision === k)?.n ?? 0;
+      const tally = await tx.select({ decision: schema.presentationItems.clientDecision, remark: schema.presentationItems.clientRemark, n: count() }).from(schema.presentationItems)
+        .where(eq(schema.presentationItems.presentationId, p.id)).groupBy(schema.presentationItems.clientDecision, schema.presentationItems.clientRemark);
+      const n = (k: string) => tally.filter((x) => (x.decision === "pending" ? x.remark ?? "pending" : x.decision) === k).reduce((a, x) => a + x.n, 0);
+      const parts = [`${n("approved")} yes`, n("price") ? `${n("price")} unsure about the price` : null, n("cheaper") ? `${n("cheaper")} to find cheaper` : null, `${n("rejected")} no`, `${n("pending")} without an answer`];
       await notifyTeam(tx, {
         firmId: p.firmId, projectId: p.projectId, createdBy: p.createdBy, eventKey: "presentation.submitted", actionUrl: answerUrl(p),
         title: `Client sent their choices for ${p.description}`,
-        body: `${n("approved")} yes, ${n("rejected")} no, ${n("pending")} without an answer`,
+        body: parts.filter(Boolean).join(", "),
       });
       return { ok: true };
     });

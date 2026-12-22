@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "@/lib/board-geometry";
 import { clientPrice, formatMoney } from "@/lib/money";
 import type { Can } from "./board";
-import { approve, recordAnswer, setAsideMany, setPrices, startOrders, type SelectResult } from "./select-actions";
+import { ANSWER_SAID } from "@/lib/item-steps";
+import { UNNAMED_PROJECT } from "@/lib/projects";
+import { approve, recordAnswer, setAsideMany, setPrices, showToClient, startOrders, type SelectResult, type ShowResult } from "./select-actions";
 
 /**
  * The bar that appears when products are chosen on the board. Every action here runs on the chosen products only,
@@ -18,8 +20,8 @@ type Pending = { text: string; run: () => Promise<SelectResult> };
 const plural = (n: number, one = "product", more = "products") => `${n} ${n === 1 ? one : more}`;
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export function ActionBar({ projectId, chosen, can, usualPct, onDone, onClear, toast }: {
-  projectId: string; chosen: Item[]; can: Can;
+export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDone, onClear, toast }: {
+  projectId: string; projectName: string; chosen: Item[]; can: Can;
   /** The studio's usual percentage on top of the supplier's price, when it has set one. */
   usualPct: string | null;
   onDone: (r: Extract<SelectResult, { ok: true }>) => void;
@@ -30,6 +32,7 @@ export function ActionBar({ projectId, chosen, can, usualPct, onDone, onClear, t
   const [busy, setBusy] = useState<string | null>(null);
   const [pricing, setPricing] = useState(false);
   const [answering, setAnswering] = useState(false);
+  const [showing, setShowing] = useState(false);
   const [ask, setAsk] = useState<Pending | null>(null);
   const ids = useMemo(() => chosen.map((it) => it.linkId), [chosen]);
   const n = chosen.length;
@@ -70,18 +73,18 @@ export function ActionBar({ projectId, chosen, can, usualPct, onDone, onClear, t
         <span className="w-px h-5 bg-[var(--border-strong)] mx-1" aria-hidden />
         {can.setPrice && <button type="button" className="btn-quiet" data-act="price" disabled={!!busy} onClick={() => setPricing(true)}>Set price</button>}
         {can.askPrices && <button type="button" className="btn-quiet" data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask for prices</button>}
-        {can.show && <button type="button" className="btn-quiet" data-act="show" disabled={!!busy} onClick={() => go("presentations/new")}>Show to client</button>}
+        {can.show && <button type="button" className="btn-quiet" data-act="show" disabled={!!busy} onClick={() => { if (n > 300) { toast("Choose up to 300 products for one link."); return; } setShowing(true); }}>Show to client</button>}
         {can.recordAnswer && (
           <span className="relative">
             <button type="button" className="btn-quiet" data-act="answer" aria-expanded={answering} disabled={!!busy} onClick={() => setAnswering((v) => !v)}>Client said…</button>
             {answering && (
-              <span role="menu" className="absolute bottom-[calc(100%+8px)] left-0 w-[220px] rounded-[12px] bg-surface border border-hairline shadow-lift p-1.5 flex flex-col" data-answer-menu>
-                {([["yes", "Yes"], ["no", "No"], ["clear", "Clear what the studio recorded"]] as const).map(([answer, label]) => (
+              <span role="menu" className="absolute bottom-[calc(100%+8px)] left-0 w-[290px] rounded-[12px] bg-surface border border-hairline shadow-lift p-1.5 flex flex-col" data-answer-menu>
+                {([["yes", "Yes, let\u2019s get this"], ["price", "Likes it, unsure about the price"], ["cheaper", "Find something similar but cheaper"], ["no", "No"], ["clear", "Clear what the studio recorded"]] as const).map(([answer, label]) => (
                   <button key={answer} type="button" role="menuitem" data-answer={answer} className="text-left text-[13px] rounded-[8px] px-3 py-2 hover:bg-hover"
                     onClick={() => {
                       setAnswering(false);
                       void run("answer", () => recordAnswer({ projectId, linkIds: ids, answer }),
-                        (d) => (answer === "clear" ? `Cleared on ${plural(d)}.` : `Recorded on ${plural(d)}: the client said ${answer}. Nothing else moved.`));
+                        (d) => (answer === "clear" ? `Cleared on ${plural(d)}.` : `Recorded on ${plural(d)}: ${answer === "yes" || answer === "no" ? `the client said ${answer}` : `the client ${ANSWER_SAID[answer]}`}. Nothing else moved.`));
                     }}>{label}</button>
                 ))}
               </span>
@@ -113,6 +116,12 @@ export function ActionBar({ projectId, chosen, can, usualPct, onDone, onClear, t
             setPricing(false);
             void run("price", () => setPrices({ projectId, linkIds: ids, how }), (d) => `Client's price set on ${plural(d)}.`);
           }} />
+      )}
+
+      {showing && (
+        <ShowDialog projectId={projectId} chosen={chosen} suggested={projectName === UNNAMED_PROJECT ? "" : projectName}
+          onClose={() => setShowing(false)} onMade={(r) => onDone({ ok: true, standing: r.standing, done: r.shown })}
+          onFull={() => { setShowing(false); go("presentations/new"); }} />
       )}
 
       {ask && (
@@ -223,6 +232,92 @@ function PriceDialog({ chosen, seeCost, usualPct, onClose, onSet }: {
         <button type="button" className="btn-primary" disabled={!ready} data-price-set
           onClick={() => onSet(how === "markup" ? { kind: "markup", pct: pctNum } : how === "retail" ? { kind: "retail" } : { kind: "typed", price: typed })}>Set price</button>
       </div>
+    </Modal>
+  );
+}
+
+/**
+ * From ticked products to a link the client can open (founder, 22 Dec 2026): a name, how long it stays open, and
+ * the link is there to copy into WhatsApp or an email. The studio keeps talking to its client the way it does today.
+ */
+function ShowDialog({ projectId, chosen, suggested, onClose, onMade, onFull }: {
+  projectId: string; chosen: Item[]; suggested: string; onClose: () => void;
+  onMade: (r: Extract<ShowResult, { ok: true }>) => void; onFull: () => void;
+}) {
+  const [name, setName] = useState(suggested);
+  const [days, setDays] = useState(14);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [made, setMade] = useState<Extract<ShowResult, { ok: true }> | null>(null);
+  const [copied, setCopied] = useState(false);
+  const noPrice = chosen.filter((it) => !it.clientPrice).length;
+  const rough = chosen.filter((it) => it.clientPrice && it.roughPct).length;
+
+  const copy = async (url: string) => {
+    try { await navigator.clipboard.writeText(url); setCopied(true); window.setTimeout(() => setCopied(false), 2500); } catch { /* the link stays visible to copy by hand */ }
+  };
+  const make = async () => {
+    if (busy || !name.trim()) return;
+    setBusy(true);
+    setError(null);
+    const r = await showToClient({ projectId, linkIds: chosen.map((it) => it.linkId), description: name.trim(), days, localDate: localDay() })
+      .catch((): ShowResult => ({ ok: false, error: "That couldn't be saved. Check your connection and try again." }));
+    setBusy(false);
+    if (!r.ok) { setError(r.error); return; }
+    setMade(r);
+    onMade(r);
+    void copy(r.url);
+  };
+
+  if (made) {
+    return (
+      <Modal label="The client's link" onClose={onClose} wide>
+        <h2 className="font-display text-[22px] leading-tight" data-show-made>The link is ready</h2>
+        <p className="mt-1 text-[13px] text-ink-secondary">
+          Send it to your client the way you usually do. They see {plural(made.shown)} in your studio&apos;s look and answer each one with a tap or a note.
+          Every answer comes back to the product as a flag, and nothing moves until you decide.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+          <code data-show-url className="flex-1 min-w-[260px] font-mono text-[13px] rounded-[10px] bg-subtle border border-hairline px-3 py-2 break-all select-all">{made.url}</code>
+          <button type="button" className="btn-primary min-h-[36px] text-[13px] px-4" data-show-copy onClick={() => void copy(made.url)}>{copied ? "Copied" : "Copy link"}</button>
+        </div>
+        <p className="mt-3 text-[12px] text-ink-muted">
+          Anyone with this link can answer for your client, so send it only to them. Suppliers, supplier prices, web links and your notes never appear on it.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <a href={made.url} target="_blank" rel="noreferrer" className="btn-quiet border border-hairline" data-show-open>See it as the client does</a>
+          <a href={made.page} className="btn-quiet border border-hairline" data-show-page>Answers and settings</a>
+          <button type="button" className="btn-primary" data-show-done onClick={onClose}>Done</button>
+        </div>
+      </Modal>
+    );
+  }
+  return (
+    <Modal label="Show to the client" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); void make(); }} data-show-form>
+        <h2 className="font-display text-[22px] leading-tight">Show {plural(chosen.length)} to the client</h2>
+        <p className="mt-1 text-[13px] text-ink-secondary">You get a link in your studio&apos;s look. Your client opens it and says what they think of each one.</p>
+        <label className="block mt-4 text-[13px] text-ink-secondary" htmlFor="show-name">Title your client sees</label>
+        <input id="show-name" className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoFocus placeholder="Living room, first ideas" data-show-name />
+        <label className="mt-3 flex items-center gap-2 text-[13px] text-ink-secondary">
+          The link stays open for
+          <select className="input h-9 w-auto num" value={days} onChange={(e) => setDays(Number(e.target.value))} data-show-days aria-label="Days the link stays open">
+            {[7, 14, 30, 60].map((d) => <option key={d} value={d}>{d} days</option>)}
+          </select>
+        </label>
+        {(noPrice > 0 || rough > 0) && (
+          <p className="mt-3 text-[12px] text-ink-muted num" data-show-note>
+            {[noPrice ? `${plural(noPrice)} ${noPrice === 1 ? "has" : "have"} no price yet and will show "Price on request".` : null,
+              rough ? `${plural(rough)} will show a rough estimate.` : null].filter(Boolean).join(" ")}
+          </p>
+        )}
+        {error && <p role="alert" className="mt-3 text-[13px] text-[var(--pill-red-ink)]" data-show-error>{error}</p>}
+        <div className="mt-5 flex items-center gap-2">
+          <button type="button" className="text-[12px] text-ink-muted hover:text-ink underline underline-offset-4 mr-auto" onClick={onFull} data-show-full>More options</button>
+          <button type="button" className="btn-quiet" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="submit" className="btn-primary" disabled={busy || !name.trim()} data-show-make>{busy ? "Making the link…" : "Make the link"}</button>
+        </div>
+      </form>
     </Modal>
   );
 }

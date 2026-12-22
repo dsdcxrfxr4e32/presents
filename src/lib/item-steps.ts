@@ -5,10 +5,24 @@ import { TRACKING_LABEL, type Tracking } from "./tracking-labels";
  * The step a product has reached in a project, and what it waits for. Shared by the server, which works it out,
  * and the board, which shows it on every product.
  */
-export const STEPS = ["none", "asked", "cost_in", "priced", "with_client", "client_yes", "client_no", "approved", "ordered", "in_production", "in_transit", "delivered", "issue"] as const;
+export const STEPS = ["none", "asked", "cost_in", "priced", "with_client", "client_yes", "client_price", "client_cheaper", "client_no", "approved", "ordered", "in_production", "in_transit", "delivered", "issue"] as const;
 export type Step = (typeof STEPS)[number];
 
-export type ClientFlag = { answer: "yes" | "no"; at: string; via: "link" | "studio"; by: string };
+/**
+ * What a client says about a piece, in the words studios hear (founder, 22 Dec 2026): "Let's get this", "I like it,
+ * but I'm not sure about the price", "Find something similar but cheaper", or no.
+ */
+export const CLIENT_ANSWERS = ["yes", "price", "cheaper", "no"] as const;
+export type ClientAnswer = (typeof CLIENT_ANSWERS)[number];
+export const ANSWER_KIND: Record<ClientAnswer, string> = { yes: "client_yes", price: "client_price", cheaper: "client_cheaper", no: "client_no" };
+export const answerOfKind = (kind: string): ClientAnswer => (kind === "client_yes" ? "yes" : kind === "client_price" ? "price" : kind === "client_cheaper" ? "cheaper" : "no");
+/** As the studio reads it on a product. */
+export const ANSWER_SAID: Record<ClientAnswer, string> = { yes: "yes", price: "likes it, unsure about the price", cheaper: "wants something similar but cheaper", no: "no" };
+/** As the client taps it on their page. */
+export const ANSWER_TAP: Record<ClientAnswer, string> = { yes: "Let\u2019s get this", price: "I like it, but the price", cheaper: "Something similar, cheaper", no: "Not this one" };
+export const ANSWER_TONE: Record<ClientAnswer, "green" | "yellow" | "red"> = { yes: "green", price: "yellow", cheaper: "yellow", no: "red" };
+
+export type ClientFlag = { answer: ClientAnswer; at: string; via: "link" | "studio"; by: string };
 export type SupplierFlag = { name: string; price: string | null; currency: string; lead: string | null; answers: number };
 
 export type Standing = {
@@ -23,11 +37,11 @@ export type Standing = {
   pricing: { formula: Formula; value: string | null };
 };
 
-export function stepOf(x: { tracking: Tracking; approved: boolean; client: "yes" | "no" | null; withClient: boolean; priced: boolean; hasCost: boolean; asked: boolean }): Step {
+export function stepOf(x: { tracking: Tracking; approved: boolean; client: ClientAnswer | null; withClient: boolean; priced: boolean; hasCost: boolean; asked: boolean }): Step {
   if (x.tracking !== "not_ordered") return x.tracking;
   if (x.approved) return "approved";
   if (x.withClient) return "with_client";
-  if (x.client) return x.client === "yes" ? "client_yes" : "client_no";
+  if (x.client) return ANSWER_KIND[x.client] as Step;
   if (x.priced) return "priced";
   if (x.hasCost) return "cost_in";
   if (x.asked) return "asked";
@@ -37,7 +51,7 @@ export function stepOf(x: { tracking: Tracking; approved: boolean; client: "yes"
 /** The few words on a product's tile. */
 export const STEP_LABEL: Record<Step, string> = {
   none: "No price yet", asked: "Waiting for price", cost_in: "Price in", priced: "Priced", with_client: "With the client",
-  client_yes: "Client: yes", client_no: "Client: no", approved: "Approved",
+  client_yes: "Client: yes", client_price: "Client: unsure of price", client_cheaper: "Client: wants cheaper", client_no: "Client: no", approved: "Approved",
   ordered: TRACKING_LABEL.ordered, in_production: TRACKING_LABEL.in_production, in_transit: TRACKING_LABEL.in_transit,
   delivered: TRACKING_LABEL.delivered, issue: TRACKING_LABEL.issue,
 };
@@ -50,6 +64,8 @@ export const STEP_NEXT: Record<Step, string> = {
   priced: "It has a client price. Show it to the client when you are ready.",
   with_client: "Waiting for the client's answer.",
   client_yes: "The client said yes. Approve it to put it on the final list.",
+  client_price: "The client likes it but is unsure about the price. Talk it through, or offer something cheaper.",
+  client_cheaper: "The client asked for something similar but cheaper. Find alternatives and show them.",
   client_no: "The client said no. Set it aside, or offer something else.",
   approved: "Approved and on the final list. Order it when you are ready.",
   ordered: "Ordered. Waiting for the supplier to ship.",
@@ -61,6 +77,6 @@ export const STEP_NEXT: Record<Step, string> = {
 
 export const STEP_PILL: Record<Step, string> = {
   none: "pill-neutral", asked: "pill-yellow", cost_in: "pill-yellow", priced: "pill-neutral", with_client: "pill-yellow",
-  client_yes: "pill-green", client_no: "pill-red", approved: "pill-green",
+  client_yes: "pill-green", client_price: "pill-yellow", client_cheaper: "pill-yellow", client_no: "pill-red", approved: "pill-green",
   ordered: "pill-yellow", in_production: "pill-yellow", in_transit: "pill-yellow", delivered: "pill-green", issue: "pill-red",
 };

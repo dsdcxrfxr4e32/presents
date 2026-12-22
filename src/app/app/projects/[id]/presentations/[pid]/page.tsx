@@ -33,7 +33,11 @@ const DECISION: Record<string, { cls: string; label: string }> = {
   approved: { cls: "pill pill-green", label: "Yes" },
   rejected: { cls: "pill pill-red", label: "No" },
   pending: { cls: "pill pill-neutral", label: "No answer yet" },
+  price: { cls: "pill pill-yellow", label: "Likes it, unsure about the price" },
+  cheaper: { cls: "pill pill-yellow", label: "Wants something similar, cheaper" },
 };
+/** One word for what the client said about a piece: approved, rejected, price, cheaper or pending. */
+const saidOf = (i: { clientDecision: string; clientRemark: string | null }) => (i.clientDecision === "pending" && i.clientRemark ? i.clientRemark : i.clientDecision);
 
 export default async function PresentationPage({ params, searchParams }: {
   params: Promise<{ id: string; pid: string }>; searchParams: Promise<{ ok?: string; error?: string; n?: string }>;
@@ -78,7 +82,7 @@ export default async function PresentationPage({ params, searchParams }: {
     : ok === "aside" ? `${moved} ${moved === 1 ? "product" : "products"} set aside. Kept in this project's archive.` : ok ? OK[ok] : undefined;
   const state = linkState(pres);
   const url = presentationUrl(s.firm.slug, pres.shareToken);
-  const count = (d: string) => items.filter((i) => i.clientDecision === d).length;
+  const count = (d: string) => items.filter((i) => saidOf(i) === d).length;
 
   // Products appear under their first area, as the client sees them.
   const groups: { name: string; items: typeof items }[] = [];
@@ -187,7 +191,7 @@ export default async function PresentationPage({ params, searchParams }: {
         <div className="p-5 border-b border-hairline">
           <h2 className="section-title">Answers</h2>
           <p className="text-xs text-ink-muted mt-0.5 num">
-            {items.length} {items.length === 1 ? "product" : "products"} · {count("approved")} yes · {count("rejected")} no · {count("pending")} without an answer · {comments.length} {comments.length === 1 ? "note" : "notes"}
+            {items.length} {items.length === 1 ? "product" : "products"} · {count("approved")} yes{count("price") ? ` · ${count("price")} unsure about the price` : ""}{count("cheaper") ? ` · ${count("cheaper")} to find cheaper` : ""} · {count("rejected")} no · {count("pending")} without an answer · {comments.length} {comments.length === 1 ? "note" : "notes"}
           </p>
         </div>
         {groups.map((g) => (
@@ -196,7 +200,7 @@ export default async function PresentationPage({ params, searchParams }: {
             <ul className="divide-y divide-[var(--border-hairline)]">
               {g.items.map((it) => {
                 const notes = comments.filter((c) => c.presentationItemId === it.id);
-                const d = DECISION[it.clientDecision];
+                const d = DECISION[saidOf(it)] ?? DECISION.pending;
                 return (
                   <li key={it.id} className="px-5 py-3" data-item={it.id}>
                     <div className="flex items-center gap-4">
@@ -211,7 +215,7 @@ export default async function PresentationPage({ params, searchParams }: {
                         </p>
                       </div>
                       <div className="text-right shrink-0">
-                        <span className={d.cls} data-decision={it.clientDecision}>{d.label}</span>
+                        <span className={d.cls} data-decision={it.clientDecision} data-said={saidOf(it)}>{d.label}</span>
                         {it.decidedAt && <p className="text-xs text-ink-muted mt-1"><LocalTime iso={it.decidedAt.toISOString()} /></p>}
                       </div>
                     </div>

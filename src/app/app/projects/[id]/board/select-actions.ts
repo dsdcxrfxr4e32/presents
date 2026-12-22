@@ -7,8 +7,10 @@ import { getPermissions, type Permissions } from "@/lib/access";
 import { logCard } from "@/lib/cards";
 import { approveIntoBoq, currentBoq, removeFromDraft, touchBoq } from "@/lib/boq";
 import { standingOf } from "@/lib/item-standing";
-import type { Standing } from "@/lib/item-steps";
+import { ANSWER_KIND, type Standing } from "@/lib/item-steps";
 import { clientPrice, parseMoney } from "@/lib/money";
+import { freezePresentation } from "@/lib/presentation-create";
+import { presentationUrl } from "@/lib/presentations";
 import { LIVE_LINK, setAsideLink } from "@/lib/project-archive";
 import { TrackingRefused, updateTracking, utcToday } from "@/lib/tracking";
 
@@ -145,7 +147,7 @@ export async function setPrices(input: z.input<typeof PriceInput>): Promise<Sele
 
 /* ---------- what the client said ---------- */
 
-const AnswerInput = Base.extend({ answer: z.enum(["yes", "no", "clear"]) });
+const AnswerInput = Base.extend({ answer: z.enum(["yes", "price", "cheaper", "no", "clear"]) });
 
 /**
  * The studio records what the client said about products, in a meeting or on the phone. It is a flag on each
@@ -164,7 +166,7 @@ export async function recordAnswer(input: z.input<typeof AnswerInput>): Promise<
         continue;
       }
       await tx.insert(F).values({
-        firmId: s.firm.id, projectId, projectLinkId: l.id, kind: answer === "yes" ? "client_yes" : "client_no", via: "studio",
+        firmId: s.firm.id, projectId, projectLinkId: l.id, kind: ANSWER_KIND[answer], via: "studio",
         actorUserId: s.user.id, actorLabel: s.user.fullName,
       });
       await logCard(tx, s, l.productCardId, "updated", projectId, { clientAnswer: answer });
@@ -425,4 +427,41 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
     });
   if (!r.ok) return { ok: false, error: "error" in r ? r.error : MSG.failed };
   return { ok: true, standing: r.standing, row, note: r.note };
+}
+
+const ShowInput = z.object({
+  projectId: ID, linkIds: z.array(ID).min(1).max(300), description: z.string().trim().min(1).max(120),
+  days: z.number().int().min(1).max(90), localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+export type ShowResult =
+  | { ok: true; url: string; page: string; shown: number; noPrice: number; standing: Record<string, Standing> }
+  | { ok: false; error: string };
+
+/**
+ * From ticked products to a link in one move (founder, 22 Dec 2026: "send it as it is, as a branded link"): the chosen
+ * products, whatever step each is at, are frozen into a presentation in the studio's look and the link comes back
+ * ready to copy. The presentation is the same kind the full form makes and is listed under Presentations.
+ */
+export async function showToClient(input: z.input<typeof ShowInput>): Promise<ShowResult> {
+  const d = ShowInput.safeParse(input);
+  if (!d.success) return { ok: false, error: d.error.issues[0]?.path[0] === "description" ? "Give the link a name of up to 120 characters. Your client sees it as the title." : MSG.invalid };
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.presentations.canCreate) return { ok: false, error: "You don't have permission to show products to a client." };
+  const { projectId, description, days, localDate } = d.data;
+  const linkIds = [...new Set(d.data.linkIds)];
+  try {
+    return await withTenantContext(s.firm.id, async (tx): Promise<ShowResult> => {
+      const r = await freezePresentation(tx, s, { projectId, description, linkIds, hours: days * 24, localDate });
+      if ("error" in r) return { ok: false, error: r.error === "archived" ? MSG.completed : MSG.none };
+      const standing = await standingOf(tx, projectId, linkIds, { seeCost: perms.quotes.canView });
+      return {
+        ok: true, url: presentationUrl(s.firm.slug, r.token), page: `/app/projects/${projectId}/presentations/${r.id}`,
+        shown: r.shown, noPrice: r.noPrice, standing: Object.fromEntries(standing),
+      };
+    });
+  } catch (e) {
+    console.error("board: show to client failed", e);
+    return { ok: false, error: MSG.failed };
+  }
 }

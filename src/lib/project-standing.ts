@@ -50,7 +50,7 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
     const tally = rows.length ? await tx.select({ d: it.clientDecision, k: count() }).from(it)
       .where(inArray(it.presentationId, rows.map((r) => r.id))).groupBy(it.clientDecision) : [];
     const [{ k: pending }] = liveIds.length ? await tx.select({ k: count() }).from(it)
-      .where(and(inArray(it.presentationId, liveIds), eq(it.clientDecision, "pending"))) : [{ k: 0 }];
+      .where(and(inArray(it.presentationId, liveIds), eq(it.clientDecision, "pending"), isNull(it.clientRemark))) : [{ k: 0 }];
     const of = (d: string) => tally.find((x) => x.d === d)?.k ?? 0;
     stages.push({
       key: "presentations", label: "Client", href: `${base}/presentations`,
@@ -66,7 +66,18 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
       const newest = new Map<string, string>();
       for (const f of flags) if (!newest.has(f.linkId)) newest.set(f.linkId, f.kind);
       const yes = [...newest.values()].filter((k) => k === "client_yes").length;
-      if (yes) steps.push({ rank: 25, text: `The client said yes to ${n(yes, "product", "products")}. Approve ${yes === 1 ? "it" : "them"} to put ${yes === 1 ? "it" : "them"} on the final list.`, href: `${base}/board`, action: "Open the board" });
+      const cheaper = [...newest.values()].filter((k) => k === "client_cheaper").length, price = [...newest.values()].filter((k) => k === "client_price").length;
+      // One line for everything the client said that still waits for the studio, the yes first.
+      const said = [
+        yes ? `said yes to ${n(yes, "product", "products")}` : null,
+        cheaper ? `asked for something similar but cheaper for ${n(cheaper, "product", "products")}` : null,
+        price ? `likes ${n(price, "product", "products")} but is unsure about the price` : null,
+      ].filter(Boolean) as string[];
+      if (said.length) {
+        const what = said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}` : said[0];
+        const then = yes ? ` Approve ${yes === 1 ? "the yes" : "the ones with a yes"} to put ${yes === 1 ? "it" : "them"} on the final list.` : "";
+        steps.push({ rank: 25, text: said.length === 1 && yes ? `The client said yes to ${n(yes, "product", "products")}. Approve ${yes === 1 ? "it" : "them"} to put ${yes === 1 ? "it" : "them"} on the final list.` : `The client ${what}.${then}`, href: `${base}/board`, action: "Open the board" });
+      }
     }
     if (!rows.length && products && open && perms.presentations.canCreate) {
       steps.push({ rank: 40, text: "Nothing has gone to the client yet. Choose the products to present, with their prices.", href: `${base}/presentations/new`, action: "New presentation" });

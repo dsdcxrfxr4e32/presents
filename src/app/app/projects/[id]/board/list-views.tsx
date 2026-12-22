@@ -9,6 +9,7 @@ import { formatMoney } from "@/lib/money";
 import type { Frame, Item, Placement } from "@/lib/board-geometry";
 import { Flags, StepPill } from "./standing";
 import type { RowField } from "./select-actions";
+import type { ClientAnswer } from "@/lib/item-steps";
 
 const NO_GROUP = "No type yet";
 const byArrival = (a: Placement, b: Placement) => (a.id < b.id ? -1 : 1);
@@ -169,7 +170,7 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
   /** Saves one typed cell. Null when the person may not change products. */
   onEdit: ((linkId: string, field: RowField, value: string) => Promise<boolean>) | null;
   /** One tap for what the client said; the date is kept by itself. */
-  onAnswer: ((linkId: string, answer: "yes" | "no" | "clear") => void) | null;
+  onAnswer: ((linkId: string, answer: ClientAnswer | "clear") => void) | null;
   onArea: ((linkId: string, zoneId: string) => void) | null;
   onAddRow: ((text: string) => Promise<boolean>) | null;
   suppliers: string[];
@@ -330,8 +331,17 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
                 </button>
               ))}
             </span>
-          ) : client ? <span className={`pill ${client.answer === "yes" ? "pill-green" : "pill-red"}`}>{client.answer === "yes" ? "Yes" : "No"}</span> : null}
+          ) : client && (client.answer === "yes" || client.answer === "no") ? <span className={`pill ${client.answer === "yes" ? "pill-green" : "pill-red"}`}>{client.answer === "yes" ? "Yes" : "No"}</span> : null}
+          {client && (client.answer === "price" || client.answer === "cheaper") && (
+            <span className="block mt-1"><span className="pill pill-yellow whitespace-normal text-left" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span></span>
+          )}
           {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[11px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
+          {it.clientNote && (
+            <span className="block mt-1.5 max-w-[240px] whitespace-normal text-[12px] leading-snug text-ink-secondary" data-client-note title={`${it.clientNote.by}, ${day(it.clientNote.at)}`}>
+              <span className="line-clamp-3">&ldquo;{it.clientNote.body}&rdquo;</span>
+              {it.clientNote.more > 0 && <span className="text-ink-muted num"> and {it.clientNote.more} more</span>}
+            </span>
+          )}
         </>
       ),
       type: it.groupName ?? <span className="text-ink-muted">Not set</span>,

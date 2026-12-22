@@ -22,8 +22,13 @@ const open = cache(async (firm: string, token: string) => {
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { firm, token } = await params;
   const p = await open(firm, token);
+  const live = p && p.state === "live" ? p : null;
+  const title = live ? `${live.description} · ${live.branding.name}` : "Presentation";
+  // The preview a chat app shows under the link: the studio's name and mark, never a product or a price.
+  const description = live ? `Prepared for you by ${live.branding.name}. Open it to see each piece and say what you think.` : undefined;
   return {
-    title: p && p.state === "live" ? `${p.description} · ${p.branding.name}` : "Presentation",
+    title, description,
+    openGraph: live ? { title: live.description, description, siteName: live.branding.name, type: "website", images: live.branding.logo_blob_url ? [live.branding.logo_blob_url] : undefined } : undefined,
     robots: { index: false, follow: false },
     referrer: "no-referrer",
   };

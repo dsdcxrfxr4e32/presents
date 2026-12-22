@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { count, desc, eq, inArray } from "drizzle-orm";
+import { count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
@@ -32,9 +32,9 @@ export default async function PresentationsPage({ params }: { params: Promise<{ 
       .where(eq(t.projectId, id)).orderBy(desc(t.presentationDate), desc(t.createdAt));
     const ids = list.map((x) => x.id);
     const decisions = ids.length
-      ? await tx.select({ pid: schema.presentationItems.presentationId, decision: schema.presentationItems.clientDecision, n: count() })
+      ? await tx.select({ pid: schema.presentationItems.presentationId, decision: sql<string>`case when ${schema.presentationItems.clientRemark} is not null then 'remark' else ${schema.presentationItems.clientDecision}::text end`, n: count() })
         .from(schema.presentationItems).where(inArray(schema.presentationItems.presentationId, ids))
-        .groupBy(schema.presentationItems.presentationId, schema.presentationItems.clientDecision)
+        .groupBy(sql`1, 2`)
       : [];
     const notes = ids.length
       ? await tx.select({ pid: schema.cardClientComments.presentationId, n: count() }).from(schema.cardClientComments)
@@ -81,7 +81,7 @@ export default async function PresentationsPage({ params }: { params: Promise<{ 
             <ul className="divide-y divide-[var(--border-hairline)]">
               {list.map((x) => {
                 const state = linkState(x);
-                const total = tally(x.id, "all"), yes = tally(x.id, "approved"), no = tally(x.id, "rejected");
+                const total = tally(x.id, "all"), yes = tally(x.id, "approved"), no = tally(x.id, "rejected"), rem = tally(x.id, "remark");
                 const n = notes.find((c) => c.pid === x.id)?.n ?? 0;
                 return (
                   <li key={x.id}>
@@ -89,7 +89,7 @@ export default async function PresentationsPage({ params }: { params: Promise<{ 
                       <div className="flex-1 min-w-0">
                         <p className="font-display text-[19px] leading-snug truncate">{x.title}</p>
                         <p className="text-xs text-ink-muted mt-1 num">
-                          {total} {total === 1 ? "product" : "products"} · {yes} yes · {no} no · {n} {n === 1 ? "note" : "notes"} · by {x.by}
+                          {total} {total === 1 ? "product" : "products"} · {yes} yes · {no} no{rem ? ` · ${rem} about the price` : ""} · {n} {n === 1 ? "note" : "notes"} · by {x.by}
                         </p>
                       </div>
                       <div className="text-right shrink-0">

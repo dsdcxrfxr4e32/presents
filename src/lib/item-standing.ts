@@ -3,7 +3,7 @@ import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { leadText } from "./boq";
 import type { Tracking } from "./tracking";
-import { stepOf, type Standing } from "./item-steps";
+import { answerOfKind, stepOf, type Standing } from "./item-steps";
 
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 
@@ -42,7 +42,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
   const P = schema.presentations, pi = schema.presentationItems;
   const shown = await tx.select({ linkId: pi.projectLinkId, at: P.createdAt }).from(pi).innerJoin(P, eq(P.id, pi.presentationId))
     .where(and(eq(P.projectId, projectId), eq(P.isLinkActive, true), isNull(P.submittedAt), eq(P.isLockedBySubmission, false), gt(P.expiresAt, new Date()),
-      eq(pi.clientDecision, "pending"), inArray(pi.projectLinkId, linkIds)));
+      eq(pi.clientDecision, "pending"), isNull(pi.clientRemark), inArray(pi.projectLinkId, linkIds)));
 
   for (const l of links) {
     const mine = prices.filter((p) => p.linkId === l.id);
@@ -50,7 +50,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     const flag = flags.find((f) => f.linkId === l.id) ?? null;
     const lastShown = shown.filter((x) => x.linkId === l.id).map((x) => x.at.getTime()).sort((a, b) => b - a)[0];
     const hasCost = Boolean(inUse) || l.tradePrice != null;
-    const client = flag ? { answer: flag.kind === "client_yes" ? "yes" as const : "no" as const, at: flag.at.toISOString(), via: flag.via as "link" | "studio", by: flag.by } : null;
+    const client = flag ? { answer: answerOfKind(flag.kind), at: flag.at.toISOString(), via: flag.via as "link" | "studio", by: flag.by } : null;
     const step = stepOf({
       tracking: l.tracking as Tracking, approved: l.status === "approved", client: client?.answer ?? null,
       withClient: lastShown !== undefined && (!flag || lastShown > flag.at.getTime()),

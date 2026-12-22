@@ -12,6 +12,7 @@ import { addNamed, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropR
 import { carriesSomething, readDrop, readPaste, takeHeldDrop, type Dropped } from "./drops";
 import { PasteSpot, useMac } from "./empty-hints";
 import { UNNAMED_PROJECT } from "@/lib/projects";
+import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
 import {
   NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, reveal, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
@@ -275,7 +276,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   }, [project.id, toast]);
 
   /** One tap for what the client said. Taking back an answer the client gave on a link is theirs to do, so it stays. */
-  const onAnswer = useCallback((linkId: string, answer: "yes" | "no" | "clear") => {
+  const onAnswer = useCallback((linkId: string, answer: ClientAnswer | "clear") => {
     recordAnswer({ projectId: project.id, linkIds: [linkId], answer }).then((r) => {
       if (!r.ok) { toast("error" in r ? r.error : OFFLINE); return; }
       onActed(r);
@@ -605,7 +606,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         {shown === "list" && <ListView zones={zones} items={items} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null}
           seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           onEdit={can.editRow ? onRowEdit : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers} />}
-        {choosing && <ActionBar projectId={project.id} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} toast={toast} />}
+        {choosing && <ActionBar projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} toast={toast} />}
         {library && can.addProduct && (
           <LibraryPanel projectId={project.id} added={fromLibrary} onClose={() => setLibrary(false)}
             onAdd={(cardId) => void takeIn({ files: [], urls: [], cardId }, null)} />
