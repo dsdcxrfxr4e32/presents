@@ -82,6 +82,8 @@ export const firms = pgTable("firms", {
   websiteUrl: text("website_url"),
   officeAddress: text("office_address"),
   defaultCurrency: currency("default_currency"),
+  /** The studio's usual percentage on top of a supplier's price, offered first when a client price is set. Null: not set. */
+  defaultMarkupPct: numeric("default_markup_pct", { precision: 7, scale: 2 }),
   billingPlanModel: text("billing_plan_model").notNull().default("per_seat"),
   billingSeatLimit: integer("billing_seat_limit"),
   onboardingCompletedAt: ts("onboarding_completed_at"),
@@ -90,6 +92,7 @@ export const firms = pgTable("firms", {
 }, (t) => [
   uniqueIndex("firms_slug_uq").on(t.slug),
   check("firms_slug_format", sql`${t.slug} ~ '^[a-z0-9-]+$'`),
+  check("firms_markup_range", sql`${t.defaultMarkupPct} is null or (${t.defaultMarkupPct} >= 0 and ${t.defaultMarkupPct} <= 1000)`),
 ]);
 
 export const users = pgTable("users", {
@@ -569,6 +572,30 @@ export const presentationItems = pgTable("presentation_items", {
 }, (t) => [
   index("pitems_presentation_sort_idx").on(t.presentationId, t.sortOrder),
   index("pitems_firm_link_idx").on(t.firmId, t.projectLinkId),
+]);
+
+/**
+ * What anyone decided about a product in a project, left on the product as a flag (founder, 22 Dec 2026): today the
+ * client's yes or no, given on a presentation link or told to the designer. A flag never changes the product's
+ * status; only the studio does that. The newest flag of a product is the one that counts; the older ones are its history.
+ */
+export const itemFlags = pgTable("item_flags", {
+  id: id(),
+  firmId: firmId(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  projectLinkId: uuid("project_link_id").notNull().references(() => projectLinks.id, { onDelete: "cascade" }),
+  /** client_yes or client_no. */
+  kind: text("kind").notNull(),
+  /** link: the client answered on a presentation link. studio: a person in the studio recorded what the client said. */
+  via: text("via").notNull(),
+  presentationId: uuid("presentation_id").references(() => presentations.id, { onDelete: "cascade" }),
+  actorUserId: userRef("actor_user_id"),
+  actorLabel: text("actor_label").notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  index("item_flags_link_idx").on(t.firmId, t.projectLinkId, t.createdAt.desc()),
+  check("item_flags_kind", sql`${t.kind} in ('client_yes', 'client_no')`),
+  check("item_flags_via", sql`${t.via} in ('link', 'studio')`),
 ]);
 
 export const boqs = pgTable("boqs", {

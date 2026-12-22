@@ -1,0 +1,70 @@
+import "server-only";
+import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { schema, withTenantContext } from "@/db";
+import { leadText } from "./boq";
+import type { Tracking } from "./tracking";
+import { stepOf, type Standing } from "./item-steps";
+
+type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
+
+/**
+ * Where each product of a project stands by itself (founder, 22 Dec 2026: everything moves product by product).
+ * Read from what is already recorded: requests and quotes, the client's price, open presentation links, the flags
+ * left on it, its approval and its order. `seeCost` is false for people who may not see supplier prices.
+ */
+export async function standingOf(tx: Tx, projectId: string, linkIds: string[], opts: { seeCost: boolean }): Promise<Map<string, Standing>> {
+  const out = new Map<string, Standing>();
+  if (!linkIds.length) return out;
+  const L = schema.projectLinks, ql = schema.quoteLines, q = schema.quotes, sup = schema.suppliers;
+
+  const links = await tx.select({
+    id: L.id, status: L.linkStatus, tracking: L.trackingStatus, clientPrice: L.snapshotClientPrice, tradePrice: L.snapshotTradePrice,
+    currency: L.currency, leadText: L.leadTimeText, leadDays: L.leadTimeDays, activeLine: L.activeQuoteLineId,
+    formula: L.pricingFormulaType, formulaValue: L.pricingFormulaValue,
+  }).from(L).where(and(eq(L.projectId, projectId), inArray(L.id, linkIds)));
+
+  // Confirmed prices from suppliers, newest first. The one in use is the product's active quote line.
+  const prices = await tx.select({
+    lineId: ql.id, linkId: ql.projectLinkId, price: ql.unitTradePrice, currency: ql.currency, leadText: ql.leadTimeText, leadDays: ql.leadTimeDays,
+    supplierId: q.supplierId, supplier: sup.name,
+  }).from(ql).innerJoin(q, eq(q.id, ql.quoteId)).innerJoin(sup, eq(sup.id, q.supplierId))
+    .where(and(eq(q.projectId, projectId), eq(q.status, "confirmed"), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.quoteDate), desc(ql.createdAt));
+
+  const R = schema.rfqs, ri = schema.rfqItems;
+  const asked = await tx.select({ linkId: ri.projectLinkId, at: R.sentAt }).from(ri).innerJoin(R, eq(R.id, ri.rfqId))
+    .where(and(eq(R.projectId, projectId), inArray(R.status, ["sent", "replied"]), inArray(ri.projectLinkId, linkIds)));
+
+  const F = schema.itemFlags;
+  const flags = await tx.select({ linkId: F.projectLinkId, kind: F.kind, via: F.via, by: F.actorLabel, at: F.createdAt })
+    .from(F).where(and(eq(F.projectId, projectId), inArray(F.projectLinkId, linkIds))).orderBy(desc(F.createdAt), desc(F.id));
+
+  // Still open in front of the client: a live link where this product has no answer yet.
+  const P = schema.presentations, pi = schema.presentationItems;
+  const shown = await tx.select({ linkId: pi.projectLinkId, at: P.createdAt }).from(pi).innerJoin(P, eq(P.id, pi.presentationId))
+    .where(and(eq(P.projectId, projectId), eq(P.isLinkActive, true), isNull(P.submittedAt), eq(P.isLockedBySubmission, false), gt(P.expiresAt, new Date()),
+      eq(pi.clientDecision, "pending"), inArray(pi.projectLinkId, linkIds)));
+
+  for (const l of links) {
+    const mine = prices.filter((p) => p.linkId === l.id);
+    const inUse = mine.find((p) => p.lineId === l.activeLine) ?? mine[0] ?? null;
+    const flag = flags.find((f) => f.linkId === l.id) ?? null;
+    const lastShown = shown.filter((x) => x.linkId === l.id).map((x) => x.at.getTime()).sort((a, b) => b - a)[0];
+    const hasCost = Boolean(inUse) || l.tradePrice != null;
+    const client = flag ? { answer: flag.kind === "client_yes" ? "yes" as const : "no" as const, at: flag.at.toISOString(), via: flag.via as "link" | "studio", by: flag.by } : null;
+    const step = stepOf({
+      tracking: l.tracking as Tracking, approved: l.status === "approved", client: client?.answer ?? null,
+      withClient: lastShown !== undefined && (!flag || lastShown > flag.at.getTime()),
+      priced: l.clientPrice != null, hasCost, asked: asked.some((a) => a.linkId === l.id),
+    });
+    out.set(l.id, {
+      step, approved: l.status === "approved", tracking: l.tracking as Tracking, client,
+      supplier: inUse
+        ? { name: inUse.supplier, price: opts.seeCost ? inUse.price : null, currency: inUse.currency, lead: leadText(inUse.leadText, inUse.leadDays), answers: new Set(mine.map((p) => p.supplierId)).size }
+        : null,
+      cost: opts.seeCost ? (inUse?.price ?? l.tradePrice) : null,
+      clientPrice: l.clientPrice, currency: l.currency,
+      pricing: { formula: l.formula, value: l.formulaValue },
+    });
+  }
+  return out;
+}

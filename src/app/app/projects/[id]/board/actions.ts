@@ -4,6 +4,7 @@ import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { can } from "@/lib/access";
+import { setAsideLink } from "@/lib/project-archive";
 import { logCard } from "@/lib/cards";
 import type { Action } from "@/lib/permissions";
 
@@ -228,12 +229,9 @@ export async function setAside(input: z.input<typeof AsideInput>): Promise<Board
       const [p] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
       if (!p) throw new Refused(MSG.missing);
       if (p.status === "completed") throw new Refused(MSG.archived);
-      const link = await loadLink(tx, projectId, linkId);
-      if (link.status === "approved") throw new Refused("The client has approved this one, so it stays. Replace it on the BOQ if it has to change.");
-      const done = await tx.update(schema.projectLinks).set({ linkStatus: "set_aside", updatedAt: new Date() })
-        .where(and(eq(schema.projectLinks.id, linkId), inArray(schema.projectLinks.linkStatus, ["dump", "active"]))).returning({ id: schema.projectLinks.id });
-      if (!done.length) throw new Refused(MSG.missing);
-      await logCard(tx, s, link.cardId, "updated", projectId, { setAside: true });
+      const done = await setAsideLink(tx, s, projectId, linkId);
+      if (done === "approved") throw new Refused("This one is approved, so it stays. Take the approval back first, or replace it on the BOQ.");
+      if (done === "missing") throw new Refused(MSG.missing);
       await touch(tx, projectId);
     });
     return { ok: true };

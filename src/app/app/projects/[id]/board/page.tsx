@@ -4,6 +4,7 @@ import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
+import { standingOf } from "@/lib/item-standing";
 import { Board } from "./board";
 
 export const metadata = { title: "Board · presents.design" };
@@ -45,7 +46,8 @@ export default async function BoardPage({ params, searchParams }: {
       id: schema.projectLinkZones.id, linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId,
       x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY,
     }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectId, id)).orderBy(schema.projectLinkZones.id);
-    return { p, zones, items, placements: placements.filter((pl) => liveIds.has(pl.linkId)) };
+    const standing = await standingOf(tx, id, items.map((it) => it.linkId), { seeCost: perms.quotes.canView });
+    return { p, zones, items: items.map((it) => ({ ...it, standing: standing.get(it.linkId) })), placements: placements.filter((pl) => liveIds.has(pl.linkId)) };
   });
   if (!data) notFound();
   const readOnly = data.p.status === "completed";
@@ -64,7 +66,16 @@ export default async function BoardPage({ params, searchParams }: {
         addProduct: perms.capture.canCreate && !readOnly,
         findAlternatives: perms.capture.canCreate && !readOnly,
         setAside: perms.capture.canEdit && !readOnly,
+        setPrice: perms.capture.canEdit && !readOnly,
+        seeCost: perms.quotes.canView,
+        askPrices: perms.rfq.canCreate && !readOnly,
+        show: perms.presentations.canCreate && !readOnly,
+        recordAnswer: perms.presentations.canEdit && !readOnly,
+        approve: perms.boq.canCreate && !readOnly,
+        unapprove: perms.boq.canEdit && !readOnly,
+        order: perms.tracking.canEdit && !readOnly,
       }}
+      usualPct={s.firm.defaultMarkupPct ? String(Number(s.firm.defaultMarkupPct)) : null}
       lockNote={readOnly ? "This project is completed, so its board is read-only." : !perms.zones.canEdit ? "You can look around; ask your studio admin for permission to arrange areas." : null}
     />
   );

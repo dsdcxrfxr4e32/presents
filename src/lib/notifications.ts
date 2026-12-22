@@ -18,8 +18,8 @@ export type NotifyModule = Extract<Module, "presentations" | "quotes" | "rfq" | 
 
 /** Every event the app sends, in the order the settings page lists them. */
 export const NOTIFICATION_EVENTS: Array<{ module: NotifyModule; key: string; label: string }> = [
-  { module: "presentations", key: "presentation.item_approved", label: "A client approves a product" },
-  { module: "presentations", key: "presentation.item_rejected", label: "A client declines a product" },
+  { module: "presentations", key: "presentation.item_approved", label: "A client says yes to a product" },
+  { module: "presentations", key: "presentation.item_rejected", label: "A client says no to a product" },
   { module: "presentations", key: "presentation.item_cleared", label: "A client takes back an answer" },
   { module: "presentations", key: "presentation.client_commented", label: "A client leaves a note" },
   { module: "presentations", key: "presentation.submitted", label: "A client sends their answers" },

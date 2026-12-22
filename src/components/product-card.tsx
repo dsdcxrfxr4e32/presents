@@ -20,7 +20,7 @@ export type ProductCardData = {
 };
 
 /** The workspace product card (design reference 02): photo on a warm mat, serif name, quiet facts. */
-export function ProductCard({ p, href }: { p: ProductCardData; href: string }) {
+export function ProductCard({ p, href, mark }: { p: ProductCardData; href: string; /** A small label on the photo, such as where the product stands in a project. */ mark?: React.ReactNode }) {
   const price = p.clientPrice ?? p.publicPrice;
   return (
     <Link href={href} className="group block rounded-[24px] bg-surface border border-hairline shadow-card p-2.5 transition-shadow hover:shadow-lift">
@@ -32,6 +32,7 @@ export function ProductCard({ p, href }: { p: ProductCardData; href: string }) {
         )}
         {p.needsCheck && <span className="absolute left-3 top-3 pill pill-yellow">Check</span>}
         {p.archived && <span className="absolute right-3 top-3 pill">Archived</span>}
+        {mark && <span className="absolute left-3 bottom-3 rounded-full bg-surface">{mark}</span>}
       </div>
       <div className="px-2.5 pt-4 pb-2">
         <h3 className="font-display text-[21px] leading-[1.15] line-clamp-2">{p.title}</h3>

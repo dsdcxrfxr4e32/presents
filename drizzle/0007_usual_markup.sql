@@ -1,0 +1,2 @@
+ALTER TABLE "firms" ADD COLUMN "default_markup_pct" numeric(7, 2);--> statement-breakpoint
+ALTER TABLE "firms" ADD CONSTRAINT "firms_markup_range" CHECK ("firms"."default_markup_pct" is null or ("firms"."default_markup_pct" >= 0 and "firms"."default_markup_pct" <= 1000));

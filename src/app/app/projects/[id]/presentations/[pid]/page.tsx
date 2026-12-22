@@ -2,7 +2,7 @@ import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
@@ -12,7 +12,7 @@ import { linkState, presentationUrl } from "@/lib/presentations";
 import { formatMoney } from "@/lib/money";
 import { Notice } from "@/components/auth-card";
 import { LocalTime } from "@/components/local-time";
-import { revokeLink } from "../actions";
+import { actOnAnswers, revokeLink } from "../actions";
 import { StateLine, StatePill } from "../state";
 import { CopyLink } from "./copy-link";
 
@@ -21,19 +21,25 @@ export const metadata = { title: "Presentation · presents.design" };
 const OK: Record<string, string> = {
   created: "Presentation created. Copy the link and send it to your client.",
   revoked: "Link revoked. Your client now sees that it is no longer active.",
+  nothing: "Nothing to change. Those products have already moved on.",
 };
-const ERR: Record<string, string> = { admin: "Only your studio admin can revoke a client link." };
+const ERR: Record<string, string> = {
+  admin: "Only your studio admin can revoke a client link.",
+  permission: "You don't have permission to do that. Ask your studio admin.",
+  act: "That couldn't be done. Try again, or do it from the board.",
+};
+// What the client answered. It is a flag on the product: the studio decides what follows.
 const DECISION: Record<string, { cls: string; label: string }> = {
-  approved: { cls: "pill pill-green", label: "Approved" },
-  rejected: { cls: "pill pill-red", label: "Declined" },
+  approved: { cls: "pill pill-green", label: "Yes" },
+  rejected: { cls: "pill pill-red", label: "No" },
   pending: { cls: "pill pill-neutral", label: "No answer yet" },
 };
 
 export default async function PresentationPage({ params, searchParams }: {
-  params: Promise<{ id: string; pid: string }>; searchParams: Promise<{ ok?: string; error?: string }>;
+  params: Promise<{ id: string; pid: string }>; searchParams: Promise<{ ok?: string; error?: string; n?: string }>;
 }) {
   const { id, pid } = await params;
-  const { ok, error } = await searchParams;
+  const { ok, error, n } = await searchParams;
   if (!z.string().uuid().safeParse(id).success || !z.string().uuid().safeParse(pid).success) notFound();
   const s = await requireSession();
   const perms = await getPermissions(s);
@@ -54,10 +60,22 @@ export default async function PresentationPage({ params, searchParams }: {
       .where(eq(schema.presentationItems.presentationId, pid)).orderBy(asc(schema.presentationItems.sortOrder));
     const comments = await tx.select().from(schema.cardClientComments)
       .where(eq(schema.cardClientComments.presentationId, pid)).orderBy(asc(schema.cardClientComments.createdAt));
-    return { ...row, items, comments };
+    const L = schema.projectLinks;
+    const links = items.length
+      ? await tx.select({ id: L.id, status: L.linkStatus }).from(L).where(inArray(L.id, items.map((i) => i.projectLinkId)))
+      : [];
+    return { ...row, items, comments, links };
   });
   if (!data) notFound();
-  const { pres, by, killedBy, project, items, comments } = data;
+  const { pres, by, killedBy, project, items, comments, links } = data;
+  const statusOf = new Map(links.map((l) => [l.id, l.status]));
+  const inPlay = (linkId: string) => statusOf.get(linkId) === "dump" || statusOf.get(linkId) === "active";
+  // Still waiting for the studio: a yes not yet approved, a no still on the board.
+  const yesOpen = new Set(items.filter((i) => i.clientDecision === "approved" && inPlay(i.projectLinkId)).map((i) => i.projectLinkId)).size;
+  const noOpen = new Set(items.filter((i) => i.clientDecision === "rejected" && inPlay(i.projectLinkId)).map((i) => i.projectLinkId)).size;
+  const moved = Number(n) || 0;
+  const okText = ok === "approved" ? `${moved} ${moved === 1 ? "product" : "products"} approved and on the final list.`
+    : ok === "aside" ? `${moved} ${moved === 1 ? "product" : "products"} set aside. Kept in this project's archive.` : ok ? OK[ok] : undefined;
   const state = linkState(pres);
   const url = presentationUrl(s.firm.slug, pres.shareToken);
   const count = (d: string) => items.filter((i) => i.clientDecision === d).length;
@@ -86,7 +104,7 @@ export default async function PresentationPage({ params, searchParams }: {
         </p>
       </div>
 
-      <Notice error={error ? ERR[error] : undefined} ok={ok ? OK[ok] : undefined} />
+      <Notice error={error ? ERR[error] : undefined} ok={okText} />
 
       <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-5">
         {state === "live" ? (
@@ -127,23 +145,41 @@ export default async function PresentationPage({ params, searchParams }: {
 
       {(count("approved") > 0 || count("rejected") > 0) && (
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-5" data-what-next>
-          <h2 className="section-title">What happens with the answers</h2>
-          <ul className="mt-3 space-y-2 text-sm text-ink-secondary">
+          <h2 className="section-title">What to do with the answers</h2>
+          <p className="text-xs text-ink-muted mt-1">An answer is a flag on the product. Nothing moves until you decide.</p>
+          <ul className="mt-3 space-y-3 text-sm text-ink-secondary">
             {count("approved") > 0 && (
-              <li>
-                <span className="num">{count("approved")}</span> approved {count("approved") === 1 ? "product is" : "products are"} on the project&apos;s BOQ and in its tracking.{" "}
-                {perms.boq.canView && <Link href={`/app/projects/${id}/boq`} className="underline underline-offset-4 text-ink" data-to-boq>Open the BOQ</Link>}
-                {perms.boq.canView && (perms.rfq.canCreate || perms.quotes.canView) && " · "}
-                {(perms.rfq.canCreate || perms.quotes.canView) && <Link href={`/app/projects/${id}/quotes`} className="underline underline-offset-4 text-ink">Ask suppliers for prices</Link>}
+              <li className="flex flex-wrap items-center gap-3" data-next="yes">
+                <span className="flex-1 min-w-[260px]">
+                  <span className="num">{count("approved")}</span> with a yes.{" "}
+                  {yesOpen > 0 ? <>Approve {yesOpen === 1 ? "it" : "them"} to put {yesOpen === 1 ? "it" : "them"} on the final list, ready to order.</> : "All approved and on the final list."}{" "}
+                  {perms.boq.canView && yesOpen === 0 && <Link href={`/app/projects/${id}/boq`} className="underline underline-offset-4 text-ink" data-to-boq>Open the BOQ</Link>}
+                </span>
+                {yesOpen > 0 && perms.boq.canCreate && (
+                  <form action={actOnAnswers}>
+                    <input type="hidden" name="projectId" value={id} /><input type="hidden" name="presentationId" value={pres.id} /><input type="hidden" name="what" value="approve" />
+                    <button className="btn-primary min-h-[36px] text-[13px] px-4" data-approve-yes>Approve the <span className="num">{yesOpen}</span> with a yes</button>
+                  </form>
+                )}
               </li>
             )}
             {count("rejected") > 0 && (
-              <li>
-                <span className="num">{count("rejected")}</span> declined {count("rejected") === 1 ? "product has" : "products have"} left the board for the project&apos;s archive, where you can put one back.{" "}
-                <Link href={`/app/projects/${id}/archive`} className="underline underline-offset-4 text-ink" data-to-archive>Open the archive</Link>
+              <li className="flex flex-wrap items-center gap-3" data-next="no">
+                <span className="flex-1 min-w-[260px]">
+                  <span className="num">{count("rejected")}</span> with a no.{" "}
+                  {noOpen > 0 ? <>{noOpen === 1 ? "It stays" : "They stay"} on the board until you set {noOpen === 1 ? "it" : "them"} aside or offer something else.</>
+                    : <>Off the board and kept in the project&apos;s archive. <Link href={`/app/projects/${id}/archive`} className="underline underline-offset-4 text-ink" data-to-archive>Open the archive</Link></>}
+                </span>
+                {noOpen > 0 && perms.capture.canEdit && (
+                  <form action={actOnAnswers}>
+                    <input type="hidden" name="projectId" value={id} /><input type="hidden" name="presentationId" value={pres.id} /><input type="hidden" name="what" value="aside" />
+                    <button className="btn-quiet border border-hairline" data-aside-no>Set aside the <span className="num">{noOpen}</span> with a no</button>
+                  </form>
+                )}
               </li>
             )}
           </ul>
+          <p className="text-xs text-ink-muted mt-3">To decide product by product, choose them on the <Link href={`/app/projects/${id}/board`} className="underline underline-offset-4 hover:text-ink">board</Link>.</p>
         </section>
       )}
 
@@ -151,7 +187,7 @@ export default async function PresentationPage({ params, searchParams }: {
         <div className="p-5 border-b border-hairline">
           <h2 className="section-title">Answers</h2>
           <p className="text-xs text-ink-muted mt-0.5 num">
-            {items.length} {items.length === 1 ? "product" : "products"} · {count("approved")} approved · {count("rejected")} declined · {count("pending")} without an answer · {comments.length} {comments.length === 1 ? "note" : "notes"}
+            {items.length} {items.length === 1 ? "product" : "products"} · {count("approved")} yes · {count("rejected")} no · {count("pending")} without an answer · {comments.length} {comments.length === 1 ? "note" : "notes"}
           </p>
         </div>
         {groups.map((g) => (

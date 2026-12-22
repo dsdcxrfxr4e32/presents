@@ -89,7 +89,7 @@ export default async function PresentationsPage({ params }: { params: Promise<{ 
                       <div className="flex-1 min-w-0">
                         <p className="font-display text-[19px] leading-snug truncate">{x.title}</p>
                         <p className="text-xs text-ink-muted mt-1 num">
-                          {total} {total === 1 ? "product" : "products"} · {yes} approved · {no} declined · {n} {n === 1 ? "note" : "notes"} · by {x.by}
+                          {total} {total === 1 ? "product" : "products"} · {yes} yes · {no} no · {n} {n === 1 ? "note" : "notes"} · by {x.by}
                         </p>
                       </div>
                       <div className="text-right shrink-0">

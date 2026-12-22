@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
+import { approve, setAsideMany } from "../board/select-actions";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { can } from "@/lib/access";
@@ -144,4 +145,31 @@ export async function revokeLink(form: FormData) {
       .where(and(eq(schema.presentations.id, presentationId), eq(schema.presentations.projectId, projectId), eq(schema.presentations.isLinkActive, true)));
   });
   redirect(`${at}?ok=revoked`);
+}
+
+/**
+ * A client's answers are flags; the studio decides what follows (founder, 22 Dec 2026). From a presentation's page
+ * the studio can act on every product with the same answer at once: approve the ones with a yes, or set aside the
+ * ones with a no. Products that have moved on since (already approved, already set aside) are left as they are.
+ */
+export async function actOnAnswers(form: FormData) {
+  const projectId = String(form.get("projectId") ?? "");
+  const presentationId = String(form.get("presentationId") ?? "");
+  const what = String(form.get("what") ?? "");
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(presentationId).success || (what !== "approve" && what !== "aside")) redirect("/app");
+  const at = `/app/projects/${projectId}/presentations/${presentationId}`;
+  const s = await requireSession();
+  const linkIds = await withTenantContext(s.firm.id, async (tx) => {
+    const t = schema.presentationItems, L = schema.projectLinks;
+    const rows = await tx.select({ id: t.projectLinkId }).from(t)
+      .innerJoin(schema.presentations, eq(schema.presentations.id, t.presentationId))
+      .innerJoin(L, eq(L.id, t.projectLinkId))
+      .where(and(eq(t.presentationId, presentationId), eq(schema.presentations.projectId, projectId),
+        eq(t.clientDecision, what === "approve" ? "approved" : "rejected"), inArray(L.linkStatus, ["dump", "active"])));
+    return [...new Set(rows.map((r) => r.id))];
+  });
+  if (!linkIds.length) redirect(`${at}?ok=nothing`);
+  const r = what === "approve" ? await approve({ projectId, linkIds, approved: true }) : await setAsideMany({ projectId, linkIds });
+  if (!r.ok) redirect(`${at}?error=${"error" in r && /permission/.test(r.error) ? "permission" : "act"}`);
+  redirect(`${at}?ok=${what === "approve" ? "approved" : "aside"}&n=${r.done}`);
 }

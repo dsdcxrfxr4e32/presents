@@ -20,10 +20,10 @@ const ERR: Record<string, string> = {
 };
 
 export default async function NewPresentationPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; links?: string }>;
 }) {
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, links: chosenOnBoard } = await searchParams;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const s = await requireSession();
   const perms = await getPermissions(s);
@@ -86,6 +86,7 @@ export default async function NewPresentationPage({ params, searchParams }: {
           areas={areas}
           unplaced={links.filter((x) => !placed.has(x.linkId)).map((x) => x.linkId)}
           products={links.map((x) => ({ ...x, approved: x.status === "approved" }))}
+          chosen={(chosenOnBoard ?? "").split(",").filter((x) => live.has(x))}
         />
       )}
     </div>

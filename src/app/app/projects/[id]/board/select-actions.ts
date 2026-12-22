@@ -1,0 +1,402 @@
+"use server";
+import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
+import { withTenantContext, schema } from "@/db";
+import { requireSession } from "@/lib/session";
+import { getPermissions, type Permissions } from "@/lib/access";
+import { logCard } from "@/lib/cards";
+import { approveIntoBoq, currentBoq, removeFromDraft, touchBoq } from "@/lib/boq";
+import { standingOf } from "@/lib/item-standing";
+import type { Standing } from "@/lib/item-steps";
+import { clientPrice, parseMoney } from "@/lib/money";
+import { LIVE_LINK, setAsideLink } from "@/lib/project-archive";
+import { TrackingRefused, updateTracking, utcToday } from "@/lib/tracking";
+
+/**
+ * Everything the studio does to a selection of products on the board (founder, 22 Dec 2026): each action runs on
+ * the chosen products only, each product moves by itself, and a product that isn't ready is named and left as it
+ * is while the others go ahead. What the client or a supplier said stays a flag; only these actions change status.
+ */
+
+type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
+type Session = Awaited<ReturnType<typeof requireSession>>;
+type Link = typeof schema.projectLinks.$inferSelect;
+
+export type SelectResult =
+  | { ok: true; standing: Record<string, Standing>; done: number; note?: string; gone?: string[] }
+  | { ok: false; error: string }
+  /** The action needs a yes from the person first, such as ordering something the client has not approved. */
+  | { ok: false; ask: string };
+
+const ID = z.string().uuid();
+const Base = z.object({ projectId: ID, linkIds: z.array(ID).min(1).max(500) });
+
+const MSG = {
+  invalid: "That couldn't be read. Reload the board and try again.",
+  failed: "That couldn't be saved. Try again.",
+  completed: "This project is completed, so it's read-only.",
+  none: "Those products are no longer on this project. Reload the board.",
+} as const;
+
+class Refused extends Error {}
+
+const names = (titles: string[]) => (titles.length <= 3 ? titles.join(", ") : `${titles.slice(0, 3).join(", ")} and ${titles.length - 3} more`);
+const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
+/** The shared start of every action: who is asking, may they, and which of the chosen products are still in play. */
+async function act(
+  input: z.input<typeof Base>, need: (p: Permissions) => boolean, denied: string,
+  work: (tx: Tx, s: Session, links: Link[], project: { status: string }) => Promise<{ done: number; note?: string; gone?: string[] }>,
+): Promise<SelectResult> {
+  const d = Base.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!need(perms)) return { ok: false, error: denied };
+  const { projectId } = d.data;
+  const linkIds = [...new Set(d.data.linkIds)];
+  try {
+    return await withTenantContext(s.firm.id, async (tx): Promise<SelectResult> => {
+      const [p] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+      if (!p) throw new Refused(MSG.none);
+      if (p.status === "completed") throw new Refused(MSG.completed);
+      const L = schema.projectLinks;
+      // Locked in a stable order, so two people acting on the same products can't deadlock.
+      const links = await tx.select().from(L)
+        .where(and(eq(L.projectId, projectId), inArray(L.id, linkIds), inArray(L.linkStatus, [...LIVE_LINK]))).orderBy(asc(L.id)).for("update");
+      if (!links.length) throw new Refused(MSG.none);
+      const r = await work(tx, s, links, p);
+      await tx.update(schema.projects).set({ updatedAt: new Date() }).where(eq(schema.projects.id, projectId));
+      const left = links.map((l) => l.id).filter((id) => !r.gone?.includes(id));
+      const standing = await standingOf(tx, projectId, left, { seeCost: perms.quotes.canView });
+      return { ok: true, standing: Object.fromEntries(standing), ...r };
+    });
+  } catch (e) {
+    if (e instanceof Refused) return { ok: false, error: e.message };
+    if (e instanceof Ask) return { ok: false, ask: e.message };
+    console.error("board: selection action failed", e);
+    return { ok: false, error: MSG.failed };
+  }
+}
+class Ask extends Error {}
+
+/** A new client price reaches the product's line on a draft final list. A final list never changes: the count of lines left alone comes back. */
+async function priceOntoBoq(tx: Tx, boq: Awaited<ReturnType<typeof currentBoq>>, l: Link, price: string): Promise<number> {
+  if (!boq) return 0;
+  const bl = schema.boqLines;
+  if (boq.status === "draft") {
+    const moved = await tx.update(bl).set({ unitPrice: price, currency: l.currency, priceChangedFlag: false, pendingQuoteLineId: null, updatedAt: new Date() })
+      .where(and(eq(bl.boqId, boq.id), eq(bl.projectLinkId, l.id))).returning({ id: bl.id });
+    if (moved.length) await touchBoq(tx, boq.id);
+    return 0;
+  }
+  const [{ n }] = await tx.select({ n: count() }).from(bl).where(and(eq(bl.boqId, boq.id), eq(bl.projectLinkId, l.id)));
+  return n;
+}
+
+/* ---------- the client's price ---------- */
+
+const PriceInput = Base.extend({
+  how: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("markup"), pct: z.number().min(0).max(1000) }),
+    z.object({ kind: z.literal("retail") }),
+    z.object({ kind: z.literal("typed"), price: z.string().max(40) }),
+  ]),
+});
+
+/**
+ * Sets the client's price for this project, product by product: the supplier's price plus a percentage, the retail
+ * price, or a typed amount. The library's own price doesn't change. A product on the draft final list takes the new
+ * price there too; a final list never changes.
+ */
+export async function setPrices(input: z.input<typeof PriceInput>): Promise<SelectResult> {
+  const d = PriceInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const how = d.data.how;
+  let typed: string | null = null;
+  if (how.kind === "typed") {
+    try { typed = parseMoney(how.price); } catch { typed = null; }
+    if (!typed) return { ok: false, error: "Type the price as a number, such as 1.250,00." };
+  }
+  return act(d.data, (p) => p.capture.canEdit, "You don't have permission to set prices. Ask your studio admin.", async (tx, s, links) => {
+    const boq = await currentBoq(tx, d.data.projectId);
+    const waiting: string[] = [];
+    let done = 0, onFinal = 0;
+    for (const l of links) {
+      const formula = how.kind === "markup" ? "trade_plus_pct" as const : how.kind === "retail" ? "public_minus_pct" as const : "custom" as const;
+      const value = how.kind === "markup" ? String(how.pct) : how.kind === "retail" ? "0" : null;
+      const price = clientPrice(formula, value, l.snapshotTradePrice, l.snapshotPublicPrice, typed);
+      if (price == null) { waiting.push(l.snapshotTitle); continue; }
+      await tx.update(schema.projectLinks).set({
+        pricingFormulaType: formula, pricingFormulaValue: value, isCustomPrice: formula === "custom", snapshotClientPrice: price, updatedAt: new Date(),
+      }).where(eq(schema.projectLinks.id, l.id));
+      if (price !== l.snapshotClientPrice) {
+        await logCard(tx, s, l.productCardId, "updated", d.data.projectId, { clientPrice: price, was: l.snapshotClientPrice, currency: l.currency, how: how.kind, ...(how.kind === "markup" ? { pct: how.pct } : {}) });
+        onFinal += await priceOntoBoq(tx, boq, l, price);
+      }
+      done++;
+    }
+    const notes: string[] = [];
+    if (waiting.length) notes.push(`${names(waiting)} ${waiting.length === 1 ? "has" : "have"} no ${how.kind === "retail" ? "retail price" : "supplier's price"} yet, so ${waiting.length === 1 ? "it was" : "they were"} left as ${waiting.length === 1 ? "it is" : "they are"}.`);
+    if (onFinal) notes.push(`${many(onFinal, "product")} on the final list ${onFinal === 1 ? "keeps its" : "keep their"} price there until you open a new version.`);
+    return { done, note: notes.join(" ") || undefined };
+  });
+}
+
+/* ---------- what the client said ---------- */
+
+const AnswerInput = Base.extend({ answer: z.enum(["yes", "no", "clear"]) });
+
+/**
+ * The studio records what the client said about products, in a meeting or on the phone. It is a flag on each
+ * product, beside any answer the client gave on a link; nothing else moves.
+ */
+export async function recordAnswer(input: z.input<typeof AnswerInput>): Promise<SelectResult> {
+  const d = AnswerInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { answer, projectId } = d.data;
+  return act(d.data, (p) => p.presentations.canEdit, "You don't have permission to record the client's answers. Ask your studio admin.", async (tx, s, links) => {
+    const F = schema.itemFlags;
+    for (const l of links) {
+      if (answer === "clear") {
+        const gone = await tx.delete(F).where(and(eq(F.projectLinkId, l.id), eq(F.via, "studio"))).returning({ id: F.id });
+        if (gone.length) await logCard(tx, s, l.productCardId, "updated", projectId, { clientAnswer: "cleared" });
+        continue;
+      }
+      await tx.insert(F).values({
+        firmId: s.firm.id, projectId, projectLinkId: l.id, kind: answer === "yes" ? "client_yes" : "client_no", via: "studio",
+        actorUserId: s.user.id, actorLabel: s.user.fullName,
+      });
+      await logCard(tx, s, l.productCardId, "updated", projectId, { clientAnswer: answer });
+    }
+    return { done: links.length };
+  });
+}
+
+/* ---------- approving ---------- */
+
+const ApproveInput = Base.extend({ approved: z.boolean() });
+
+/**
+ * The studio's own decision that a product is in: it becomes approved and goes onto the draft final list. Taking
+ * the approval back takes it off the draft again. An order under way keeps its approval.
+ */
+export async function approve(input: z.input<typeof ApproveInput>): Promise<SelectResult> {
+  const d = ApproveInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, approved } = d.data;
+  return act(d.data, (p) => (approved ? p.boq.canCreate : p.boq.canEdit), "You don't have permission to approve products. Ask your studio admin.", async (tx, s, links) => {
+    const actor = { firmId: s.firm.id, userId: s.user.id, label: s.user.fullName, kind: "user" as const };
+    const ordered: string[] = [];
+    let done = 0;
+    for (const l of links) {
+      if (approved) {
+        if (l.linkStatus === "approved") continue;
+        await tx.update(schema.projectLinks).set({ linkStatus: "approved", updatedAt: new Date() }).where(eq(schema.projectLinks.id, l.id));
+        const v = await approveIntoBoq(tx, actor, projectId, l.id);
+        await logCard(tx, s, l.productCardId, "approved", projectId, { byStudio: true, ...(v ? { boq: v } : {}) });
+        done++;
+      } else {
+        if (l.linkStatus !== "approved") continue;
+        if (l.trackingStatus !== "not_ordered") { ordered.push(l.snapshotTitle); continue; }
+        const [{ n }] = await tx.select({ n: count() }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectLinkId, l.id));
+        await tx.update(schema.projectLinks).set({ linkStatus: n > 0 ? "active" : "dump", updatedAt: new Date() }).where(eq(schema.projectLinks.id, l.id));
+        const v = await removeFromDraft(tx, projectId, l.id);
+        await logCard(tx, s, l.productCardId, "updated", projectId, { approvalTakenBack: true, ...(v ? { boqRemoved: v } : {}) });
+        done++;
+      }
+    }
+    return { done, note: ordered.length ? `${names(ordered)} ${ordered.length === 1 ? "is" : "are"} already ordered, so the approval stays. Change the order on Tracking first.` : undefined };
+  });
+}
+
+/* ---------- ordering ---------- */
+
+const OrderInput = Base.extend({ confirmed: z.boolean(), today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
+
+/**
+ * Marks products as ordered today. Products that are not approved are named first, and are ordered only when the
+ * person says so (`confirmed`). Dates, shipping and delivery are then kept on Tracking.
+ */
+export async function startOrders(input: z.input<typeof OrderInput>): Promise<SelectResult> {
+  const d = OrderInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, confirmed } = d.data;
+  return act(d.data, (p) => p.tracking.canEdit, "You don't have permission to start orders. Ask your studio admin.", async (tx, s, links, project) => {
+    if (project.status !== "active") throw new Refused("Orders start once the project is active. Change its status on the Overview tab.");
+    const fresh = links.filter((l) => l.trackingStatus === "not_ordered");
+    if (!fresh.length) return { done: 0, note: links.length === 1 ? "It is already ordered." : "They are already ordered." };
+    const open = fresh.filter((l) => l.linkStatus !== "approved");
+    if (open.length && !confirmed) {
+      throw new Ask(`${names(open.map((l) => l.snapshotTitle))} ${open.length === 1 ? "is" : "are"} not approved yet. Order ${open.length === 1 ? "it" : "them"} anyway?`);
+    }
+    const day = d.data.today ?? utcToday();
+    for (const l of fresh) {
+      try {
+        await updateTracking(tx, { firmId: s.firm.id, userId: s.user.id, label: s.user.fullName }, projectId, l.id, {
+          status: "ordered", orderDate: l.orderDate ?? day, shipDate: l.shipDate, deliveryDate: l.deliveryDate, note: l.linkStatus === "approved" ? null : "Ordered before it was approved.",
+        }, { anyProduct: true });
+      } catch (e) {
+        if (e instanceof TrackingRefused) throw new Refused(`${l.snapshotTitle} couldn't be marked as ordered. Open it on Tracking to see why.`);
+        throw e;
+      }
+    }
+    return { done: fresh.length };
+  });
+}
+
+/* ---------- setting aside ---------- */
+
+/** Takes the chosen products off the board and into the project archive. Approved ones stay and are named. */
+export async function setAsideMany(input: z.input<typeof Base>): Promise<SelectResult> {
+  return act(input, (p) => p.capture.canEdit, "You don't have permission to set products aside. Ask your studio admin.", async (tx, s, links) => {
+    const gone: string[] = [], kept: string[] = [];
+    for (const l of links) {
+      const r = await setAsideLink(tx, s, l.projectId, l.id);
+      if (r === "approved") kept.push(l.snapshotTitle);
+      else if (r !== "missing") gone.push(l.id);
+    }
+    return { done: gone.length, gone, note: kept.length ? `${names(kept)} ${kept.length === 1 ? "is" : "are"} approved, so ${kept.length === 1 ? "it stays" : "they stay"}. Take the approval back first.` : undefined };
+  });
+}
+
+
+/* ---------- one cell of the list ---------- */
+
+const ROW_FIELDS = ["title", "supplier", "cost", "price", "quantity", "link"] as const;
+export type RowField = (typeof ROW_FIELDS)[number];
+/** What the row shows after the edit. Only the cells that changed are present. */
+export type RowPatch = { title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null };
+export type RowResult =
+  | { ok: true; standing: Record<string, Standing>; row: RowPatch; note?: string }
+  | { ok: false; error: string };
+
+const RowInput = z.object({ projectId: ID, linkId: ID, field: z.enum(ROW_FIELDS), value: z.string().max(2100) });
+
+const money = (raw: string): string | null | "invalid" => {
+  if (!raw) return null;
+  try { return parseMoney(raw) ?? "invalid"; } catch { return "invalid"; }
+};
+
+/**
+ * One cell of the project's list, typed over like a cell in a sheet. The change belongs to this project's row. The
+ * library card follows where it said the same thing before, and learns a supplier's price it did not have; a price
+ * it already holds is never overwritten from a project. The web link lives on the card alone.
+ */
+export async function editRow(input: z.input<typeof RowInput>): Promise<RowResult> {
+  const d = RowInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, linkId, field } = d.data;
+  const value = d.data.value.replace(/\s+/g, " ").trim();
+  const row: RowPatch = {};
+  const r = await act({ projectId, linkIds: [linkId] },
+    (p) => p.capture.canEdit && (field !== "cost" || p.quotes.canView), "You don't have permission to change this. Ask your studio admin.",
+    async (tx, s, [l]) => {
+      const L = schema.projectLinks, C = schema.productCards;
+      const [card] = await tx.select().from(C).where(eq(C.id, l.productCardId)).limit(1).for("update");
+      if (!card) throw new Refused(MSG.none);
+      const now = new Date();
+      const log = (meta: Record<string, unknown>) => logCard(tx, s, card.id, "updated", projectId, { row: field, ...meta });
+      let note: string | undefined;
+
+      if (field === "title") {
+        if (!value) throw new Refused("A product needs a name.");
+        const title = value.slice(0, 200);
+        if (title === l.snapshotTitle) return { done: 0 };
+        await tx.update(L).set({ snapshotTitle: title, updatedAt: now }).where(eq(L.id, l.id));
+        if (card.title === l.snapshotTitle) {
+          const { title: _named, ...checks } = (card.aiNeedsCheckFields ?? {}) as Record<string, boolean>;
+          await tx.update(C).set({ title, aiNeedsCheckFields: checks, updatedAt: now }).where(eq(C.id, card.id));
+        }
+        await log({ to: title, was: l.snapshotTitle });
+        row.title = title;
+      }
+
+      if (field === "supplier") {
+        const S = schema.suppliers;
+        let supplier: { id: string; name: string } | null = null;
+        if (value) {
+          const name = value.slice(0, 120);
+          [supplier] = await tx.select({ id: S.id, name: S.name }).from(S).where(and(isNull(S.deletedAt), sql`lower(${S.name}) = lower(${name})`)).limit(1);
+          if (!supplier) {
+            [supplier] = await tx.insert(S).values({ firmId: s.firm.id, name, createdBy: s.user.id }).returning({ id: S.id, name: S.name });
+            note = `${supplier.name} is new, so it was added to your suppliers.`;
+          }
+        }
+        const next = supplier?.id ?? null;
+        if (next === l.snapshotSupplierId) return { done: 0 };
+        await tx.update(L).set({ snapshotSupplierId: next, updatedAt: now }).where(eq(L.id, l.id));
+        if (card.supplierId === l.snapshotSupplierId) await tx.update(C).set({ supplierId: next, updatedAt: now }).where(eq(C.id, card.id));
+        await log({ to: supplier?.name ?? null });
+        row.supplierName = supplier?.name ?? null;
+      }
+
+      if (field === "cost") {
+        const cost = money(value);
+        if (cost === "invalid") throw new Refused("Type the price as a number, such as 1.250,00.");
+        if (cost === l.snapshotTradePrice) return { done: 0 };
+        // The client's price follows when it was worked out from the supplier's price. With no price yet, the studio's usual percentage starts it.
+        let formula = l.pricingFormulaType, pct = l.pricingFormulaValue, price = l.snapshotClientPrice;
+        const worked = !l.isCustomPrice && (formula === "trade_plus_pct" || formula === "trade_plus_fixed");
+        if (cost && worked && pct != null) price = clientPrice(formula, pct, cost, l.snapshotPublicPrice, null) ?? price;
+        else if (cost && price == null && s.firm.defaultMarkupPct != null) {
+          formula = "trade_plus_pct"; pct = String(Number(s.firm.defaultMarkupPct));
+          price = clientPrice(formula, pct, cost, l.snapshotPublicPrice, null);
+        }
+        await tx.update(L).set({ snapshotTradePrice: cost, pricingFormulaType: formula, pricingFormulaValue: pct, snapshotClientPrice: price, updatedAt: now }).where(eq(L.id, l.id));
+        if (cost && card.tradePrice == null) await tx.update(C).set({ tradePrice: cost, updatedAt: now }).where(eq(C.id, card.id));
+        await log({ supplierPrice: cost, was: l.snapshotTradePrice, currency: l.currency });
+        if (price !== l.snapshotClientPrice && price != null) {
+          const onFinal = await priceOntoBoq(tx, await currentBoq(tx, projectId), l, price);
+          if (onFinal) note = "The final list keeps its price until you open a new version.";
+          row.clientPrice = price;
+        }
+      }
+
+      if (field === "price") {
+        const price = money(value);
+        if (price === "invalid") throw new Refused("Type the price as a number, such as 1.250,00.");
+        if (price === l.snapshotClientPrice) return { done: 0 };
+        await tx.update(L).set(price
+          ? { snapshotClientPrice: price, pricingFormulaType: "custom", pricingFormulaValue: null, isCustomPrice: true, updatedAt: now }
+          : { snapshotClientPrice: null, pricingFormulaType: "trade_plus_pct", pricingFormulaValue: null, isCustomPrice: false, updatedAt: now }).where(eq(L.id, l.id));
+        await log(price ? { clientPrice: price, was: l.snapshotClientPrice, currency: l.currency, how: "typed" } : { clientPriceCleared: true });
+        if (price) {
+          const onFinal = await priceOntoBoq(tx, await currentBoq(tx, projectId), l, price);
+          if (onFinal) note = "The final list keeps its price until you open a new version.";
+        }
+        row.clientPrice = price;
+      }
+
+      if (field === "quantity") {
+        const n = Number(value.replace(",", "."));
+        if (!value || !Number.isFinite(n) || n <= 0 || n > 9_999_999) throw new Refused("Type the quantity as a number above zero.");
+        const quantity = n.toFixed(2);
+        if (quantity === l.quantity) return { done: 0 };
+        await tx.update(L).set({ quantity, updatedAt: now }).where(eq(L.id, l.id));
+        const boq = await currentBoq(tx, projectId);
+        if (boq?.status === "draft") {
+          const bl = schema.boqLines;
+          const moved = await tx.update(bl).set({ quantity, updatedAt: now }).where(and(eq(bl.boqId, boq.id), eq(bl.projectLinkId, l.id))).returning({ id: bl.id });
+          if (moved.length) await touchBoq(tx, boq.id);
+        }
+        await log({ quantity, was: l.quantity });
+        row.quantity = quantity;
+      }
+
+      if (field === "link") {
+        let url: string | null = null;
+        if (value) {
+          try { url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`).toString(); } catch { url = null; }
+          if (!url || url.length > 2000 || !/^https?:\/\/[^/]+\.[^/]+/i.test(url)) throw new Refused("That doesn't look like a web address. Paste the page's link.");
+        }
+        if (url === card.sourceUrl) return { done: 0 };
+        await tx.update(C).set({ sourceUrl: url, updatedAt: now }).where(eq(C.id, card.id));
+        await log({ link: url ? "set" : "cleared" });
+        row.sourceUrl = url;
+      }
+      return { done: 1, note };
+    });
+  if (!r.ok) return { ok: false, error: "error" in r ? r.error : MSG.failed };
+  return { ok: true, standing: r.standing, row, note: r.note };
+}

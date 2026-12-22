@@ -13,6 +13,7 @@ const ERR: Record<string, string> = {
   email: "That email address doesn't look right.",
   website: "That website address doesn't look right. Try something like yourstudio.com.",
   details: "One of the details is too long. Shorten it and save again.",
+  markup: "Type the usual percentage as a number between 0 and 1000, such as 30 or 32,5.",
   color: "Pick a colour with the colour picker.",
   light: "That colour is too light for white button text. Pick a darker shade.",
   "logo-size": "The logo must be 2 MB or smaller.",
@@ -58,6 +59,14 @@ export default async function StudioSettingsPage({ searchParams }: { searchParam
           </label>
           <label className="block"><span className="field-label">Office address</span>
             <textarea className="input" name="officeAddress" defaultValue={f.officeAddress ?? ""} maxLength={300} rows={3} placeholder={"Street and number\nPostcode, City"} />
+          </label>
+          <label className="block"><span className="field-label">Usual percentage on top of supplier prices</span>
+            <span className="flex items-center gap-2">
+              <span className="inline-block w-[110px]"><input className="input num text-right" name="markup" inputMode="decimal" maxLength={12} placeholder="30"
+                defaultValue={f.defaultMarkupPct ? String(Number(f.defaultMarkupPct)) : ""} /></span>
+              <span className="text-sm text-ink-secondary">%</span>
+            </span>
+            <span className="block text-xs text-ink-muted mt-1.5">Offered first whenever someone sets a client&apos;s price in a project. Each product can still take another percentage, the retail price or a typed amount. Clients never see it.</span>
           </label>
           <div className="rounded-[14px] border border-hairline p-4">
             <label className="flex items-center gap-2.5 text-sm">

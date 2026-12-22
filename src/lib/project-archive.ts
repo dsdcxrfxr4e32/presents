@@ -80,3 +80,23 @@ export async function moveToOfficeArchive(tx: Tx, s: Session, projectId: string,
   await logCard(tx, s, link.cardId, "archived", projectId, { fromProject: true });
   return { title: link.title, already: false };
 }
+
+/**
+ * The studio takes a product off the board. It goes to the project archive: as "declined by the client" when the
+ * client's newest answer on it is a no, otherwise as set aside by the studio. A product the studio approved stays.
+ * Returns what happened, so the caller can word its answer.
+ */
+export async function setAsideLink(tx: Tx, s: Session, projectId: string, linkId: string): Promise<"set_aside" | "rejected" | "approved" | "missing"> {
+  const L = schema.projectLinks;
+  const [link] = await tx.select({ id: L.id, cardId: L.productCardId, status: L.linkStatus }).from(L)
+    .where(and(eq(L.id, linkId), eq(L.projectId, projectId))).limit(1);
+  if (!link) return "missing";
+  if (link.status === "approved") return "approved";
+  if (link.status !== "dump" && link.status !== "active") return "missing";
+  const F = schema.itemFlags;
+  const [flag] = await tx.select({ kind: F.kind }).from(F).where(eq(F.projectLinkId, linkId)).orderBy(desc(F.createdAt), desc(F.id)).limit(1);
+  const next = flag?.kind === "client_no" ? "rejected" as const : "set_aside" as const;
+  await tx.update(L).set({ linkStatus: next, updatedAt: new Date() }).where(eq(L.id, linkId));
+  await logCard(tx, s, link.cardId, "updated", projectId, { setAside: true, ...(next === "rejected" ? { afterClientNo: true } : {}) });
+  return next;
+}

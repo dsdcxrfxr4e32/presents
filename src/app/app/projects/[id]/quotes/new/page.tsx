@@ -11,8 +11,9 @@ import { NewRfqForm } from "./form";
 export const metadata = { title: "Request quotes · presents.design" };
 
 /** Spec 4.5: choose products, check each one's supplier, and send one request per supplier. */
-export default async function NewRfqPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function NewRfqPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ links?: string }> }) {
   const { id } = await params;
+  const { links: chosenOnBoard } = await searchParams;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const s = await requireSession();
   const perms = await getPermissions(s);
@@ -58,6 +59,7 @@ export default async function NewRfqPage({ params }: { params: Promise<{ id: str
             }))}
             suppliers={suppliers}
             canEmail={perms.rfq.canSendExternal}
+            chosen={(chosenOnBoard ?? "").split(",").filter((x) => links.some((l) => l.linkId === x))}
           />
         )}
     </div>

@@ -43,6 +43,20 @@
       "when": 1797971810977,
       "tag": "0005_set_aside",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797973020885,
+      "tag": "0006_item_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797973408591,
+      "tag": "0007_usual_markup",
+      "breakpoints": true
     }
   ]
 }

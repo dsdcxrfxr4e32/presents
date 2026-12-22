@@ -11,10 +11,12 @@ type Product = {
 };
 type Area = { id: string; name: string; linkIds: string[] };
 
-export function NewPresentationForm({ projectId, areas, unplaced, products }: {
+export function NewPresentationForm({ projectId, areas, unplaced, products, chosen = [] }: {
   projectId: string; areas: Area[]; unplaced: string[]; products: Product[];
+  /** The products chosen on the board, already ticked when the form opens. */
+  chosen?: string[];
 }) {
-  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(chosen));
   const [localDate, setLocalDate] = useState("");
   // The presentation is dated by the designer's own calendar, not the server's.
   useEffect(() => setLocalDate(new Date().toLocaleDateString("en-CA")), []);

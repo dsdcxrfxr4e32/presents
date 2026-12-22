@@ -3,7 +3,6 @@ import { headers } from "next/headers";
 import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
-import { approveIntoBoq, removeFromDraft } from "@/lib/boq";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { notifyTeam } from "@/lib/notifications";
 import { resolveShareToken, TOKEN_RE, type ClientComment, type SharedPresentation } from "@/lib/presentations";
@@ -49,7 +48,7 @@ const BUSY: ClientFail = { ok: false, error: "That's a lot of changes at once. W
 
 const DecideInput = z.object({ token: z.string(), itemId: z.string().uuid(), decision: z.enum(["approved", "rejected", "pending"]) });
 
-/** Approve, decline, or take an answer back. Approving one product never declines another (spec 4.7). */
+/** Say yes, say no, or take an answer back. A yes to one product never says no to another (spec 4.7). */
 export async function decide(input: z.input<typeof DecideInput>): Promise<ClientResult> {
   const d = DecideInput.safeParse(input);
   if (!d.success) return FAILED;
@@ -65,42 +64,26 @@ export async function decide(input: z.input<typeof DecideInput>): Promise<Client
       await tx.update(schema.presentationItems).set({ clientDecision: next, decidedAt: next === "pending" ? null : new Date() })
         .where(eq(schema.presentationItems.id, item.id));
 
-      // The project's product follows the client's latest answer (spec 4.7 step 3); a substituted one stays as it is.
-      const [link] = await tx.select({ status: schema.projectLinks.linkStatus }).from(schema.projectLinks)
-        .where(eq(schema.projectLinks.id, item.linkId)).limit(1);
-      let boq: Record<string, number> = {};
-      if (link && link.status !== "substituted") {
-        let status: "approved" | "rejected" | "active" | "dump";
-        if (next === "pending") {
-          const [{ n }] = await tx.select({ n: count() }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectLinkId, item.linkId));
-          status = n > 0 ? "active" : "dump";
-        } else status = next;
-        if (status !== link.status) {
-          await tx.update(schema.projectLinks).set({ linkStatus: status, updatedAt: new Date() }).where(eq(schema.projectLinks.id, item.linkId));
-        }
-        // Approving puts the product on the draft BOQ; taking an approval back takes it off the draft (spec 3.6.1).
-        // An archived project's BOQ doesn't change.
-        const [project] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, p.projectId)).limit(1);
-        if (project && project.status !== "completed") {
-          if (next === "approved") {
-            const v = await approveIntoBoq(tx, { firmId: p.firmId, userId: p.createdBy, label: "Client", kind: "client" }, p.projectId, item.linkId);
-            if (v) boq = { boq: v };
-          } else if (item.decision === "approved") {
-            const v = await removeFromDraft(tx, p.projectId, item.linkId);
-            if (v) boq = { boqRemoved: v };
-          }
-        }
+      // The answer is a flag on the product (founder, 22 Dec 2026): it never moves the product by itself. The studio
+      // sees it on the board and decides what follows. Taking an answer back takes this link's flag away.
+      const F = schema.itemFlags;
+      await tx.delete(F).where(and(eq(F.projectLinkId, item.linkId), eq(F.presentationId, p.id)));
+      if (next !== "pending") {
+        await tx.insert(F).values({
+          firmId: p.firmId, projectId: p.projectId, projectLinkId: item.linkId, kind: next === "approved" ? "client_yes" : "client_no",
+          via: "link", presentationId: p.id, actorUserId: null, actorLabel: "Client",
+        });
       }
 
       await tx.insert(schema.cardActivityLogs).values({
         firmId: p.firmId, productCardId: item.cardId, projectId: p.projectId, eventType: next === "pending" ? "updated" : next,
         actorType: "client", actorUserId: null, actorLabel: "Client",
-        metadata: next === "pending" ? { presentation: p.title, clientCleared: true, ...boq } : { presentation: p.title, ...boq },
+        metadata: next === "pending" ? { presentation: p.title, clientCleared: true } : { presentation: p.title, flag: true },
       });
       await notifyTeam(tx, {
         firmId: p.firmId, projectId: p.projectId, createdBy: p.createdBy, body: p.title, actionUrl: answerUrl(p),
         eventKey: next === "approved" ? "presentation.item_approved" : next === "rejected" ? "presentation.item_rejected" : "presentation.item_cleared",
-        title: next === "approved" ? `Client approved ${item.title}` : next === "rejected" ? `Client declined ${item.title}` : `Client took back their answer on ${item.title}`,
+        title: next === "approved" ? `Client said yes to ${item.title}` : next === "rejected" ? `Client said no to ${item.title}` : `Client took back their answer on ${item.title}`,
       });
       return { ok: true };
     });
@@ -158,7 +141,7 @@ export async function sendChoices(input: { token: string }): Promise<ClientResul
       await notifyTeam(tx, {
         firmId: p.firmId, projectId: p.projectId, createdBy: p.createdBy, eventKey: "presentation.submitted", actionUrl: answerUrl(p),
         title: `Client sent their choices for ${p.description}`,
-        body: `${n("approved")} approved, ${n("rejected")} declined, ${n("pending")} without an answer`,
+        body: `${n("approved")} yes, ${n("rejected")} no, ${n("pending")} without an answer`,
       });
       return { ok: true };
     });

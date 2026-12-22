@@ -14,9 +14,13 @@ type Supplier = { id: string; name: string; email: string | null };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const tile = (on: boolean) => `flex items-start gap-3 rounded-[16px] border p-4 cursor-pointer transition-colors ${on ? "border-[var(--ink-primary)] bg-[var(--bg-surface)]" : "border-[var(--border-hairline)] hover:bg-hover"}`;
 
-export function NewRfqForm({ projectId, products, suppliers, canEmail }: { projectId: string; products: Product[]; suppliers: Supplier[]; canEmail: boolean }) {
+export function NewRfqForm({ projectId, products, suppliers, canEmail, chosen: chosenOnBoard = [] }: {
+  projectId: string; products: Product[]; suppliers: Supplier[]; canEmail: boolean;
+  /** The products chosen on the board, already ticked when the form opens. */
+  chosen?: string[];
+}) {
   const [state, run, pending] = useActionState<RfqResult | null, FormData>(createRfqs.bind(null, projectId), null);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(chosenOnBoard));
   const [supplierOf, setSupplierOf] = useState<Record<string, string>>(() => Object.fromEntries(products.map((p) => [p.linkId, p.supplierId ?? ""])));
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(products.map((p) => [p.linkId, String(Number(p.quantity))])));
   const [mode, setMode] = useState<"auto_email" | "manual_link">(canEmail ? "auto_email" : "manual_link");

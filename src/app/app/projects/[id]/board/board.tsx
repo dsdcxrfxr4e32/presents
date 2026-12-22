@@ -5,6 +5,8 @@ import { uuidv7 } from "uuidv7";
 import { CanvasView } from "./canvas-view";
 import { GridView, ListView } from "./list-views";
 import { LibraryPanel } from "./library-panel";
+import { ActionBar } from "./action-bar";
+import type { SelectResult } from "./select-actions";
 import { createFrame, movePlacement, placeProduct, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, type Dropped } from "./drops";
@@ -14,7 +16,12 @@ import {
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "types" | "list";
-export type Can = { seeProducts: boolean; edit: boolean; createArea: boolean; addProduct: boolean; findAlternatives: boolean; setAside: boolean };
+export type Can = {
+  seeProducts: boolean; edit: boolean; createArea: boolean; addProduct: boolean; findAlternatives: boolean; setAside: boolean;
+  /** What the person may do to a selection of products. `seeCost`: may see what suppliers charge. */
+  setPrice: boolean; seeCost: boolean; askPrices: boolean; show: boolean; recordAnswer: boolean; approve: boolean; unapprove: boolean; order: boolean;
+};
+const mayChoose = (c: Can) => c.setPrice || c.askPrices || c.show || c.recordAnswer || c.approve || c.unapprove || c.order || c.setAside;
 type Toast = { id: number; text: string };
 
 const VIEWS: { key: View; label: string }[] = [
@@ -32,7 +39,9 @@ async function inTurns<T>(jobs: T[], width: number, run: (job: T) => Promise<voi
   }));
 }
 
-export function Board({ project, initialZones, initialItems, initialPlacements, initialView, can, lockNote }: {
+export function Board({ project, initialZones, initialItems, initialPlacements, initialView, can, lockNote, usualPct }: {
+  /** The studio's usual percentage on top of a supplier's price, offered first when a client price is set. */
+  usualPct: string | null;
   project: { id: string; name: string; code: string };
   initialZones: Frame[];
   initialItems: Item[];
@@ -48,6 +57,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const [library, setLibrary] = useState(false);
   const [fromLibrary, setFromLibrary] = useState<Set<string>>(() => new Set());
   const [over, setOver] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const picker = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
   const [view, setView] = useState<View>(initialView);
@@ -136,12 +146,54 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     const had = placements.filter((p) => p.linkId === linkId);
     setItems((its) => its.filter((it) => it.linkId !== linkId));
     setPlacements((ps) => ps.filter((p) => p.linkId !== linkId));
+    setSelected((old) => { if (!old.has(linkId)) return old; const next = new Set(old); next.delete(linkId); return next; });
     toast(`${item.title} is set aside. It is kept in this project's archive.`);
     run(() => setAside({ projectId: project.id, linkId }), () => {
       setItems((its) => (its.some((it) => it.linkId === linkId) ? its : [...its, item]));
       setPlacements((ps) => [...ps.filter((p) => p.linkId !== linkId), ...had]);
     });
   }, [project.id, run, toast]);
+
+  /* ---------- choosing products and acting on them ---------- */
+
+  const choosing = mayChoose(can);
+  const onToggle = useCallback((linkId: string) => {
+    setSelected((old) => { const next = new Set(old); if (!next.delete(linkId)) next.add(linkId); return next; });
+  }, []);
+  /** Chooses every one of `ids`, or lets them all go when they are all chosen already. */
+  const onChooseMany = useCallback((ids: string[]) => {
+    setSelected((old) => {
+      const next = new Set(old);
+      if (ids.length && ids.every((id) => next.has(id))) ids.forEach((id) => next.delete(id)); else ids.forEach((id) => next.add(id));
+      return next;
+    });
+  }, []);
+  const clearChosen = useCallback(() => setSelected((old) => (old.size ? new Set() : old)), []);
+  const chosen = items.filter((it) => selected.has(it.linkId));
+
+  /** After an action: each product takes its new standing, and the ones set aside leave the board. */
+  const onActed = useCallback((r: Extract<SelectResult, { ok: true }>) => {
+    const gone = new Set(r.gone ?? []);
+    setItems((its) => its.filter((it) => !gone.has(it.linkId)).map((it) => {
+      const st = r.standing[it.linkId];
+      return st ? { ...it, standing: st, clientPrice: st.clientPrice } : it;
+    }));
+    if (gone.size) {
+      setPlacements((ps) => ps.filter((p) => !gone.has(p.linkId)));
+      setSelected((old) => new Set([...old].filter((id) => !gone.has(id))));
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("dialog"))) return;
+      if (e.key === "Escape") clearChosen();
+      if (choosing && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") { e.preventDefault(); setSelected(new Set(latest.current.items.map((it) => it.linkId))); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [choosing, clearChosen]);
 
   /* ---------- taking in photos, links and library products ---------- */
 
@@ -328,13 +380,17 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             can={can} cam={cam} setCam={setCam} viewport={viewport} fitSignal={fitSignal}
             onFrameChanged={onFrameChanged} onRename={onRename} onReposition={onReposition} onPlace={onPlace} onTakeOut={onTakeOut}
             onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside}
+            selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           />
         )}
         {(view === "areas" || view === "types") && (
           <GridView by={view === "areas" ? "area" : "type"} zones={zones} items={items} placements={placements} projectId={project.id}
-            canAdd={can.addProduct} onSetAside={can.setAside ? onSetAside : null} />
+            canAdd={can.addProduct} onSetAside={can.setAside ? onSetAside : null}
+            selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null} />
         )}
-        {view === "list" && <ListView zones={zones} items={items} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null} />}
+        {view === "list" && <ListView zones={zones} items={items} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null}
+          seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null} />}
+        {choosing && <ActionBar projectId={project.id} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} toast={toast} />}
         {library && can.addProduct && (
           <LibraryPanel projectId={project.id} added={fromLibrary} onClose={() => setLibrary(false)}
             onAdd={(cardId) => void takeIn({ files: [], urls: [], cardId }, null)} />

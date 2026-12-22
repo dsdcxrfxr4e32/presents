@@ -387,10 +387,20 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       return `added it to ${code ?? "a project"}${m.quantity ? `, quantity ${Number(m.quantity)}` : ""}${n ? `, in ${n} ${n === 1 ? "area" : "areas"}` : ""}`;
     }
     case "presented": return `put it in the presentation ${quoted(m.presentation)}${code ? ` for ${code}` : ""}`;
-    case "approved": return `approved it on the presentation ${quoted(m.presentation)}${typeof m.boq === "number" ? `, which put it on the BOQ, version ${m.boq}` : ""}`;
-    case "rejected": return `declined it on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
+    case "approved":
+      // The studio's approval moves the product; a client's yes on a link (flag) only records what they said.
+      if (m.byStudio) return `approved it${code ? ` for ${code}` : ""}${typeof m.boq === "number" ? `, which put it on the BOQ, version ${m.boq}` : ""}`;
+      if (m.flag) return `said yes to it on the presentation ${quoted(m.presentation)}`;
+      return `approved it on the presentation ${quoted(m.presentation)}${typeof m.boq === "number" ? `, which put it on the BOQ, version ${m.boq}` : ""}`;
+    case "rejected":
+      if (m.flag) return `said no to it on the presentation ${quoted(m.presentation)}`;
+      return `declined it on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
     case "updated": {
       if (typeof m.tracking === "string") return trackingText(type, m, code);
+      if (m.clientAnswer === "yes" || m.clientAnswer === "no") return `recorded that the client said ${m.clientAnswer} to it${code ? ` in ${code}` : ""}`;
+      if (m.clientAnswer === "cleared") return `cleared the client's answer recorded by the studio${code ? ` in ${code}` : ""}`;
+      if (m.approvalTakenBack) return `took the approval back${code ? ` in ${code}` : ""}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
+      if (typeof m.clientPrice === "string") return `set the client's price${code ? ` for ${code}` : ""} to ${formatMoney(m.clientPrice, typeof m.currency === "string" ? m.currency : "EUR")}${m.how === "markup" && typeof m.pct === "number" ? `, the supplier's price plus ${m.pct}%` : m.how === "retail" ? ", the retail price" : ""}`;
       if (m.setAside) return `set it aside${code ? ` in ${code}` : ""}, off the board and into the project's archive`;
       if (m.clientCleared) return `took back their answer on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
       if (typeof m.removedFromBoq === "number") return `took it off the BOQ${code ? ` of ${code}` : ""}, version ${m.removedFromBoq}`;

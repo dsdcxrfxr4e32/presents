@@ -11,16 +11,8 @@ import { notifyTeam } from "./notifications";
 
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 
-export const TRACKING = ["not_ordered", "ordered", "in_production", "in_transit", "delivered", "issue"] as const;
-export type Tracking = (typeof TRACKING)[number];
-
-export const TRACKING_LABEL: Record<Tracking, string> = {
-  not_ordered: "Not ordered", ordered: "Ordered", in_production: "In production", in_transit: "In transit", delivered: "Delivered", issue: "Issue",
-};
-export const TRACKING_PILL: Record<Tracking, string> = {
-  not_ordered: "pill pill-neutral", ordered: "pill pill-yellow", in_production: "pill pill-yellow", in_transit: "pill pill-yellow",
-  delivered: "pill pill-green", issue: "pill pill-red",
-};
+export * from "./tracking-labels";
+import { type Tracking } from "./tracking-labels";
 
 export type TrackingActor = { firmId: string; userId: string; label: string };
 
@@ -126,9 +118,9 @@ const EVENT: Partial<Record<Tracking, "ordered" | "shipped" | "delivered">> = { 
 
 /**
  * Saves one product's tracking. Only an active project's products change (spec 5.4); the product must be one the
- * project tracks. The product's timeline records the change, a shipment tells the team (tracking.item_shipped).
+ * project tracks, unless the caller says any product of the project may be ordered. The product's timeline records the change, a shipment tells the team (tracking.item_shipped).
  */
-export async function updateTracking(tx: Tx, a: TrackingActor, projectId: string, linkId: string, c: TrackingChange) {
+export async function updateTracking(tx: Tx, a: TrackingActor, projectId: string, linkId: string, c: TrackingChange, opts: { anyProduct?: boolean } = {}) {
   const [p] = await tx.select({ status: schema.projects.status })
     .from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
   if (!p) throw new TrackingRefused("missing");
@@ -138,7 +130,8 @@ export async function updateTracking(tx: Tx, a: TrackingActor, projectId: string
   const L = schema.projectLinks;
   const [link] = await tx.select().from(L).where(and(eq(L.id, linkId), eq(L.projectId, projectId))).for("update").limit(1);
   if (!link) throw new TrackingRefused("line_missing");
-  if (link.linkStatus !== "approved" && link.trackingStatus === "not_ordered") {
+  // From the board the studio may order a product before it is approved, after being asked (founder, 22 Dec 2026).
+  if (!opts.anyProduct && link.linkStatus !== "approved" && link.trackingStatus === "not_ordered") {
     const boq = await currentBoq(tx, projectId);
     const [on] = boq ? await tx.select({ id: schema.boqLines.id }).from(schema.boqLines)
       .where(and(eq(schema.boqLines.boqId, boq.id), eq(schema.boqLines.projectLinkId, linkId))).limit(1) : [];

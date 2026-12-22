@@ -27,6 +27,9 @@ const Studio = z.object({
   contactEmail: z.string().trim().max(120).transform((v) => v || null).pipe(z.string().email().nullable()),
   websiteUrl: optional(200),
   officeAddress: optional(300),
+  // "30", "32,5" or empty. Kept as a number of percent between 0 and 1000.
+  markup: z.string().trim().max(12).transform((v) => v.replace("%", "").replace(",", ".").trim())
+    .refine((v) => v === "" || (/^\d+(\.\d{1,2})?$/.test(v) && Number(v) <= 1000)).transform((v) => (v === "" ? null : Number(v).toFixed(2))),
 });
 
 /** The studio's name, logo, colour and contact details, as clients see them on new presentations (spec 4.7). */
@@ -34,11 +37,11 @@ export async function saveStudio(form: FormData) {
   const { firm } = await requireAdmin();
   const d = Studio.safeParse({
     name: form.get("name") ?? "", contactPhone: form.get("contactPhone") ?? "", contactEmail: form.get("contactEmail") ?? "",
-    websiteUrl: form.get("websiteUrl") ?? "", officeAddress: form.get("officeAddress") ?? "",
+    websiteUrl: form.get("websiteUrl") ?? "", officeAddress: form.get("officeAddress") ?? "", markup: form.get("markup") ?? "",
   });
   if (!d.success) {
     const field = String(d.error.issues[0]?.path[0] ?? "");
-    back(`error=${field === "contactEmail" ? "email" : field === "name" ? "name" : "details"}`);
+    back(`error=${field === "contactEmail" ? "email" : field === "name" ? "name" : field === "markup" ? "markup" : "details"}`);
   }
   const v = d.data!;
 
@@ -79,7 +82,7 @@ export async function saveStudio(form: FormData) {
 
   await withTenantContext(firm.id, (tx) => tx.update(schema.firms).set({
     name: v.name, contactPhone: v.contactPhone, contactEmail: v.contactEmail, websiteUrl: website, officeAddress: v.officeAddress,
-    brandPrimaryColor: color, ...(logo !== undefined ? { logoBlobUrl: logo } : {}), updatedAt: new Date(),
+    defaultMarkupPct: v.markup, brandPrimaryColor: color, ...(logo !== undefined ? { logoBlobUrl: logo } : {}), updatedAt: new Date(),
   }).where(eq(schema.firms.id, firm.id)));
   back("ok=saved");
 }

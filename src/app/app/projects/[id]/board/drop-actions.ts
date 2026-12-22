@@ -63,7 +63,7 @@ async function onto(tx: Tx, s: Session, card: Card, projectId: string, zoneId: s
   return {
     item: {
       linkId: link.id, cardId: card.id, title: card.title, brand: card.brand, imageUrl: card.primaryImageBlobUrl, quantity: "1",
-      currency: card.currency, clientPrice: card.clientPrice, publicPrice: card.publicPrice, supplierName: extra.supplierName, groupName: extra.groupName,
+      currency: card.currency, clientPrice: card.clientPrice, publicPrice: card.publicPrice, supplierName: extra.supplierName, groupName: extra.groupName, sourceUrl: card.sourceUrl,
     },
     placement: pl ? { id: pl.id, linkId: link.id, zoneId: pl.zoneId, x: null, y: null } : null,
   };

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import type { Permissions } from "./access";
 import { currentBoq } from "./boq";
@@ -34,10 +34,10 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
       .where(and(eq(L.projectId, p.id), inArray(L.linkStatus, [...LIVE_LINK]), isNull(schema.projectLinkZones.id)));
     stages.push({
       key: "products", label: "Products", href: `${base}/board`, headline: products ? n(products, "product", "products") : "None yet",
-      detail: !products ? "Paste a link or pick from the library" : unplaced ? `${unplaced} not in an area yet` : "All placed in areas",
+      detail: !products ? "Drop pictures or links on the board" : unplaced ? `${unplaced} not in an area yet` : "All placed in areas",
       tone: !products ? "act" : unplaced ? "waiting" : "done",
     });
-    if (!products && open && perms.capture.canCreate) steps.push({ rank: 10, text: "Add the first products to this project.", href: `/app/library/new?project=${p.id}`, action: "Add product" });
+    if (!products && open && perms.capture.canCreate) steps.push({ rank: 10, text: "Open the board and drop in pictures, links or products from the library.", href: `${base}/board`, action: "Open the board" });
   }
 
   let presented = 0;
@@ -54,10 +54,20 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
     const of = (d: string) => tally.find((x) => x.d === d)?.k ?? 0;
     stages.push({
       key: "presentations", label: "Client", href: `${base}/presentations`,
-      headline: !rows.length ? "Not presented yet" : pending ? `Waiting on ${n(pending, "answer", "answers")}` : `${of("approved")} approved`,
-      detail: !rows.length ? "Send the client a link to approve or decline" : `${of("approved")} approved · ${of("rejected")} declined · ${n(liveIds.length, "link", "links")} open`,
+      headline: !rows.length ? "Not presented yet" : pending ? `Waiting on ${n(pending, "answer", "answers")}` : `${of("approved")} yes`,
+      detail: !rows.length ? "Show the client any products and collect their answers" : `${of("approved")} yes · ${of("rejected")} no · ${n(liveIds.length, "link", "links")} open`,
       tone: !rows.length ? (products ? "act" : "quiet") : pending ? "waiting" : "done",
     });
+    // A yes is a flag: the product waits for the studio to approve it (founder, 22 Dec 2026).
+    if (open && perms.capture.canView) {
+      const F = schema.itemFlags;
+      const flags = await tx.select({ linkId: F.projectLinkId, kind: F.kind }).from(F).innerJoin(L, eq(L.id, F.projectLinkId))
+        .where(and(eq(F.projectId, p.id), inArray(L.linkStatus, ["dump", "active"]))).orderBy(desc(F.createdAt), desc(F.id));
+      const newest = new Map<string, string>();
+      for (const f of flags) if (!newest.has(f.linkId)) newest.set(f.linkId, f.kind);
+      const yes = [...newest.values()].filter((k) => k === "client_yes").length;
+      if (yes) steps.push({ rank: 25, text: `The client said yes to ${n(yes, "product", "products")}. Approve ${yes === 1 ? "it" : "them"} to put ${yes === 1 ? "it" : "them"} on the final list.`, href: `${base}/board`, action: "Open the board" });
+    }
     if (!rows.length && products && open && perms.presentations.canCreate) {
       steps.push({ rank: 40, text: "Nothing has gone to the client yet. Choose the products to present, with their prices.", href: `${base}/presentations/new`, action: "New presentation" });
     }
@@ -89,12 +99,12 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
     stages.push({
       key: "boq", label: "BOQ", href: `${base}/boq`,
       headline: !boq ? "Not started" : `Version ${boq.versionNumber}, ${boq.status === "draft" ? "draft" : "final"}`,
-      detail: !boq ? "Fills as the client approves products" : flagged ? `${n(flagged, "price", "prices")} to check` : n(boqLines.length, "line", "lines"),
+      detail: !boq ? "Fills as you approve products" : flagged ? `${n(flagged, "price", "prices")} to check` : n(boqLines.length, "line", "lines"),
       tone: !boq ? "quiet" : flagged ? "act" : boq.status === "final" ? "done" : "waiting",
     });
     if (flagged) steps.push({ rank: 30, text: `A newer quote changed ${n(flagged, "price", "prices")} on the BOQ. Choose which price each line keeps.`, href: `${base}/boq`, action: "Open the BOQ" });
     if (boq?.status === "draft" && boqLines.length && !flagged && p.status === "active" && perms.boq.canApprove) {
-      steps.push({ rank: 60, text: "When the draft BOQ is right, promote it to final. That closes the open client links and starts the orders.", href: `${base}/boq`, action: "Open the BOQ" });
+      steps.push({ rank: 60, text: "When the draft BOQ is right, promote it to final. That closes the open client links.", href: `${base}/boq`, action: "Open the BOQ" });
     }
   }
 
@@ -111,8 +121,8 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
       tone: !rows.length ? "quiet" : late ? "act" : delivered === rows.length ? "done" : "waiting",
     });
     if (late) steps.push({ rank: 15, text: `${n(late, "delivery is", "deliveries are")} past the expected date.`, href: `${base}/tracking`, action: "Open tracking" });
-    if (waiting && boq?.status === "final" && p.status === "active" && perms.tracking.canEdit) {
-      steps.push({ rank: 70, text: `The BOQ is final and ${n(waiting, "product is", "products are")} not ordered yet.`, href: `${base}/tracking`, action: "Open tracking" });
+    if (waiting && p.status === "active" && perms.tracking.canEdit) {
+      steps.push({ rank: 70, text: `${n(waiting, "approved product is", "approved products are")} not ordered yet. Each one can be ordered by itself.`, href: `${base}/tracking`, action: "Open tracking" });
     }
     if (rows.length && delivered === rows.length && p.status === "active") {
       steps.push({ rank: 80, text: "Everything is delivered. Mark the project completed when you are ready.", href: base, action: "" });

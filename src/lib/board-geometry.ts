@@ -1,3 +1,4 @@
+import type { Standing } from "./item-steps";
 /** Board geometry, in board units (one unit is one CSS pixel at 100% zoom). Pure, so the views share it. */
 
 export type Frame = { id: string; name: string; x: number; y: number; w: number; h: number };
@@ -5,8 +6,12 @@ export type Item = {
   linkId: string; cardId: string; title: string; brand: string | null; imageUrl: string | null;
   quantity: string; currency: string; clientPrice: string | null; publicPrice: string | null;
   supplierName: string | null; groupName: string | null;
+  /** The page the product came from, for the studio's own eyes only. */
+  sourceUrl?: string | null;
   /** An accepted AI alternative (spec 3.4.5): marked on its tile so it reads as the second option beside the original. */
   isAlternative?: boolean;
+  /** Where the product stands by itself: its step, the flags left on it, its cost and price. Missing on a product added a moment ago. */
+  standing?: Standing;
 };
 /** A product's spot inside one area's frame, relative to the frame's corner. Null x/y: not placed by hand yet. */
 export type Placement = { id: string; linkId: string; zoneId: string; x: number | null; y: number | null };

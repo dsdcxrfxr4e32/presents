@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { AltButton } from "./alt-button";
 import { carriesSomething } from "./drops";
+import { STEP_LABEL, STEP_PILL } from "@/lib/item-steps";
+import { standingTitle, stepOfItem, StepWord } from "./standing";
 import { useRouter } from "next/navigation";
 import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
@@ -49,7 +51,7 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside,
+  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, selected, onToggle, onChooseMany,
 }: {
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
@@ -65,6 +67,10 @@ export function CanvasView({
   /** Pictures, links or a library product dropped from outside the board; `zoneId` is the area under the pointer, if any. */
   onExternalDrop: (dt: DataTransfer, zoneId: string | null) => void;
   onSetAside: (linkId: string) => void;
+  /** The chosen products. A click on a product chooses it or lets it go; null when the person has nothing to do with a selection. */
+  selected: Set<string>;
+  onToggle: ((linkId: string) => void) | null;
+  onChooseMany: ((linkIds: string[]) => void) | null;
 }) {
   const router = useRouter();
   const reduce = useReducedMotion();
@@ -231,7 +237,7 @@ export function CanvasView({
       const rect = frameRect(frame);
       g = { kind: "resize", id: frame.id, sx: e.clientX, sy: e.clientY, start: { ...frame, w: rect.w, h: rect.h }, min: contentSize(rect.pos.values()) };
       setZones((zs) => zs.map((z) => (z.id === frame.id ? { ...z, w: rect.w, h: rect.h } : z)));
-    } else if (can.edit && tile && frame) {
+    } else if ((can.edit || onToggle) && tile && frame) {
       const at = frameRect(frame).pos.get(tile.dataset.placement ?? "");
       if (at) {
         const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
@@ -240,7 +246,7 @@ export function CanvasView({
           sx: e.clientX, sy: e.clientY, grab: { x: w.x - frame.x - at.x, y: w.y - frame.y - at.y }, active: false, lastX: e.clientX, tilt: 0,
         };
       }
-    } else if (can.edit && trayItem) {
+    } else if ((can.edit || onToggle) && trayItem) {
       g = { kind: "card", linkId: trayItem.dataset.link ?? "", from: null, sx: e.clientX, sy: e.clientY, grab: { x: TILE_W / 2, y: TILE_IMG_H / 2 }, active: false, lastX: e.clientX, tilt: 0 };
     } else if (can.edit && header && frame) {
       g = { kind: "frame", id: frame.id, sx: e.clientX, sy: e.clientY, start: frame, moved: false };
@@ -275,7 +281,7 @@ export function CanvasView({
         : z)));
     } else {
       if (!g.active) {
-        if (Math.hypot(dx, dy) < 4) return;
+        if (!can.edit || Math.hypot(dx, dy) < 4) return;
         g.active = true;
         e.currentTarget.setPointerCapture(e.pointerId);
         setDragging({ linkId: g.linkId, placementId: g.from?.placementId ?? null, zoneId: g.from?.zoneId ?? null, grab: g.grab, start: { x: e.clientX, y: e.clientY } });
@@ -298,7 +304,9 @@ export function CanvasView({
       if (now && (g.kind === "resize" || g.moved)) onFrameChanged(now, g.start);
       return;
     }
-    if (g.kind !== "card" || !g.active) return;
+    if (g.kind !== "card") return;
+    // A click that never became a drag chooses the product, or lets it go.
+    if (!g.active) { if (e.button === 0) onToggle?.(g.linkId); return; }
     const target = hitTarget(e.clientX, e.clientY);
     setDragging(null); setDrop(null); dropRef.current = null; setCopyHint(false);
     if (!target) return; // dropped on bare canvas: it goes back where it was
@@ -344,22 +352,28 @@ export function CanvasView({
         <aside ref={tray} aria-label="Products not in an area yet"
           className={`relative w-[260px] shrink-0 border-r border-hairline flex flex-col ${drop?.kind === "tray" ? "bg-hover" : "bg-surface/70"}`}>
           <div className="px-4 pt-4 pb-3 border-b border-hairline">
-            <h2 className="font-display text-[19px] leading-tight">Not in an area yet</h2>
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="font-display text-[19px] leading-tight">Not in an area yet</h2>
+              {onChooseMany && unsorted.length > 0 && (
+                <button type="button" className="text-[12px] text-ink-muted hover:text-ink underline underline-offset-4" data-choose-all="tray"
+                  onClick={() => onChooseMany(unsorted.map((it) => it.linkId))}>{unsorted.every((it) => selected.has(it.linkId)) ? "Let go" : "Choose all"}</button>
+              )}
+            </div>
             <p className="text-[12px] text-ink-muted mt-1">
               <span className="num">{unsorted.length}</span> {unsorted.length === 1 ? "product" : "products"}{unsorted.length && can.edit ? ". Drag one onto an area." : ""}
             </p>
           </div>
           <ul className="flex-1 overflow-y-auto p-2 space-y-0.5">
             {unsorted.map((it) => (
-              <li key={it.linkId} data-tray-item data-link={it.linkId}
-                className={`flex items-center gap-3 rounded-[10px] p-2 select-none hover:bg-hover ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId ? "opacity-35" : ""}`}
+              <li key={it.linkId} data-tray-item data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined}
+                className={`flex items-center gap-3 rounded-[10px] p-2 select-none hover:bg-hover ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId ? "opacity-35" : ""} ${selected.has(it.linkId) ? "bg-hover outline-2 -outline-offset-2 outline-[var(--ink-primary)]" : ""}`}
                 onDoubleClick={() => onOpen(it.cardId)}>
                 <span className="relative h-12 w-12 shrink-0 rounded-[8px] bg-matte overflow-hidden">
                   {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="96px" draggable={false} className="object-contain p-1 mix-blend-multiply pointer-events-none" />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13px] leading-snug truncate">{it.title}</span>
-                  <span className="block text-[12px] text-ink-muted truncate">{it.brand ?? "Brand not set"}</span>
+                  <span className="block text-[12px] text-ink-muted truncate"><StepWord item={it} /></span>
                 </span>
                 {can.findAlternatives && <AltButton projectId={projectId} linkId={it.linkId} title={it.title} back={`/app/projects/${projectId}/board`} className="tile-btn opacity-60 hover:opacity-100" />}
                 <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn opacity-60 hover:opacity-100">↗</Link>
@@ -396,7 +410,8 @@ export function CanvasView({
             <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} areasCount={areasCount}
               hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
               draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} altFor={can.findAlternatives ? projectId : null} projectId={projectId}
-              onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} onSetAside={can.setAside ? onSetAside : null} />
+              onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} onSetAside={can.setAside ? onSetAside : null}
+              selected={selected} onChooseMany={onChooseMany} />
           ))}
         </div>
 
@@ -438,13 +453,14 @@ export function CanvasView({
 }
 
 const FrameView = memo(function FrameView({
-  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onTakeOut, onOpen, onSetAside,
+  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onTakeOut, onOpen, onSetAside, selected, onChooseMany,
 }: {
   frame: Frame; list: Placement[]; items: Map<string, Item>; areasCount: Map<string, number>;
   hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
   canEdit: boolean; altFor: string | null; projectId: string;
   onRename: (zoneId: string, name: string) => void; onTakeOut: (linkId: string, zoneId: string) => void; onOpen: (cardId: string) => void;
   onSetAside: ((linkId: string) => void) | null;
+  selected: Set<string>; onChooseMany: ((linkIds: string[]) => void) | null;
 }) {
   const pos = useMemo(() => resolvePositions(frame.w, list), [frame.w, list]);
   const size = displaySize(frame, pos.values());
@@ -468,19 +484,23 @@ const FrameView = memo(function FrameView({
             {frame.name}
           </h2>
         )}
-        <span className="ml-auto pt-0.5 text-[11px] text-ink-muted num">{list.length || ""}</span>
+        {onChooseMany && list.length > 0 && !renaming && (
+          <button type="button" className="ml-auto pt-0.5 text-[11px] text-ink-muted hover:text-ink underline underline-offset-4" data-choose-all={frame.id}
+            onClick={() => onChooseMany(list.map((p) => p.linkId))}>{list.every((p) => selected.has(p.linkId)) ? "Let go" : "Choose all"}</button>
+        )}
+        <span className={`${onChooseMany && list.length > 0 && !renaming ? "" : "ml-auto "}pt-0.5 text-[11px] text-ink-muted num`}>{list.length || ""}</span>
       </div>
       {list.map((p) => {
         const item = items.get(p.linkId);
         const at = pos.get(p.id);
         if (!item || !at) return null;
         return (
-          <div key={p.id} data-tile data-placement={p.id} data-link={p.linkId}
+          <div key={p.id} data-tile data-placement={p.id} data-link={p.linkId} data-chosen={selected.has(p.linkId) || undefined}
             className={`group absolute ${canEdit ? "cursor-grab" : ""} ${draggingPlacement === p.id ? "opacity-30" : ""}`}
             style={{ left: at.x, top: at.y, width: TILE_W }}
             onPointerEnter={() => setHoverLink(p.linkId)} onPointerLeave={() => setHoverLink(null)}
             onDoubleClick={() => onOpen(item.cardId)}>
-            <TileFace item={item} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} />
+            <TileFace item={item} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} chosen={selected.has(p.linkId)} />
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
               <Link href={productHref(item.cardId, projectId, "board")} aria-label={`Open ${item.title}`} className="tile-btn">↗</Link>
@@ -511,11 +531,12 @@ const FrameView = memo(function FrameView({
 });
 
 /** The photo-print look of a product on the board (design reference 03): warm mat, soft shadow, quiet caption. */
-function TileFace({ item, count, highlighted = false, lifted = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean }) {
+function TileFace({ item, count, highlighted = false, lifted = false, chosen = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean }) {
   const qty = Number(item.quantity);
+  const step = stepOfItem(item);
   return (
     <>
-      <div className={`relative rounded-[12px] bg-matte overflow-hidden ${lifted ? "shadow-lift" : "shadow-card"} ${highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
+      <div className={`relative rounded-[12px] bg-matte overflow-hidden ${lifted ? "shadow-lift" : "shadow-card"} ${chosen ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
         style={{ height: TILE_IMG_H }}>
         {item.imageUrl ? (
           <Image src={item.imageUrl} alt="" fill sizes="296px" draggable={false} className="object-contain p-3 mix-blend-multiply pointer-events-none" />
@@ -528,6 +549,10 @@ function TileFace({ item, count, highlighted = false, lifted = false }: { item: 
             {count > 1 && <span className="rounded-full bg-surface/90 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary num">{count} areas</span>}
           </span>
         )}
+        <span className="absolute left-2 bottom-2 rounded-full bg-surface" title={standingTitle(item)}>
+          <span className={`pill ${STEP_PILL[step]}`} data-step={step}>{STEP_LABEL[step]}</span>
+        </span>
+        {chosen && <span className="absolute right-2 bottom-2 h-5 w-5 rounded-full bg-ink text-surface grid place-items-center text-[11px] leading-none" aria-hidden data-chosen-mark>✓</span>}
       </div>
       <p className="mt-2 text-[12.5px] leading-snug text-ink truncate">{item.title}</p>
       <p className="text-[11.5px] leading-snug text-ink-muted truncate">
