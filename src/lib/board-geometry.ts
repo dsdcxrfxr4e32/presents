@@ -148,11 +148,12 @@ export function freeSpot(rects: Rect[], near: Point): Point {
 
 /**
  * Areas never lie on top of each other (founder, 23 Dec 2026). Given every frame as it is drawn, returns the new
- * corner of each frame that has to move. The `anchor` (the frame just moved, resized or grown) stays where it is and
- * the others make room: each takes the shortest step that clears it, and a frame that still can't find room goes down.
+ * corner of each frame that has to move. The frame the person just moved (`yielding`) is the one that gives way: the
+ * areas already there stay where they are ("the something else should not move") and it takes the shortest step that
+ * clears them. With none named, the frames keep their reading order and a later one makes room for an earlier one.
  */
-export function settle(rects: (Rect & { id: string })[], anchor?: string | null): Map<string, Point> {
-  const order = [...rects].sort((a, b) => (a.id === anchor ? -1 : b.id === anchor ? 1 : 0) || a.y - b.y || a.x - b.x);
+export function settle(rects: (Rect & { id: string })[], yielding?: string | null): Map<string, Point> {
+  const order = [...rects].sort((a, b) => (a.id === yielding ? 1 : b.id === yielding ? -1 : 0) || a.y - b.y || a.x - b.x);
   const placed: Rect[] = [];
   const moved = new Map<string, Point>();
   const g = FRAME_GAP;
@@ -172,6 +173,29 @@ export function settle(rects: (Rect & { id: string })[], anchor?: string | null)
     if (r.x !== o.x || r.y !== o.y) moved.set(o.id, { x: r.x, y: r.y });
   }
   return moved;
+}
+
+/**
+ * A frame being resized stops at its neighbours: `next` with the borders that moved pulled back until it keeps the gap
+ * to every other frame. Null when that leaves no room (it then stays as it was).
+ */
+export function resizeWithin(before: Rect, next: Rect, others: Rect[]): Rect | null {
+  const g = FRAME_GAP;
+  let l = next.x, t = next.y, r = next.x + next.w, b = next.y + next.h;
+  const bl = before.x, bt = before.y, br = before.x + before.w, bb = before.y + before.h;
+  for (let i = 0; i < 2 * others.length + 2; i++) {
+    const o = others.find((o) => l < o.x + o.w + g && o.x < r + g && t < o.y + o.h + g && o.y < b + g);
+    if (!o) return { x: l, y: t, w: r - l, h: b - t };
+    // Only a border that moved outwards can be the one that reached the neighbour; the smallest pull-back wins.
+    const ways: [number, () => void][] = [];
+    if (r > br && o.x - g >= br) ways.push([r - (o.x - g), () => { r = o.x - g; }]);
+    if (l < bl && o.x + o.w + g <= bl) ways.push([o.x + o.w + g - l, () => { l = o.x + o.w + g; }]);
+    if (b > bb && o.y - g >= bb) ways.push([b - (o.y - g), () => { b = o.y - g; }]);
+    if (t < bt && o.y + o.h + g <= bt) ways.push([o.y + o.h + g - t, () => { t = o.y + o.h + g; }]);
+    if (!ways.length) return null;
+    ways.sort((x, y) => x[0] - y[0])[0][1]();
+  }
+  return null;
 }
 
 export const toWorld = (cam: Camera, sx: number, sy: number): Point => ({ x: (sx - cam.x) / cam.z, y: (sy - cam.y) / cam.z });

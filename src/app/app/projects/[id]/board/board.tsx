@@ -19,7 +19,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
 import {
-  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, reveal, settle, snap, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
+  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, resizeWithin, reveal, settle, snap, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "types" | "list";
@@ -172,11 +172,24 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
 
   /* ---------- changes ---------- */
 
-  // Areas never lie on top of each other: when one is moved, resized or grows with its products, the others make room.
+  // Areas never lie on top of each other. The areas already there stay put: one dropped onto another settles beside it,
+  // and one stretched towards another stops at it. Only an area that grows with its products pushes the ones after it.
   const [settleTick, setSettleTick] = useState(0);
   const anchor = useRef<string | null>(null);
-  const onFrameChanged = useCallback((next: Frame, before: Frame) => {
-    if (next.x === before.x && next.y === before.y && next.w === before.w && next.h === before.h) return;
+  const onFrameChanged = useCallback((moved: Frame, before: Frame) => {
+    if (moved.x === before.x && moved.y === before.y && moved.w === before.w && moved.h === before.h) return;
+    let next = moved;
+    if (moved.w !== before.w || moved.h !== before.h) {
+      // Stretched onto a neighbour: the neighbour stays, and this area stops beside it.
+      const { zones: zs, placements: ps } = latest.current;
+      const drawn = drawnRect(moved, ps);
+      const fit = resizeWithin(drawnRect(before, ps), drawn, zs.filter((z) => z.id !== moved.id).map((z) => drawnRect(z, ps)));
+      const kept = fit && { ...moved, ...fit };
+      // Pulled back so far that its products no longer fit: it stays as it was.
+      next = kept && drawnRect(kept, ps).w === fit.w && drawnRect(kept, ps).h === fit.h ? kept : fit && fit.w === drawn.w && fit.h === drawn.h ? moved : before;
+      if (next !== moved) setZones((now) => now.map((z) => (z.id === next.id ? next : z)));
+      if (next === before) return;
+    }
     run(() => saveFrame({ projectId: project.id, zoneId: next.id, x: next.x, y: next.y, w: next.w, h: next.h }),
       () => setZones((zs) => zs.map((z) => (z.id === before.id ? before : z))));
     anchor.current = next.id;
