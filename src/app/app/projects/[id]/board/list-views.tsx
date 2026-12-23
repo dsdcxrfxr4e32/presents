@@ -271,8 +271,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       product: (
         <span className="flex items-start gap-3 min-w-0">
           <Link href={productHref(it.cardId, projectId, "board")} title="Open the product" aria-label={`Open ${it.title}`} data-open-product
-            className="relative h-11 w-11 shrink-0 rounded-[8px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
-            {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="88px" className="object-contain p-1 mix-blend-multiply" />}
+            className="relative h-[88px] w-[88px] shrink-0 rounded-[10px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
+            {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className="object-contain p-1 mix-blend-multiply" />}
           </Link>
           <span className="min-w-0 flex-1 font-display text-[16px] leading-tight" data-title>
             {onEdit
@@ -406,7 +406,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const empty = zones.length === 0 && waiting === 0 ? noAreas : waiting > 0 ? "No product is in an area yet. On the canvas, drag the products into an area and they show here." : "Nothing here yet. Drop screenshots, photos or links anywhere on this page, and each one becomes a line.";
   const newLine = (zone: Frame, last: boolean) => onAddRow && (
     <form onSubmit={(e) => { e.preventDefault(); void addRow(); }} className="flex items-center gap-3">
-      <span aria-hidden className="h-8 w-11 shrink-0 grid place-items-center text-ink-muted text-[16px]">+</span>
+      <span aria-hidden className="h-8 w-[88px] shrink-0 grid place-items-center text-ink-muted text-[16px]">+</span>
       <input value={addingIn === zone.id ? adding : ""} onFocus={() => { if (addingIn !== zone.id) { setAddingIn(zone.id); setAdding(""); } }} onChange={(e) => { setAddingIn(zone.id); setAdding(e.target.value); }}
         disabled={addBusy} maxLength={2000} aria-label={`New line in ${zone.name}: type a name or paste a link`} enterKeyHint="done" data-add-row-in={zone.id}
         placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="h-8 max-md:h-11 flex-1 min-w-0 max-w-[520px] px-2 -mx-2 rounded-[8px] bg-transparent text-[13px] placeholder:text-ink-muted hover:bg-hover focus:bg-surface focus:outline-none focus:ring-1 focus:ring-[var(--border-strong)]" data-add-row-input />
