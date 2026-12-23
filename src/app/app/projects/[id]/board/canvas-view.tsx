@@ -14,7 +14,7 @@ import {
 } from "react";
 import type { Can } from "./board";
 import {
-  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, MIN_H, MIN_W, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, resolvePositions, toWorld, zoomAt,
+  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, MIN_H, MIN_W, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, resolvePositions, toWorld, zoomAt,
   type Camera, type Frame, type Item, type Placement, type Point,
 } from "@/lib/board-geometry";
 
@@ -292,11 +292,26 @@ export function CanvasView({
         g.moved = true;
         e.currentTarget.setPointerCapture(e.pointerId);
       }
-      setZones((zs) => zs.map((z) => (z.id === g.id ? { ...z, x: snap(g.start.x + dx / cam.z), y: snap(g.start.y + dy / cam.z) } : z)));
+      // It stops at its neighbours while it is dragged (founder, 23 Dec 2026): a step that would bring it closer than
+      // the gap is not taken, and it slides along the neighbour's side instead.
+      const want = { x: snap(g.start.x + dx / cam.z), y: snap(g.start.y + dy / cam.z) };
+      setZones((zs) => {
+        const me = zs.find((z) => z.id === g.id);
+        if (!me) return zs;
+        const size = frameRect(me), others = zs.filter((z) => z.id !== g.id).map(frameRect);
+        const free = (x: number, y: number) => !others.some((o) => x < o.x + o.w + FRAME_GAP && o.x < x + size.w + FRAME_GAP && y < o.y + o.h + FRAME_GAP && o.y < y + size.h + FRAME_GAP);
+        // An older board may hold it on top of another already: then it may move freely until it is clear.
+        const at = !free(me.x, me.y) || free(want.x, want.y) ? want : free(want.x, me.y) ? { x: want.x, y: me.y } : free(me.x, want.y) ? { x: me.x, y: want.y } : me;
+        return at.x === me.x && at.y === me.y ? zs : zs.map((z) => (z.id === g.id ? { ...z, x: at.x, y: at.y } : z));
+      });
     } else if (g.kind === "resize") {
-      setZones((zs) => zs.map((z) => (z.id === g.id
-        ? resized(g.start, g.edge, dx / cam.z, dy / cam.z, g.n)
-        : z)));
+      // A border stops at a neighbour too: the step that would cross the gap is not taken.
+      const want = resized(g.start, g.edge, dx / cam.z, dy / cam.z, g.n);
+      setZones((zs) => {
+        const fit = resizeWithin(g.start, want, zs.filter((z) => z.id !== g.id).map(frameRect));
+        const ok = fit && fit.w >= MIN_W && fit.h >= Math.max(MIN_H, heightFor(fit.w, g.n));
+        return ok ? zs.map((z) => (z.id === g.id ? { ...g.start, ...fit } : z)) : zs;
+      });
     } else {
       if (!g.active) {
         if (!can.edit || Math.hypot(dx, dy) < 4) return;
