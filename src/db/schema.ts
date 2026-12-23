@@ -325,6 +325,8 @@ export const projectLinks = pgTable("project_links", {
   whoOrders: whoOrders("who_orders").notNull().default("firm"),
   /** The studio's own note on this product in this project. Never on a client's or supplier's page. */
   notes: text("notes"),
+  /** Parts of this line a person should check, set when it was brought in from a studio's own sheet and something couldn't be read with certainty: name, area, price, link, client, quantity, cost. Cleared as each is looked at. */
+  checkFields: text("check_fields").array().notNull().default(sql`'{}'::text[]`),
   /** Set while the client's price is a rough estimate: the plus-or-minus percentage the studio gives it. Null for a real price. */
   priceRoughPct: numeric("price_rough_pct", { precision: 5, scale: 2 }),
   activeQuoteLineId: uuid("active_quote_line_id").references((): AnyPgColumn => quoteLines.id),

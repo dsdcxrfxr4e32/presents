@@ -15,6 +15,7 @@ FF&E procurement and client presentation platform for interior design firms. The
 - Never show a real firm or person name anywhere in the UI, emails, placeholders or sample data. Use neutral text such as "yourstudio".
 - No AI confidence scores anywhere; only per-field `needsHumanCheck` booleans.
 - The spec's zones are called "Areas" in the UI (founder decision, 20 Dec 2026): a project can be organised by room or by any other area, such as outdoor spaces or curtains. Keep the `zones` table and module names in code.
+- A studio's own Excel or CSV is read in the browser (`src/lib/sheet-read.ts`, `src/lib/sheet-map.ts`) and comes in one line at a time through `importLine` (`board/import-actions.ts`). No AI is used. A cell the sheet didn't say clearly is a field name in `project_links.check_fields` and shows as "Check" in the list; never a score.
 - Design tokens are in `src/app/globals.css` (spec 6.2). Use `.num` for every price, quantity and date.
 
 ## Commands

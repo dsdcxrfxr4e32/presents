@@ -268,7 +268,7 @@ export async function setAsideMany(input: z.input<typeof Base>): Promise<SelectR
 const ROW_FIELDS = ["title", "supplier", "cost", "price", "rough", "quantity", "link", "notes"] as const;
 export type RowField = (typeof ROW_FIELDS)[number];
 /** What the row shows after the edit. Only the cells that changed are present. */
-export type RowPatch = { title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; roughPct?: string | null };
+export type RowPatch = { checks?: string[]; title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; roughPct?: string | null };
 export type RowResult =
   | { ok: true; standing: Record<string, Standing>; row: RowPatch; note?: string }
   | { ok: false; error: string };
@@ -300,6 +300,12 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
       const now = new Date();
       const log = (meta: Record<string, unknown>) => logCard(tx, s, card.id, "updated", projectId, { row: field, ...meta });
       let note: string | undefined;
+      // A cell she typed over herself no longer needs checking.
+      const seen = field === "title" ? "name" : field === "rough" ? "price" : field;
+      if (l.checkFields.includes(seen)) {
+        row.checks = l.checkFields.filter((f) => f !== seen);
+        await tx.update(L).set({ checkFields: row.checks }).where(eq(L.id, l.id));
+      }
 
       if (field === "title") {
         if (!value) throw new Refused("A product needs a name.");

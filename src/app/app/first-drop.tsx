@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyHints, PasteSpot, useMac } from "./projects/[id]/board/empty-hints";
 import { carriesSomething, holdDrop, readDrop, readPaste, type Dropped } from "./projects/[id]/board/drops";
 import { startProject } from "./projects/new/actions";
+import { SHEET_ACCEPT } from "@/lib/sheet-read";
 
 /**
  * The first screen of a studio with no project yet (founder, 22 Dec 2026): no example and no form, only the two
@@ -15,6 +16,7 @@ export function FirstDrop() {
   const mac = useMac();
   const stage = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const sheetPicker = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [starting, setStarting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -23,7 +25,7 @@ export function FirstDrop() {
 
   const take = useCallback(async (d: Dropped) => {
     if (busy.current) return;
-    if (!d.files.length && !d.urls.length) { setNote("That wasn't a picture or a web link. Try a photo, a screenshot or a product's page address."); return; }
+    if (!d.files.length && !d.urls.length && !d.sheet) { setNote("That wasn't a picture, a web link or a sheet. Try a photo, a screenshot, a product's page address or your Excel file."); return; }
     busy.current = true;
     setStarting(true);
     setNote(null);
@@ -63,13 +65,15 @@ export function FirstDrop() {
         void readDrop(e.dataTransfer).then(take);
       }}>
       <div className="flex flex-col items-center gap-6">
-        <EmptyHints onPickPictures={() => picker.current?.click()} onTake={(d) => void take(d)} busy={starting ? "Starting your project…" : null} />
+        <EmptyHints onPickPictures={() => picker.current?.click()} onPickSheet={() => sheetPicker.current?.click()} onTake={(d) => void take(d)} busy={starting ? "Starting your project…" : null} />
         <p className="text-[13px] text-ink-secondary text-center" aria-live="polite" data-first-note>
           {note ?? <>This starts your first project. You can name it afterwards, or <Link href="/app/projects/new" className="underline underline-offset-4 hover:text-ink">set one up by hand</Link>.</>}
         </p>
       </div>
       <input ref={picker} type="file" accept="image/*" multiple hidden data-picture-input
         onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) void take({ files, urls: [], cardId: null }); }} />
+      <input ref={sheetPicker} type="file" accept={SHEET_ACCEPT} hidden data-sheet-input
+        onChange={(e) => { const sheet = e.target.files?.[0] ?? null; e.target.value = ""; if (sheet) void take({ files: [], urls: [], cardId: null, sheet }); }} />
       {spot && !starting && <PasteSpot mac={mac} onTake={(d) => void take(d)} onClose={() => setSpot(null)} className="absolute z-30" style={{ left: spot.x, top: spot.y }} />}
       {over && (
         <div className="pointer-events-none absolute inset-3 z-20 rounded-[20px] border-2 border-dashed border-[var(--ink-secondary)] bg-surface/40 grid place-items-end justify-center pb-8" data-drop-hint>

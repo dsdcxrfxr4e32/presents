@@ -52,7 +52,7 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures,
+  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
 }: {
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
@@ -69,6 +69,7 @@ export function CanvasView({
   onBackgroundClick: ((x: number, y: number) => void) | null;
   onTake: (d: Dropped) => void;
   onPickPictures: () => void;
+  onPickSheet: () => void;
   /** Pictures, links or a library product dropped from outside the board; `zoneId` is the area under the pointer, if any. */
   onExternalDrop: (dt: DataTransfer, zoneId: string | null) => void;
   onSetAside: (linkId: string) => void;
@@ -431,7 +432,7 @@ export function CanvasView({
         {blank && can.addProduct && (
           zones.length === 0 ? (
             <div className="absolute inset-0 grid place-items-center pointer-events-none p-6">
-              <div className="pointer-events-auto"><EmptyHints onPickPictures={onPickPictures} onTake={onTake} /></div>
+              <div className="pointer-events-auto"><EmptyHints onPickPictures={onPickPictures} onPickSheet={onPickSheet} onTake={onTake} /></div>
             </div>
           ) : (
             <div className="absolute inset-x-0 bottom-6 flex justify-center pointer-events-none px-6">

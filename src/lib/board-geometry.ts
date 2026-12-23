@@ -10,6 +10,8 @@ export type Item = {
   sourceUrl?: string | null;
   /** The studio's own note on this product in this project. */
   notes?: string | null;
+  /** Parts of the line to check after it came in from a sheet: name, area, price, link, client, quantity, cost. */
+  checks?: string[];
   /** The newest note the client wrote about this product on a link, in their own words. */
   clientNote?: { body: string; by: string; at: string; more: number } | null;
   /** Set while the price is a rough estimate: the plus-or-minus percentage. */
@@ -99,7 +101,20 @@ export function drawnRect(frame: Frame, placements: Placement[]): Rect {
 /** The tidy layout new projects start with: three areas across, one row under the next. */
 export const gridSlot = (i: number): Point => ({ x: (i % 3) * 520, y: Math.floor(i / 3) * 400 });
 
-const FRAME_GAP = 40;
+export const FRAME_GAP = 40;
+
+/** How tall a frame of this width is drawn when it holds `n` products in its tidy grid. */
+export function heightFor(width: number, n: number): number {
+  const cols = Math.max(1, Math.floor((width - 2 * PAD + GAP) / (TILE_W + GAP)));
+  return Math.max(MIN_H, HEADER_H + Math.ceil(n / cols) * (TILE_H + GAP) - GAP + PAD);
+}
+
+/** A frame for an area that arrives with `n` products at once: wide enough that it reads as a block, not a ribbon. */
+export function sizeFor(n: number): { w: number; h: number } {
+  const cols = clamp(Math.ceil(Math.sqrt(n * 1.2)), 2, 8);
+  const w = Math.max(NEW_W, 2 * PAD + cols * TILE_W + (cols - 1) * GAP);
+  return { w, h: Math.max(NEW_H, heightFor(w, n)) };
+}
 
 /**
  * Where a new frame goes so it never lands on another one. The candidates are the tidy grid slots and the spots

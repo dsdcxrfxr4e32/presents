@@ -11,6 +11,9 @@ import { createFrame, freshBoard, movePlacement, nameProject, placeProduct, putI
 import { addNamed, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, takeHeldDrop, type Dropped } from "./drops";
 import { PasteSpot, useMac } from "./empty-hints";
+import { ImportDialog } from "./import-dialog";
+import { clearCheck } from "./import-actions";
+import { SHEET_ACCEPT } from "@/lib/sheet-read";
 import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
@@ -79,6 +82,9 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const [over, setOver] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const picker = useRef<HTMLInputElement>(null);
+  const sheetPicker = useRef<HTMLInputElement>(null);
+  /** A studio's own sheet, waiting in the short review before it becomes lines. */
+  const [sheet, setSheet] = useState<File | null>(null);
   const busy = useRef(false);
   const [view, setView] = useState<View>(initialView);
   const [cam, setCam] = useState<Camera | null>(null);
@@ -275,11 +281,14 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     } catch { toast(OFFLINE); return false; }
   }, [project.id, toast]);
 
+  const seen = useRef<(linkId: string, field: string) => void>(() => {});
   /** One tap for what the client said. Taking back an answer the client gave on a link is theirs to do, so it stays. */
   const onAnswer = useCallback((linkId: string, answer: ClientAnswer | "clear") => {
     recordAnswer({ projectId: project.id, linkIds: [linkId], answer }).then((r) => {
       if (!r.ok) { toast("error" in r ? r.error : OFFLINE); return; }
       onActed(r);
+      // An answer she gives herself settles what the sheet left unclear.
+      if (answer !== "clear" && latest.current.items.find((it) => it.linkId === linkId)?.checks?.includes("client")) seen.current(linkId, "client");
       if (answer === "clear" && r.standing[linkId]?.client) toast("That answer came from the client on a link, so it stays.");
     }).catch(() => toast(OFFLINE));
   }, [onActed, project.id, toast]);
@@ -372,7 +381,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   /** Everything dropped, pasted or picked comes through here. `zoneId` is the area it was dropped in, if any. */
   const takeIn = useCallback(async (d: Dropped, zoneId: string | null) => {
     if (!can.addProduct) { toast("You don't have permission to add products to this project."); return; }
-    if (!d.cardId && !d.files.length && !d.urls.length) { toast("Drop pictures, a web link, or a product from the library."); return; }
+    if (d.sheet && !d.cardId) { setSheet(d.sheet); return; }
+    if (!d.cardId && !d.files.length && !d.urls.length) { toast("Drop pictures, a web link, your Excel sheet, or a product from the library."); return; }
     if (busy.current) { toast("Still adding the last ones. Drop these again in a moment."); return; }
     busy.current = true;
     const problems: string[] = [];
@@ -462,6 +472,23 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   }, []);
   const onTake = useCallback((d: Dropped) => { void takeIn(d, null); }, [takeIn]);
   const onPickPictures = useCallback(() => picker.current?.click(), []);
+  const onPickSheet = useCallback(() => sheetPicker.current?.click(), []);
+
+  /** The sheet's lines are in: show them at once, as the list they came from. */
+  const onSheetIn = useCallback(async () => {
+    setView("list");
+    try {
+      const r = await freshBoard({ projectId: project.id });
+      if (r.ok) { setZones(r.zones); setItems(r.items); setPlacements(r.placements); }
+    } catch { /* the board looks again by itself in a moment */ }
+  }, [project.id]);
+
+  /** She looked at a marked cell and it is right. */
+  const onSeen = useCallback((linkId: string, field: string) => {
+    setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, checks: (it.checks ?? []).filter((f) => f !== field) } : it)));
+    clearCheck({ projectId: project.id, linkId, field: field as Parameters<typeof clearCheck>[0]["field"] }).then((r) => { if (!r.ok) toast(r.error); }).catch(() => toast(OFFLINE));
+  }, [project.id, toast]);
+  seen.current = onSeen;
 
   /** No product yet: the board shows the canvas with its two hints and nothing that competes with them. */
   const blank = items.length === 0 && can.addProduct;
@@ -577,6 +604,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             <>
               {(!blank || hasLibrary) && <span className="hidden md:contents"><button type="button" className="btn-quiet" aria-pressed={library} onClick={() => setLibrary((v) => !v)} data-open-library>{blank ? "Bring from the library" : "Library"}</button></span>}
               {!blank && <button type="button" className="btn-quiet" onClick={() => picker.current?.click()} data-add-pictures>Add pictures</button>}
+              <input ref={sheetPicker} type="file" accept={SHEET_ACCEPT} hidden data-sheet-input
+                onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ""; if (f) setSheet(f); }} />
               <input ref={picker} type="file" accept="image/*" multiple hidden data-picture-input
                 onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void takeIn({ files, urls: [], cardId: null }, null); }} />
               {!blank && <span className="hidden md:contents"><Link href={`/app/library/new?project=${project.id}`} className="btn-primary min-h-[36px] text-[13px] px-4">Add product</Link></span>}
@@ -593,7 +622,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             can={can} cam={cam} setCam={setCam} viewport={viewport} fitSignal={fitSignal}
             onFrameChanged={onFrameChanged} onRename={onRename} onReposition={onReposition} onPlace={onPlace} onTakeOut={onTakeOut}
             onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside}
-            onBackgroundClick={blank ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures}
+            onBackgroundClick={blank ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           />
         )}
@@ -605,7 +634,9 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         )}
         {shown === "list" && <ListView zones={zones} items={items} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null}
           seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
-          onEdit={can.editRow ? onRowEdit : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers} />}
+          onEdit={can.editRow ? onRowEdit : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers}
+          onSeen={can.editRow ? onSeen : null} onPickSheet={can.addProduct ? onPickSheet : null} />}
+        {sheet && can.addProduct && <ImportDialog projectId={project.id} file={sheet} can={{ seeCost: can.seeCost }} onClose={() => setSheet(null)} onDone={() => void onSheetIn()} />}
         {choosing && <ActionBar projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} toast={toast} />}
         {library && can.addProduct && (
           <LibraryPanel projectId={project.id} added={fromLibrary} onClose={() => setLibrary(false)}

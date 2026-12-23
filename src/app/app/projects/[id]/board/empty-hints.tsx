@@ -56,8 +56,10 @@ export const useMac = () => {
  * things a designer can do right now, each with a small picture. Drag photos in, or click and paste a link.
  * Both pictures are also buttons, for the person who would rather click.
  */
-export function EmptyHints({ onPickPictures, onTake, compact = false, busy = null }: {
+export function EmptyHints({ onPickPictures, onPickSheet, onTake, compact = false, busy = null }: {
   onPickPictures: () => void;
+  /** A studio that already keeps the project in Excel can bring the sheet in as it is. One quiet line, below the two moves. */
+  onPickSheet?: () => void;
   onTake: (d: Dropped) => void;
   /** A slimmer version for a project that already has areas on its canvas. */
   compact?: boolean;
@@ -132,6 +134,11 @@ export function EmptyHints({ onPickPictures, onTake, compact = false, busy = nul
           <span className={sub}>{busy ?? <>Copy a product&rsquo;s page address, come back and press {mac ? "⌘V" : "Ctrl+V"}. The photo, name and price are read for you. A copied screenshot pastes the same way.</>}</span>
         )}
       </div>
+      {onPickSheet && !busy && (
+        <p className="basis-full text-center text-[13px] text-ink-secondary" data-hint-sheet>
+          Already keep this project in Excel? Drop the file here as it is, or <button type="button" className="underline underline-offset-4 hover:text-ink" onClick={onPickSheet} data-pick-sheet>choose it</button>.
+        </p>
+      )}
     </div>
   );
 }

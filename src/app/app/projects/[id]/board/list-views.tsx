@@ -162,7 +162,7 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
  * The project as one light list (founder, 22 Dec 2026): each line is a product's photo and name, then its area,
  * price, link, note and what the client said. Everything else sits under "More columns" or inside the product.
  */
-export function ListView({ zones, items, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers }: {
+export function ListView({ zones, items, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet }: {
   zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string; onSetAside: ((linkId: string) => void) | null;
   /** People who may see supplier prices also see each product's cost and profit here. */
   seeCost: boolean;
@@ -174,6 +174,10 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
   onArea: ((linkId: string, zoneId: string) => void) | null;
   onAddRow: ((text: string) => Promise<boolean>) | null;
   suppliers: string[];
+  /** A cell marked "Check" came from a sheet that didn't say it clearly. One click says it is right. */
+  onSeen: ((linkId: string, field: string) => void) | null;
+  /** Opens the file picker for a studio's own Excel sheet. */
+  onPickSheet: (() => void) | null;
 }) {
   const phone = usePhone();
   const [more, setMore] = useState(false);
@@ -236,6 +240,14 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
     const client = it.standing?.client ?? null;
     const qty = Number(it.quantity);
     const rough = it.clientPrice && it.roughPct ? Number(it.roughPct) : null;
+    const mark = (field: string, what: string) => (it.checks?.includes(field) ? (
+      <span className="block mt-1">
+        {onSeen
+          ? <button type="button" className="pill pill-yellow hover:opacity-80" data-check={field} onClick={() => onSeen(it.linkId, field)}
+              title={`The sheet didn't say ${what} clearly. Click when it is right, or change it.`} aria-label={`Check ${what} of ${it.title}. Click when it is right.`}>Check</button>
+          : <span className="pill pill-yellow" data-check={field} title={`The sheet didn't say ${what} clearly.`}>Check</span>}
+      </span>
+    ) : null);
     return {
       choose: onToggle && (
         <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={selected.has(it.linkId)} onChange={() => onToggle(it.linkId)} aria-label={`Choose ${it.title}`} data-choose />
@@ -250,6 +262,7 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
             {onEdit
               ? <EditCell {...cell(it, "title")} label="Name" value={it.title} placeholder="Name">{it.title}</EditCell>
               : <span className="block py-1">{it.title}</span>}
+            {mark("name", "the name")}
           </span>
         </span>
       ),
@@ -275,15 +288,16 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
           )}
         </>
       ) : <span className="block py-1">{areas.length ? areas.join(", ") : <span className="text-ink-muted">Not in an area yet</span>}</span>,
-      quantity: onEdit
+      areaCheck: mark("area", "the area"),
+      quantity: <>{onEdit
         ? <EditCell {...cell(it, "quantity")} label="Quantity" value={String(qty)} align={side} numeric placeholder="1">{qty}</EditCell>
-        : <span className="block py-1">{qty}</span>,
+        : <span className="block py-1">{qty}</span>}{mark("quantity", "the quantity")}</>,
       supplier: onEdit
         ? <EditCell {...cell(it, "supplier")} label="Supplier" value={it.supplierName ?? ""} listId="list-suppliers" placeholder="Add">{it.supplierName}</EditCell>
         : <span className="block py-1">{it.supplierName ?? <span className="text-ink-muted">Not set</span>}</span>,
-      cost: onEdit
+      cost: <>{onEdit
         ? <EditCell {...cell(it, "cost")} label="Supplier's price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
-        : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>,
+        : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}{mark("cost", "the supplier's price")}</>,
       price: (
         <>
           {onEdit
@@ -300,9 +314,11 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
             </button>
           )}
           {it.clientPrice && !onEdit && rough && <span className="block text-[11px] text-ink-muted">rough, ±{rough}%</span>}
+          {mark("price", "the price")}
         </>
       ),
       profit: profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}{Number(cost) > 0 && <span className="block text-[11px] text-ink-muted">{Math.round((profit / Number(cost)) * 100)}% on cost</span>}</> : "",
+      linkCheck: mark("link", "the link"),
       link: (
         <span className="flex items-start gap-1">
           <span className="min-w-0 flex-1 truncate">
@@ -336,6 +352,7 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
             <span className="block mt-1"><span className="pill pill-yellow whitespace-normal text-left" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span></span>
           )}
           {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[11px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
+          {mark("client", "what the client said")}
           {it.clientNote && (
             <span className="block mt-1.5 max-w-[240px] whitespace-normal text-[12px] leading-snug text-ink-secondary" data-client-note title={`${it.clientNote.by}, ${day(it.clientNote.at)}`}>
               <span className="line-clamp-3">&ldquo;{it.clientNote.body}&rdquo;</span>
@@ -367,6 +384,7 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
       <input value={adding} onChange={(e) => setAdding(e.target.value)} disabled={addBusy} maxLength={2000} aria-label="New line: type a name or paste a link" enterKeyHint="done"
         placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="input h-9 max-md:h-11 flex-1 min-w-0 max-w-[520px] text-[13px]" data-add-row-input />
       {addBusy && <span className="text-[12px] text-ink-muted">Adding…</span>}
+      {onPickSheet && !phone && !addBusy && <button type="button" className="text-[12px] text-ink-muted hover:text-ink underline underline-offset-4 whitespace-nowrap" onClick={onPickSheet} data-pick-sheet>or bring in an Excel sheet</button>}
     </form>
   );
   const totalText = <>Total{unpriced > 0 && <>. <span className="num">{unpriced}</span> {unpriced === 1 ? "product has" : "products have"} no price yet and {unpriced === 1 ? "is" : "are"} left out</>}</>;
@@ -391,9 +409,9 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
                   </div>
                   <dl className="mt-2 grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-0.5">
                     <dt className={label}>Client</dt><dd className="py-0.5" data-client-answer={c.answer}>{c.client}</dd>
-                    <dt className={label}>Area</dt><dd className="relative" data-areas>{c.area}</dd>
+                    <dt className={label}>Area</dt><dd className="relative" data-areas>{c.area}{c.areaCheck}</dd>
                     <dt className={label}>Price</dt><dd className="num" data-client-price>{c.price}</dd>
-                    <dt className={label}>Link</dt><dd data-source>{c.link}</dd>
+                    <dt className={label}>Link</dt><dd data-source>{c.link}{c.linkCheck}</dd>
                     <dt className={label}>Notes</dt><dd className="leading-snug" data-notes>{c.notes}</dd>
                     {more && <><dt className={label}>Quantity</dt><dd className="num" data-quantity>{c.quantity}</dd></>}
                     {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd></>}
@@ -457,13 +475,13 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
                   <tr key={it.linkId} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
                     <td className="px-4 py-2.5 min-w-[260px]">{c.product}</td>
-                    <td className="px-4 py-2.5 relative min-w-[130px]" data-areas>{c.area}</td>
+                    <td className="px-4 py-2.5 relative min-w-[130px]" data-areas>{c.area}{c.areaCheck}</td>
                     {more && <td className="px-4 py-2.5 text-right num w-[90px]" data-quantity>{c.quantity}</td>}
                     {more && <td className="px-4 py-2.5 min-w-[150px]" data-supplier>{c.supplier}</td>}
                     {more && seeCost && <td className="px-4 py-2.5 text-right num min-w-[120px]" data-cost>{c.cost}</td>}
                     <td className="px-4 py-2.5 text-right num min-w-[120px]" data-client-price>{c.price}</td>
                     {more && seeCost && <td className="px-4 py-3.5 text-right num whitespace-nowrap" data-profit>{c.profit}</td>}
-                    <td className="px-4 py-2.5 min-w-[150px] max-w-[220px]" data-source>{c.link}</td>
+                    <td className="px-4 py-2.5 min-w-[150px] max-w-[220px]" data-source>{c.link}{c.linkCheck}</td>
                     <td className="px-4 py-2.5 min-w-[200px] max-w-[320px] leading-snug" data-notes>{c.notes}</td>
                     <td className="px-4 py-2.5 whitespace-nowrap" data-client-answer={c.answer}>{c.client}</td>
                     {more && <td className="px-4 py-3.5">{c.type}</td>}

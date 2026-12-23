@@ -1,0 +1,1 @@
+ALTER TABLE "project_links" ADD COLUMN "check_fields" text[] DEFAULT '{}'::text[] NOT NULL;
