@@ -203,3 +203,8 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
   .tray-backdrop { animation: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
   .tray-panel { animation: none; }
 }
+
+/* Notification cards dropping under the bell. */
+@keyframes bubble-in { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }
+.bubble-in { animation: bubble-in 180ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .bubble-in { animation: none; } }

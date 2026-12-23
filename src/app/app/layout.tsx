@@ -13,6 +13,7 @@ import { desc, inArray, count } from "drizzle-orm";
 import { schema } from "@/db";
 import { UNNAMED_PROJECT } from "@/lib/projects";
 import { readSidePinned } from "@/lib/side";
+import { Bell } from "./bell";
 import { Shell, SideHide, SideProjects, SideShow } from "./shell";
 
 /** How many projects the left panel lists before it points to the full page. */
@@ -97,7 +98,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   return (
     <Shell initialPinned={await readSidePinned()} theme={theme} side={side}>
       <div className="flex-1 min-w-0">
-        <header className="relative h-14 border-b border-hairline bg-surface/70 backdrop-blur pl-3 md:pl-6 pr-16 md:pr-20 flex items-center gap-2">
+        <header className="relative z-30 h-14 border-b border-hairline bg-surface/70 backdrop-blur pl-3 md:pl-6 pr-16 md:pr-20 flex items-center gap-2">
           {/* On a phone the side menu folds into this button. */}
           <details className="md:hidden relative z-40" data-phone-menu>
             <summary className="list-none h-9 px-3 grid place-items-center rounded-[10px] border border-hairline bg-surface text-[13px] font-medium cursor-pointer [&::-webkit-details-marker]:hidden">Menu</summary>
@@ -109,17 +110,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
           </details>
           <SideShow />
           <CommandBar />
-          <Link href="/app/notifications" className="absolute right-5 top-1/2 -translate-y-1/2 h-9 w-9 grid place-items-center rounded-[10px] text-ink-secondary hover:text-ink hover:bg-hover"
-            aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} data-bell>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-            </svg>
-            {unread > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-ink text-ink-inverse text-[10px] font-semibold grid place-items-center num" data-unread-count>
-                {unread > 99 ? "99+" : unread}
-              </span>
-            )}
-          </Link>
+          <Bell unread={unread} />
         </header>
         <main className="p-4 md:p-8">{children}</main>
       </div>
