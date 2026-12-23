@@ -695,11 +695,13 @@ function TileFace({ item, count, highlighted = false, lifted = false, chosen = f
             <span className={`pill ${STEP_PILL[step]}`} data-step={step}>{STEP_LABEL[step]}</span>
           </span>
         )}
-        {chosen && <span className="absolute right-2 bottom-2 h-5 w-5 rounded-full bg-ink text-surface grid place-items-center text-[11px] leading-none" aria-hidden data-chosen-mark>✓</span>}
+        {/* How many the project needs, always in sight on the photo (founder, 24 Dec 2026). The stepper covers it under the pointer. */}
+        {qty > 1 && <span className="absolute right-2 bottom-2 h-6 min-w-[30px] px-2 rounded-full bg-ink text-surface inline-flex items-center justify-center text-[12px] font-semibold num" data-qty-badge aria-label={`${qty} pieces`}>× {qty}</span>}
+        {chosen && <span className={`absolute right-2 ${qty > 1 ? "bottom-10" : "bottom-2"} h-5 w-5 rounded-full bg-ink text-surface grid place-items-center text-[11px] leading-none`} aria-hidden data-chosen-mark>✓</span>}
       </div>
       <p className="mt-2 text-[12.5px] leading-snug text-ink truncate">{item.title}</p>
       <p className="text-[11.5px] leading-snug text-ink-muted truncate">
-        {qty > 1 && <span className="num">{qty} × </span>}{item.brand ?? ""}
+        {item.brand ?? ""}
       </p>
     </>
   );
