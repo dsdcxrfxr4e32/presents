@@ -6,9 +6,11 @@ import { asLink, readPaste, type Dropped } from "./drops";
  * The small field that appears where she clicked: Ctrl or ⌘ + V and the link (or a copied screenshot) is in.
  * Typing an address and pressing Enter does the same.
  */
-export function PasteSpot({ onTake, onClose, mac, className = "", style }: {
+export function PasteSpot({ onTake, onClose, onPickPictures, mac, className = "", style }: {
   onTake: (d: Dropped) => void;
   onClose: () => void;
+  /** Offers photos from her computer beside the field. */
+  onPickPictures?: () => void;
   mac: boolean;
   className?: string;
   style?: React.CSSProperties;
@@ -30,7 +32,7 @@ export function PasteSpot({ onTake, onClose, mac, className = "", style }: {
         placeholder={`Paste a link here (${mac ? "⌘V" : "Ctrl+V"})`}
         onChange={(e) => { setText(e.target.value); setWrong(false); }}
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } }}
-        onBlur={() => { if (!text.trim()) onClose(); }}
+        onBlur={(e) => { if (!text.trim() && !e.currentTarget.form?.contains(e.relatedTarget as Node | null)) onClose(); }}
         onPaste={(e) => {
           const d = readPaste(e.clipboardData);
           if (!d.files.length && !d.urls.length) return; // plain text goes into the field, for Enter
@@ -40,6 +42,12 @@ export function PasteSpot({ onTake, onClose, mac, className = "", style }: {
         }}
         className="input h-9 flex-1 min-w-0 text-[13px]" data-paste-input />
       <button className="btn-primary min-h-[36px] text-[13px] px-3.5" disabled={!text.trim()}>Add</button>
+      {onPickPictures && (
+        <button type="button" className="h-9 w-9 shrink-0 grid place-items-center rounded-[10px] text-ink-secondary hover:text-ink hover:bg-hover" data-paste-photos
+          title="Choose photos from your computer" aria-label="Choose photos from your computer" onClick={() => { onPickPictures(); onClose(); }}>
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><rect x="3.5" y="5" width="17" height="14" rx="3" /><circle cx="9" cy="10" r="1.6" fill="currentColor" stroke="none" /><path d="M5 17l5-5 3.5 3.5L16 13l3.5 4" strokeLinejoin="round" /></svg>
+        </button>
+      )}
       {wrong && <p role="alert" className="absolute left-2 top-full mt-1.5 rounded-[8px] bg-ink text-surface text-[12px] px-2.5 py-1">That doesn&rsquo;t look like a web link.</p>}
     </form>
   );

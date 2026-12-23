@@ -9,6 +9,14 @@ import { CommandBar } from "@/components/command-bar";
 import { readTheme, type Theme } from "@/lib/theme";
 import { isFounder } from "@/lib/platform";
 import { setTheme } from "./appearance-actions";
+import { desc, inArray, count } from "drizzle-orm";
+import { schema } from "@/db";
+import { UNNAMED_PROJECT } from "@/lib/projects";
+import { readSideClosed } from "@/lib/side";
+import { Shell, SideHide, SideProjects, SideShow } from "./shell";
+
+/** How many projects the left panel lists before it points to the full page. */
+const SIDE_PROJECTS = 30;
 
 const THEME_LABEL: Record<Theme, string> = { light: "Light", dark: "Dark", system: "Auto" };
 
@@ -25,15 +33,18 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const { user, firm } = session;
   const perms = await getPermissions(session);
   const seesQuotes = perms.quotes.canView || perms.rfq.canView;
-  const { unread, toSort } = await withTenantContext(firm.id, async (tx) => ({
+  const { unread, toSort, projects, open } = await withTenantContext(firm.id, async (tx) => ({
     unread: await unreadCount(tx, user.id),
     toSort: seesQuotes ? await repliesToSortCount(tx) : 0,
+    // The left panel lists the projects being worked on, the one touched last first. Finished ones stay on the Projects page.
+    projects: await tx.select({ id: schema.projects.id, name: schema.projects.name }).from(schema.projects)
+      .where(inArray(schema.projects.status, ["active", "upcoming"])).orderBy(desc(schema.projects.updatedAt)).limit(SIDE_PROJECTS),
+    open: (await tx.select({ n: count() }).from(schema.projects).where(inArray(schema.projects.status, ["active", "upcoming"])))[0]?.n ?? 0,
   }));
   const theme = await readTheme();
-  return (
-    <div className="min-h-screen md:flex" data-theme={theme}>
-      <aside className="hidden md:flex w-[232px] shrink-0 border-r border-hairline bg-surface flex-col">
-        <div className="h-14 px-4 flex items-center gap-2.5 border-b border-hairline">
+  const side = (
+      <aside className="hidden md:flex w-[232px] shrink-0 border-r border-hairline bg-surface flex-col md:sticky md:top-0 md:h-screen" data-side>
+        <div className="h-14 shrink-0 px-4 flex items-center gap-2.5 border-b border-hairline">
           {firm.logoBlobUrl ? (
             // The studio's logo usually carries its name, so it stands alone. In dark mode it sits on a light tile,
             // since most logos are dark on a transparent background.
@@ -45,8 +56,9 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
               <span className="font-display text-[19px] leading-none truncate">{firm.name}</span>
             </>
           )}
+          <SideHide />
         </div>
-        <nav className="p-2 flex-1 space-y-0.5">
+        <nav className="p-2 shrink-0 space-y-0.5">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className="flex items-center rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">
               <span className="flex-1">{n.label}</span>
@@ -63,7 +75,8 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
             <Link href="/app/platform" className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink" data-platform-link>Platform</Link>
           )}
         </nav>
-        <div className="p-3 border-t border-hairline">
+        <SideProjects projects={projects} more={Math.max(0, open - projects.length)} unnamed={UNNAMED_PROJECT} />
+        <div className="p-3 shrink-0 border-t border-hairline">
           <p className="text-sm font-medium truncate">{user.fullName}</p>
           <p className="text-xs text-ink-muted truncate">{user.email}</p>
           <form action={setTheme} className="mt-2.5">
@@ -80,6 +93,9 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
           <form action={signOut} className="mt-2"><button className="text-xs text-ink-secondary hover:text-ink underline underline-offset-4">Sign out</button></form>
         </div>
       </aside>
+  );
+  return (
+    <Shell initialClosed={await readSideClosed()} theme={theme} side={side}>
       <div className="flex-1 min-w-0">
         <header className="relative h-14 border-b border-hairline bg-surface/70 backdrop-blur pl-3 md:pl-6 pr-16 md:pr-20 flex items-center gap-2">
           {/* On a phone the side menu folds into this button. */}
@@ -91,6 +107,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
               <form action={signOut} className="border-t border-hairline mt-1 pt-1"><button className="w-full text-left rounded-[8px] px-3 py-2.5 text-sm text-ink-secondary hover:bg-hover hover:text-ink">Sign out</button></form>
             </nav>
           </details>
+          <SideShow />
           <CommandBar />
           <Link href="/app/notifications" className="absolute right-5 top-1/2 -translate-y-1/2 h-9 w-9 grid place-items-center rounded-[10px] text-ink-secondary hover:text-ink hover:bg-hover"
             aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} data-bell>
@@ -106,6 +123,6 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         </header>
         <main className="p-4 md:p-8">{children}</main>
       </div>
-    </div>
+    </Shell>
   );
 }

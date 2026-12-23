@@ -90,3 +90,8 @@ export function asLink(text: string): string | null {
 let held: Dropped | null = null;
 export const holdDrop = (d: Dropped) => { held = d; };
 export const takeHeldDrop = (): Dropped | null => { const d = held; held = null; return d; };
+
+// An area named on the first screen waits the same way for its project's board.
+let heldArea: string | null = null;
+export const holdArea = (name: string) => { heldArea = name; };
+export const takeHeldArea = (): string | null => { const n = heldArea; heldArea = null; return n; };

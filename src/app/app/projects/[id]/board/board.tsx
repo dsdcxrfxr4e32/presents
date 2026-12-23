@@ -9,8 +9,9 @@ import { ActionBar } from "./action-bar";
 import { editRow, recordAnswer, type RowField, type SelectResult } from "./select-actions";
 import { createFrame, freshBoard, movePlacement, nameProject, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { addNamed, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
-import { carriesSomething, readDrop, readPaste, takeHeldDrop, type Dropped } from "./drops";
-import { PasteSpot, useMac } from "./empty-hints";
+import { carriesSomething, readDrop, readPaste, takeHeldArea, takeHeldDrop, type Dropped } from "./drops";
+import { useMac } from "./empty-hints";
+import { AddSpot } from "./add-spot";
 import { ImportDialog } from "./import-dialog";
 import { clearCheck } from "./import-actions";
 import { SHEET_ACCEPT } from "@/lib/sheet-read";
@@ -18,7 +19,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
 import {
-  NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, reveal, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
+  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, reveal, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "types" | "list";
@@ -82,12 +83,20 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const [over, setOver] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const picker = useRef<HTMLInputElement>(null);
+  /** The area that photos chosen from the small question on the canvas go into. */
+  const pickInto = useRef<string | null>(null);
+  /** Where she clicked an empty spot: on the screen (for the small question), on the board (for a new area), and in which area. */
+  const [spot, setSpot] = useState<{ x: number; y: number; world: { x: number; y: number } | null; zoneId: string | null } | null>(null);
+  const spotRef = useRef(spot);
+  spotRef.current = spot;
   const sheetPicker = useRef<HTMLInputElement>(null);
   /** A studio's own sheet, waiting in the short review before it becomes lines. */
   const [sheet, setSheet] = useState<File | null>(null);
   const busy = useRef(false);
   const [view, setView] = useState<View>(initialView);
   const [cam, setCam] = useState<Camera | null>(null);
+  const camRef = useRef(cam);
+  camRef.current = cam;
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [naming, setNaming] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
@@ -452,7 +461,10 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       const d = readPaste(e.clipboardData);
       if (!d.files.length && !d.urls.length) return;
       e.preventDefault();
-      void takeIn(d, null);
+      // With the small question open, the paste answers it: the product goes where she clicked.
+      const into = spotRef.current?.zoneId ?? null;
+      setSpot(null);
+      void takeIn(d, into);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
@@ -495,13 +507,21 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const shown: View = blank ? "canvas" : view;
   const mac = useMac();
   const stage = useRef<HTMLDivElement>(null);
-  const [spot, setSpot] = useState<{ x: number; y: number } | null>(null);
-  const onBackgroundClick = useCallback((x: number, y: number) => {
+  const openAtPress = useRef(false);
+  const closeSpot = useCallback(() => setSpot(null), []);
+  const onBackgroundClick = useCallback((x: number, y: number, zoneId: string | null) => {
+    // The click that puts the question away doesn't ask it again somewhere else.
+    if (openAtPress.current) { openAtPress.current = false; return; }
     const r = stage.current?.getBoundingClientRect();
+    const v = viewport.current?.getBoundingClientRect();
+    const c = camRef.current;
     if (!r) return;
-    setSpot({ x: Math.max(12, Math.min(x - r.left - 20, r.width - 352)), y: Math.max(12, Math.min(y - r.top - 22, r.height - 64)) });
-  }, []);
-  useEffect(() => { if (!blank) setSpot(null); }, [blank]);
+    setSpot({
+      x: Math.max(12, Math.min(x - r.left - 20, r.width - 352)), y: Math.max(12, Math.min(y - r.top - 22, r.height - 128)),
+      world: v && c ? toWorld(c, x - v.left, y - v.top) : null, zoneId: can.edit ? zoneId : null,
+    });
+  }, [can.edit]);
+  useEffect(() => { if (shown !== "canvas") setSpot(null); }, [shown]);
 
   const [name, setName] = useState(project.name);
   const [renaming, setRenaming] = useState(false);
@@ -515,7 +535,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     void nameProject({ projectId: project.id, name: next }).then((r) => { if (!r.ok) { setName(before); toast(r.error); } });
   };
 
-  const addArea = (raw: string) => {
+  /** Adds an area. From a click on the canvas it goes where she clicked; from the button, to the middle of the screen. */
+  const addArea = (raw: string, at?: { x: number; y: number } | null) => {
     const name = raw.trim().slice(0, 120);
     setNaming(false);
     if (!name) return;
@@ -524,15 +545,24 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     const rects = zones.map((z) => drawnRect(z, placements));
     // Aim for the middle of the screen; from the Areas view, which has no canvas, aim beside the last area.
     const last = rects[rects.length - 1];
-    const near = el && cam ? toWorld(cam, el.clientWidth / 2, el.clientHeight / 2)
-      : last ? { x: last.x + last.w / 2, y: last.y + last.h / 2 } : { x: NEW_W / 2, y: NEW_H / 2 };
-    const spot = freeSpot(rects, near);
+    const near = at ?? (el && cam ? toWorld(cam, el.clientWidth / 2, el.clientHeight / 2)
+      : last ? { x: last.x + last.w / 2, y: last.y + last.h / 2 } : { x: NEW_W / 2, y: NEW_H / 2 });
+    // Its corner sits where she clicked when there is room; otherwise it goes to the nearest free place.
+    const corner = at ? { x: Math.round(at.x - 24), y: Math.round(at.y - 24) } : null;
+    const m = FRAME_GAP - 1;
+    const fits = corner && !rects.some((r) => corner.x - m < r.x + r.w && r.x < corner.x + NEW_W + m && corner.y - m < r.y + r.h && r.y < corner.y + NEW_H + m);
+    const spot = fits ? corner : freeSpot(rects, near);
     const frame: Frame = { id: uuidv7(), name, x: spot.x, y: spot.y, w: NEW_W, h: NEW_H };
     setZones((zs) => [...zs, frame]);
     if (el && cam) setCam(reveal(cam, frame, el.clientWidth, el.clientHeight));
     run(() => createFrame({ projectId: project.id, zoneId: frame.id, name, x: frame.x, y: frame.y }),
       () => setZones((zs) => zs.filter((z) => z.id !== frame.id)));
   };
+
+  // An area named on the studio's first screen started this project; it was held for this board.
+  const addAreaRef = useRef(addArea);
+  addAreaRef.current = addArea;
+  useEffect(() => { const n = takeHeldArea(); if (n) addAreaRef.current(n); }, []);
 
   /* ---------- zoom controls ---------- */
 
@@ -607,14 +637,14 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
               <input ref={sheetPicker} type="file" accept={SHEET_ACCEPT} hidden data-sheet-input
                 onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ""; if (f) setSheet(f); }} />
               <input ref={picker} type="file" accept="image/*" multiple hidden data-picture-input
-                onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void takeIn({ files, urls: [], cardId: null }, null); }} />
+                onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; const into = pickInto.current; pickInto.current = null; if (files.length) void takeIn({ files, urls: [], cardId: null }, into); }} />
               {!blank && <span className="hidden md:contents"><Link href={`/app/library/new?project=${project.id}`} className="btn-primary min-h-[36px] text-[13px] px-4">Add product</Link></span>}
             </>
           )}
         </div>
       </header>
 
-      <div ref={stage} className="flex-1 min-h-0 relative">
+      <div ref={stage} className="flex-1 min-h-0 relative" onPointerDownCapture={() => { openAtPress.current = spotRef.current != null; }}>
         {shown === "canvas" && (
           <CanvasView
             projectId={project.id}
@@ -622,11 +652,15 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             can={can} cam={cam} setCam={setCam} viewport={viewport} fitSignal={fitSignal}
             onFrameChanged={onFrameChanged} onRename={onRename} onReposition={onReposition} onPlace={onPlace} onTakeOut={onTakeOut}
             onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside}
-            onBackgroundClick={blank ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
+            onBackgroundClick={can.addProduct || can.createArea ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           />
         )}
-        {spot && blank && <PasteSpot mac={mac} onTake={onTake} onClose={() => setSpot(null)} className="absolute z-30" style={{ left: spot.x, top: spot.y }} />}
+        {spot && shown === "canvas" && (
+          <AddSpot at={spot} mac={mac} product={can.addProduct} area={can.createArea} areaName={spot.zoneId ? zones.find((z) => z.id === spot.zoneId)?.name : null}
+            onTake={(d) => void takeIn(d, spot.zoneId)} onArea={(n) => addArea(n, spot.world)} onClose={closeSpot}
+            onPickPictures={() => { pickInto.current = spot.zoneId; picker.current?.click(); }} />
+        )}
         {(shown === "areas" || shown === "types") && (
           <GridView by={shown === "areas" ? "area" : "type"} zones={zones} items={items} placements={placements} projectId={project.id}
             canAdd={can.addProduct} onSetAside={can.setAside ? onSetAside : null}

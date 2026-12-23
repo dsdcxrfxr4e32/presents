@@ -21,7 +21,7 @@ import {
 type Target = { kind: "tray" } | { kind: "frame"; id: string } | null;
 type Dragging = { linkId: string; placementId: string | null; zoneId: string | null; grab: Point; start: Point };
 type Gesture =
-  | { kind: "pan"; sx: number; sy: number; cam: Camera; bare?: boolean }
+  | { kind: "pan"; sx: number; sy: number; cam: Camera; /** A plain click here asks what to add: on bare canvas (null) or inside an area. */ spot?: { zoneId: string | null } }
   | { kind: "frame"; id: string; sx: number; sy: number; start: Frame; moved: boolean }
   | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; min: { w: number; h: number } }
   | { kind: "card"; linkId: string; from: { zoneId: string; placementId: string } | null; sx: number; sy: number; grab: Point; active: boolean; lastX: number; tilt: number };
@@ -67,8 +67,8 @@ export function CanvasView({
   onPlace: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean) => void;
   onTakeOut: (linkId: string, zoneId: string) => void;
   onAddArea: () => void;
-  /** A plain click on bare canvas, in page coordinates. Only an empty project listens. */
-  onBackgroundClick: ((x: number, y: number) => void) | null;
+  /** A plain click on an empty spot, in page coordinates, with the area it fell in, if any. */
+  onBackgroundClick: ((x: number, y: number, zoneId: string | null) => void) | null;
   onTake: (d: Dropped) => void;
   onPickPictures: () => void;
   onPickSheet: () => void;
@@ -269,7 +269,7 @@ export function CanvasView({
     } else if (can.edit && header && frame) {
       g = { kind: "frame", id: frame.id, sx: e.clientX, sy: e.clientY, start: frame, moved: false };
     } else if (inViewport && !tile) {
-      g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam, bare: !frameEl && e.button === 0 };
+      g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam, spot: e.button === 0 && !header && !resize ? { zoneId: frame?.id ?? null } : undefined };
     }
     if (!g) return;
     gesture.current = g;
@@ -323,7 +323,7 @@ export function CanvasView({
       return;
     }
     if (g.kind === "pan") {
-      if (g.bare && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 4) onBackgroundClick?.(e.clientX, e.clientY);
+      if (g.spot && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 4) onBackgroundClick?.(e.clientX, e.clientY, g.spot.zoneId);
       return;
     }
     // A click that never became a drag chooses the product, or lets it go.
@@ -471,7 +471,8 @@ export function CanvasView({
         {zones.length > 0 && !blank && (
           <p className="pointer-events-none absolute left-4 bottom-3 max-w-[640px] text-[11px] leading-relaxed text-ink-muted">
             Scroll or pinch to zoom in and out. Drag the background to move around.
-            {can.addProduct && " Drop or paste pictures and web links anywhere to add them."}
+            {(can.addProduct || can.createArea) && ` Click an empty spot to add ${can.addProduct ? "a product" : ""}${can.addProduct && can.createArea ? " or " : ""}${can.createArea ? "an area" : ""}.`}
+            {can.addProduct && " Drop or paste pictures and web links anywhere."}
             {can.edit && " Drag an area by its title. Hold Option (⌥) on a Mac, or Alt on Windows, as you drop a product to put it in a second area too."}
           </p>
         )}
