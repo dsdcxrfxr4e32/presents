@@ -1,3 +1,4 @@
+import { EscapeBack } from "@/components/escape-back";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -132,6 +133,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   return (
     <div className="max-w-[1180px] space-y-6">
       <div className="flex items-center gap-3">
+        {cameFrom && <EscapeBack href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} />}
         {cameFrom && <Link href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} className="text-xs text-ink-muted hover:text-ink" data-back-to-project>← {cameFrom.code} {cameFrom.name}</Link>}
         <Link href={archived ? "/app/library?view=archive" : "/app/library"} className="text-xs text-ink-muted hover:text-ink">{cameFrom ? "" : "← "}{archived ? "Office archive" : "Library"}</Link>
         {pickFor && <Link href={`/app/projects/${pickFor.id}`} className="text-xs text-ink-muted hover:text-ink">← {pickFor.code} {pickFor.name}</Link>}

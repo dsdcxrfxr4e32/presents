@@ -433,10 +433,6 @@ export function CanvasView({
                 <TileFace item={it} count={0} loose />
                 <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                   <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn">↗</Link>
-                  {can.setAside && (
-                    <button type="button" aria-label={`Set ${it.title} aside`} title="Set aside: off the board, kept in the archive"
-                      onClick={() => onSetAside(it.linkId)} className="tile-btn" data-set-aside>⊘</button>
-                  )}
                 </div>
               </div>
             );
@@ -495,7 +491,7 @@ export function CanvasView({
 }
 
 const FrameView = memo(function FrameView({
-  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onOpen, onSetAside, onQty, act, setAct, onDelete, onDuplicate, selected, onChooseMany,
+  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onOpen, onQty, act, setAct, onDelete, onDuplicate, selected, onChooseMany,
 }: {
   frame: Frame; list: Placement[]; items: Map<string, Item>; areasCount: Map<string, number>;
   hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
@@ -554,10 +550,6 @@ const FrameView = memo(function FrameView({
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
               <Link href={productHref(item.cardId, projectId, "board")} aria-label={`Open ${item.title}`} className="tile-btn">↗</Link>
-              {onSetAside && (
-                <button type="button" aria-label={`Set ${item.title} aside`} title="Set aside: off the board, kept in the archive"
-                  onClick={() => onSetAside(p.linkId)} className="tile-btn" data-set-aside>⊘</button>
-              )}
             </div>
           </div>
         );
