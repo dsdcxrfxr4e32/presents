@@ -260,7 +260,7 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
           </Link>
           <span className="min-w-0 flex-1 font-display text-[16px] leading-tight" data-title>
             {onEdit
-              ? <EditCell {...cell(it, "title")} label="Name" value={it.title} placeholder="Name">{it.title}</EditCell>
+              ? <EditCell {...cell(it, "title")} label="Name" value={it.title} placeholder="Name">{!more && Number(it.quantity) > 1 && <span className="num text-ink-muted" data-row-qty>{Number(it.quantity)} × </span>}{it.title}</EditCell>
               : <span className="block py-1">{it.title}</span>}
             {mark("name", "the name")}
           </span>
