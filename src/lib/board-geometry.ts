@@ -142,6 +142,33 @@ export function freeSpot(rects: Rect[], near: Point): Point {
   return { x: Math.round(best.x), y: Math.round(best.y) };
 }
 
+/**
+ * Areas never lie on top of each other (founder, 23 Dec 2026). Given every frame as it is drawn, returns the new
+ * corner of each frame that has to move. The `anchor` (the frame just moved, resized or grown) stays where it is and
+ * the others make room: each takes the shortest step that clears it, and a frame that still can't find room goes down.
+ */
+export function settle(rects: (Rect & { id: string })[], anchor?: string | null): Map<string, Point> {
+  const order = [...rects].sort((a, b) => (a.id === anchor ? -1 : b.id === anchor ? 1 : 0) || a.y - b.y || a.x - b.x);
+  const placed: Rect[] = [];
+  const moved = new Map<string, Point>();
+  const g = FRAME_GAP;
+  const hit = (r: Rect) => placed.find((p) => r.x < p.x + p.w + g && p.x < r.x + r.w + g && r.y < p.y + p.h + g && p.y < r.y + r.h + g);
+  for (const o of order) {
+    const r = { x: o.x, y: o.y, w: o.w, h: o.h };
+    for (let i = 0; i < 60; i++) {
+      const p = hit(r);
+      if (!p) break;
+      const right = p.x + p.w + g - r.x, down = p.y + p.h + g - r.y, left = r.x + r.w + g - p.x, up = r.y + r.h + g - p.y;
+      // The first tries take the shortest way out, whichever side that is; after that only right or down, which always ends.
+      const step = i < 12 ? Math.min(right, down, left, up) : Math.min(right, down);
+      if (step === down) r.y += down; else if (step === right) r.x += right; else if (step === up) r.y -= up; else r.x -= left;
+    }
+    placed.push(r);
+    if (r.x !== o.x || r.y !== o.y) moved.set(o.id, { x: Math.round(r.x), y: Math.round(r.y) });
+  }
+  return moved;
+}
+
 export const toWorld = (cam: Camera, sx: number, sy: number): Point => ({ x: (sx - cam.x) / cam.z, y: (sy - cam.y) / cam.z });
 
 /** The camera unchanged if `rect` is already in view; otherwise one centred on it, zoomed out only if it must be. */

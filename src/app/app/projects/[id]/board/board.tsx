@@ -19,7 +19,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
 import {
-  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, reveal, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
+  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, reveal, settle, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "types" | "list";
@@ -172,11 +172,30 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
 
   /* ---------- changes ---------- */
 
+  // Areas never lie on top of each other: when one is moved, resized or grows with its products, the others make room.
+  const [settleTick, setSettleTick] = useState(0);
+  const anchor = useRef<string | null>(null);
   const onFrameChanged = useCallback((next: Frame, before: Frame) => {
     if (next.x === before.x && next.y === before.y && next.w === before.w && next.h === before.h) return;
     run(() => saveFrame({ projectId: project.id, zoneId: next.id, x: next.x, y: next.y, w: next.w, h: next.h }),
       () => setZones((zs) => zs.map((z) => (z.id === before.id ? before : z))));
+    anchor.current = next.id;
+    setSettleTick((n) => n + 1);
   }, [project.id, run]);
+  useEffect(() => {
+    if (!can.edit) return;
+    const { zones: zs, placements: ps } = latest.current;
+    const fixed = anchor.current;
+    anchor.current = null;
+    const moves = settle(zs.map((z) => ({ id: z.id, ...drawnRect(z, ps) })), fixed);
+    if (!moves.size) return;
+    setZones((now) => now.map((z) => { const m = moves.get(z.id); return m ? { ...z, x: m.x, y: m.y } : z; }));
+    for (const z of zs) {
+      const m = moves.get(z.id);
+      if (m) run(() => saveFrame({ projectId: project.id, zoneId: z.id, x: m.x, y: m.y, w: z.w, h: z.h }), () => setZones((now) => now.map((n) => (n.id === z.id ? { ...n, x: z.x, y: z.y } : n))));
+    }
+    // `latest` is read on purpose: this runs after a frame change or a change of products, never while a frame is being dragged.
+  }, [settleTick, placements, zones.length, can.edit, project.id, run]);
 
   const onRename = useCallback((zoneId: string, name: string) => {
     const clean = name.trim().slice(0, 120);
