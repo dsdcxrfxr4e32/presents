@@ -14,7 +14,7 @@ import {
 } from "react";
 import type { Can } from "./board";
 import {
-  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, clampInside, contentSize, displaySize, fitCamera, resolvePositions, toWorld, zoomAt,
+  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, MIN_H, MIN_W, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, resolvePositions, toWorld, zoomAt,
   type Camera, type Frame, type Item, type Placement, type Point,
 } from "@/lib/board-geometry";
 
@@ -23,7 +23,7 @@ type Dragging = { linkId: string; placementId: string | null; zoneId: string | n
 type Gesture =
   | { kind: "pan"; sx: number; sy: number; cam: Camera; /** A plain click here asks what to add: on bare canvas (null) or inside an area. */ spot?: { zoneId: string | null } }
   | { kind: "frame"; id: string; sx: number; sy: number; start: Frame; moved: boolean }
-  | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; min: { w: number; h: number }; /** Which borders move: any of n, s, e, w. */ edge: string }
+  | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; /** How many products it holds: it never gets shorter than their grid needs. */ n: number; /** Which borders move: any of n, s, e, w. */ edge: string }
   | { kind: "card"; linkId: string; from: { zoneId: string; placementId: string } | null; sx: number; sy: number; grab: Point; active: boolean; lastX: number; tilt: number };
 
 const EMPTY: Placement[] = [];
@@ -54,7 +54,7 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onReposition, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
+  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
 }: {
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
@@ -63,8 +63,8 @@ export function CanvasView({
   viewport: RefObject<HTMLDivElement | null>; fitSignal: number;
   onFrameChanged: (next: Frame, before: Frame) => void;
   onRename: (zoneId: string, name: string) => void;
-  onReposition: (placementId: string, x: number, y: number) => void;
-  onPlace: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean) => void;
+  onArrange: (zoneId: string, placementIds: string[]) => void;
+  onPlace: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number) => void;
   onTakeOut: (linkId: string, zoneId: string) => void;
   onAddArea: () => void;
   /** A plain click on an empty spot, in page coordinates, with the area it fell in, if any. */
@@ -253,7 +253,7 @@ export function CanvasView({
       if (inViewport) g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam };
     } else if (can.edit && resize && frame) {
       const rect = frameRect(frame);
-      g = { kind: "resize", id: frame.id, sx: e.clientX, sy: e.clientY, start: { ...frame, w: rect.w, h: rect.h }, min: contentSize(rect.pos.values()), edge: resize.dataset.resize || "se" };
+      g = { kind: "resize", id: frame.id, sx: e.clientX, sy: e.clientY, start: { ...frame, w: rect.w, h: rect.h }, n: rect.pos.size, edge: resize.dataset.resize || "se" };
       setZones((zs) => zs.map((z) => (z.id === frame.id ? { ...z, w: rect.w, h: rect.h } : z)));
     } else if ((can.edit || onToggle) && tile && frame) {
       const at = frameRect(frame).pos.get(tile.dataset.placement ?? "");
@@ -295,7 +295,7 @@ export function CanvasView({
       setZones((zs) => zs.map((z) => (z.id === g.id ? { ...z, x: Math.round(g.start.x + dx / cam.z), y: Math.round(g.start.y + dy / cam.z) } : z)));
     } else if (g.kind === "resize") {
       setZones((zs) => zs.map((z) => (z.id === g.id
-        ? resized(g.start, g.edge, dx / cam.z, dy / cam.z, g.min)
+        ? resized(g.start, g.edge, dx / cam.z, dy / cam.z, g.n)
         : z)));
     } else {
       if (!g.active) {
@@ -341,8 +341,11 @@ export function CanvasView({
     const r = el.getBoundingClientRect();
     const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
     const spot = clampInside({ x: w.x - frame.x - g.grab.x, y: w.y - frame.y - g.grab.y });
-    if (g.from && g.from.zoneId === frame.id) onReposition(g.from.placementId, spot.x, spot.y);
-    else onPlace(g.linkId, frame.id, g.from?.zoneId ?? null, spot.x, spot.y, e.altKey);
+    // Products always sit in a grid: a drop picks the place in line, and the others move along.
+    const line = gridOrder(byZone.get(frame.id) ?? EMPTY).filter((p) => p.linkId !== g.linkId).map((p) => p.id);
+    const at = dropIndex(frameRect(frame).w, spot, line.length);
+    if (g.from && g.from.zoneId === frame.id) { line.splice(at, 0, g.from.placementId); onArrange(frame.id, line); }
+    else onPlace(g.linkId, frame.id, g.from?.zoneId ?? null, spot.x, spot.y, e.altKey, at);
   };
 
   /** No product in the project yet: the canvas shows only how to bring the first ones in. */
@@ -536,7 +539,7 @@ const FrameView = memo(function FrameView({
         if (!item || !at) return null;
         return (
           <div key={p.id} data-tile data-placement={p.id} data-link={p.linkId} data-chosen={selected.has(p.linkId) || undefined}
-            className={`group absolute ${canEdit ? "cursor-grab" : ""} ${draggingPlacement === p.id ? "opacity-30" : ""}`}
+            className={`group absolute transition-[left,top] duration-200 ease-out motion-reduce:transition-none ${canEdit ? "cursor-grab" : ""} ${draggingPlacement === p.id ? "opacity-30" : ""}`}
             style={{ left: at.x, top: at.y, width: TILE_W }}
             onPointerEnter={() => setHoverLink(p.linkId)} onPointerLeave={() => setHoverLink(null)}
             onDoubleClick={() => onOpen(item.cardId)}>
@@ -590,13 +593,19 @@ const EDGES: [string, string, React.CSSProperties][] = [
   ["se", "cursor-nwse-resize", { right: OUT, bottom: OUT, width: CORNER, height: CORNER }],
 ];
 
-/** The frame after its `edge` borders moved by dx, dy; never smaller than what it holds. The opposite border stays where it is. */
-function resized(start: Frame, edge: string, dx: number, dy: number, min: { w: number; h: number }): Frame {
+/**
+ * The frame after its `edge` borders moved by dx, dy. The opposite border stays where it is. Its `n` products
+ * rearrange into as many columns as the new width takes, and the frame is never shorter than that grid.
+ */
+function resized(start: Frame, edge: string, dx: number, dy: number, n: number): Frame {
   let { x, y, w, h } = start;
-  if (edge.includes("e")) w = Math.max(min.w, start.w + dx);
-  if (edge.includes("w")) { w = Math.max(min.w, start.w - dx); x = start.x + start.w - w; }
-  if (edge.includes("s")) h = Math.max(min.h, start.h + dy);
-  if (edge.includes("n")) { h = Math.max(min.h, start.h - dy); y = start.y + start.h - h; }
+  if (edge.includes("e")) w = Math.max(MIN_W, start.w + dx);
+  if (edge.includes("w")) { w = Math.max(MIN_W, start.w - dx); x = start.x + start.w - w; }
+  const least = Math.max(MIN_H, heightFor(Math.round(w), n));
+  if (edge.includes("s")) h = start.h + dy;
+  if (edge.includes("n")) h = start.h - dy;
+  h = Math.max(least, h);
+  if (edge.includes("n")) y = start.y + start.h - h;
   return { ...start, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
 }
 

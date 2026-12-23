@@ -7,7 +7,7 @@ import { GridView, ListView } from "./list-views";
 import { LibraryPanel } from "./library-panel";
 import { ActionBar } from "./action-bar";
 import { editRow, recordAnswer, type RowField, type SelectResult } from "./select-actions";
-import { createFrame, freshBoard, movePlacement, nameProject, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
+import { createFrame, freshBoard, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { addNamed, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, takeHeldArea, takeHeldDrop, type Dropped } from "./drops";
 import { useMac } from "./empty-hints";
@@ -19,7 +19,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
 import {
-  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, reveal, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
+  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, reveal, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "types" | "list";
@@ -187,31 +187,35 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       () => setZones((zs) => zs.map((z) => (z.id === zoneId ? { ...z, name: before.name } : z))));
   }, [project.id, run]);
 
-  const onReposition = useCallback((placementId: string, x: number, y: number) => {
-    const before = latest.current.placements.find((p) => p.id === placementId);
-    if (!before) return;
-    setPlacements((ps) => ps.map((p) => (p.id === placementId ? { ...p, x, y } : p)));
-    run(() => movePlacement({ projectId: project.id, placementId, x, y }),
-      () => setPlacements((ps) => ps.map((p) => (p.id === placementId ? before : p))));
+  /** Puts an area's products in this order, first to last. */
+  const onArrange = useCallback((zoneId: string, ids: string[]) => {
+    const before = latest.current.placements;
+    const rank = new Map(ids.map((id, i) => [id, i]));
+    setPlacements((ps) => ps.map((p) => (rank.has(p.id) ? { ...p, x: rank.get(p.id)!, y: 0 } : p)));
+    run(() => orderArea({ projectId: project.id, zoneId, placementIds: ids }), () => setPlacements(before));
   }, [project.id, run]);
 
-  const onPlace = useCallback((linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean) => {
+  const onPlace = useCallback((linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number) => {
     const { placements, zones } = latest.current;
     const existing = placements.find((p) => p.linkId === linkId && p.zoneId === toZoneId);
     const from = fromZoneId ? placements.find((p) => p.linkId === linkId && p.zoneId === fromZoneId) ?? null : null;
     const moving = Boolean(from) && !copy;
     const added: Placement = existing ? { ...existing, x, y } : { id: uuidv7(), linkId, zoneId: toZoneId, x, y };
+    // It takes the place in line it was dropped on; the products after it move along.
+    const line = gridOrder(placements.filter((p) => p.zoneId === toZoneId && p.id !== added.id)).map((p) => p.id);
+    line.splice(Math.min(at, line.length), 0, added.id);
+    const rank = new Map(line.map((id, i) => [id, i]));
     setPlacements((ps) => [
       ...ps.filter((p) => p.id !== added.id && !(moving && from && p.id === from.id)),
       added,
-    ]);
+    ].map((p) => (rank.has(p.id) ? { ...p, x: rank.get(p.id)!, y: 0 } : p)));
     if (existing && copy) toast(`It's already in ${zones.find((z) => z.id === toZoneId)?.name ?? "that area"}, so it was moved there.`);
-    run(() => placeProduct({ projectId: project.id, linkId, toZoneId, fromZoneId: from ? fromZoneId : null, placementId: added.id, x, y, copy }),
-      () => setPlacements((ps) => [
-        ...ps.filter((p) => p.id !== added.id),
-        ...(existing ? [existing] : []),
-        ...(moving && from ? [from] : []),
-      ]));
+    run(async () => {
+      const placed = await placeProduct({ projectId: project.id, linkId, toZoneId, fromZoneId: from ? fromZoneId : null, placementId: added.id, x, y, copy });
+      if (!placed.ok) return placed;
+      // An older board may hold this product in that area under another id, so the order is saved by what the server has.
+      return orderArea({ projectId: project.id, zoneId: toZoneId, placementIds: line });
+    }, () => setPlacements(placements));
   }, [project.id, run, toast]);
 
   const onTakeOut = useCallback((linkId: string, zoneId: string) => {
@@ -599,6 +603,17 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
           <span className="font-mono text-[11px] text-ink-muted shrink-0">{project.code}</span>
           {lockNote && <span className="pill pill-neutral shrink-0" title={lockNote}>View only</span>}
         </div>
+        {/* The zoom sits left of the view switch, so the switch and the buttons never change place between views (founder, 23 Dec 2026). */}
+        {shown === "canvas" && cam && !blank && (
+          <div data-zoom className="shrink-0 flex items-center rounded-[10px] border border-hairline bg-surface">
+            <button className="h-8 w-8 grid place-items-center text-ink-secondary hover:text-ink disabled:opacity-40" onClick={() => zoomBy(1 / 1.2)} disabled={cam.z <= ZOOM_MIN} aria-label="Zoom out">−</button>
+            <button className="h-8 min-w-[52px] px-1 text-[12px] num text-ink-secondary hover:text-ink" onClick={() => setFitSignal((n) => n + 1)} title="Show every area">
+              {Math.round(cam.z * 100)}%
+            </button>
+            <button className="h-8 w-8 grid place-items-center text-ink-secondary hover:text-ink disabled:opacity-40" onClick={() => zoomBy(1.2)} disabled={cam.z >= ZOOM_MAX} aria-label="Zoom in">+</button>
+            <button data-fit className="h-8 px-3 border-l border-hairline text-[12px] font-medium text-ink-secondary hover:text-ink" onClick={() => setFitSignal((n) => n + 1)} title="Fit every area on the screen">Fit</button>
+          </div>
+        )}
 
         <div role="tablist" aria-label="Board view" hidden={blank} className={`shrink-0 rounded-[10px] bg-subtle border border-hairline p-0.5 ${blank ? "" : "flex"}`}>
           {VIEWS.map((v) => (
@@ -610,15 +625,6 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         </div>
 
         <div className="flex-1 md:flex-none min-w-0 flex items-center justify-end gap-2 whitespace-nowrap">
-          {shown === "canvas" && cam && !blank && (
-            <div className="flex items-center rounded-[10px] border border-hairline bg-surface">
-              <button className="h-8 w-8 grid place-items-center text-ink-secondary hover:text-ink disabled:opacity-40" onClick={() => zoomBy(1 / 1.2)} disabled={cam.z <= ZOOM_MIN} aria-label="Zoom out">−</button>
-              <button className="h-8 min-w-[52px] px-1 text-[12px] num text-ink-secondary hover:text-ink" onClick={() => setFitSignal((n) => n + 1)} title="Show every area">
-                {Math.round(cam.z * 100)}%
-              </button>
-              <button className="h-8 w-8 grid place-items-center text-ink-secondary hover:text-ink disabled:opacity-40" onClick={() => zoomBy(1.2)} disabled={cam.z >= ZOOM_MAX} aria-label="Zoom in">+</button>
-            </div>
-          )}
           <span className="hidden md:contents">
           {can.createArea && (naming ? (
             <form onSubmit={(e) => { e.preventDefault(); addArea(String(new FormData(e.currentTarget).get("name") ?? "")); }}>
@@ -650,7 +656,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             projectId={project.id}
             zones={zones} setZones={setZones} items={items} placements={placements}
             can={can} cam={cam} setCam={setCam} viewport={viewport} fitSignal={fitSignal}
-            onFrameChanged={onFrameChanged} onRename={onRename} onReposition={onReposition} onPlace={onPlace} onTakeOut={onTakeOut}
+            onFrameChanged={onFrameChanged} onRename={onRename} onArrange={onArrange} onPlace={onPlace} onTakeOut={onTakeOut}
             onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside}
             onBackgroundClick={can.addProduct || can.createArea ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}

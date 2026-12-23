@@ -194,6 +194,21 @@ export async function movePlacement(input: z.input<typeof MoveInput>): Promise<B
   });
 }
 
+const OrderInput = z.object({ projectId: ID, zoneId: ID, placementIds: z.array(ID).min(1).max(1000) });
+
+/** Saves the order of an area's products, first to last. Layout only, so no card's timeline is touched. */
+export async function orderArea(input: z.input<typeof OrderInput>): Promise<BoardResult> {
+  const d = OrderInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, zoneId, placementIds } = d.data;
+  return onBoard(projectId, "canEdit", async (tx) => {
+    const rank = sql.join(placementIds.map((id, i) => sql`when ${schema.projectLinkZones.id} = ${id} then ${i}::double precision`), sql` `);
+    // A product someone else took out a moment ago is simply not there to order; the rest keep their places.
+    await tx.update(schema.projectLinkZones).set({ canvasX: sql`case ${rank} end`, canvasY: 0 })
+      .where(and(eq(schema.projectLinkZones.projectId, projectId), eq(schema.projectLinkZones.zoneId, zoneId), inArray(schema.projectLinkZones.id, placementIds)));
+  });
+}
+
 const InInput = z.object({ projectId: ID, linkId: ID, zoneId: ID, placementId: ID });
 
 /** Puts a product in an area from the list, where there is no spot to drop it on: the area finds it a free place. */

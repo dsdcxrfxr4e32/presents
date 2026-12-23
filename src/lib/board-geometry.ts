@@ -43,32 +43,34 @@ export type Rect = { x: number; y: number; w: number; h: number };
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** How many products fit side by side in a frame of this width. */
+export const columnsFor = (frameWidth: number) => Math.max(1, Math.floor((frameWidth - 2 * PAD + GAP) / (TILE_W + GAP)));
+
 /**
- * Where each product sits in a frame. Hand-placed products keep their spot; the rest fill the first
- * free cells of a tidy grid, in the order they arrived, so nothing ever lands on top of something else.
+ * The order of an area's products. The stored x and y of a product are only its place in line (founder, 23 Dec 2026:
+ * products always sit in a grid): rows first, then left to right, and a product that has no place yet goes last, in
+ * the order it arrived. `orderArea` writes x = 0, 1, 2… with y = 0; older hand-placed spots still read sensibly.
  */
+export function gridOrder(placements: Placement[]): Placement[] {
+  const row = (p: Placement) => (p.y == null || p.x == null ? Infinity : Math.floor((p.y - HEADER_H + TILE_H / 2) / (TILE_H + GAP)));
+  return placements.map((p, i) => ({ p, i, r: row(p) }))
+    .sort((a, b) => (a.r - b.r) || ((a.p.x ?? 0) - (b.p.x ?? 0)) || (a.i - b.i)).map((e) => e.p);
+}
+
+/** Where each product sits in a frame: always a tidy grid, as many across as the frame's width allows. */
 export function resolvePositions(frameWidth: number, placements: Placement[]): Map<string, Point> {
   const out = new Map<string, Point>();
-  const taken: Rect[] = [];
-  for (const p of placements) {
-    if (p.x == null || p.y == null) continue;
-    out.set(p.id, { x: p.x, y: p.y });
-    taken.push({ x: p.x, y: p.y, w: TILE_W, h: TILE_H });
-  }
-  const cols = Math.max(1, Math.floor((frameWidth - 2 * PAD + GAP) / (TILE_W + GAP)));
-  let slot = 0;
-  for (const p of placements) {
-    if (out.has(p.id)) continue;
-    for (;; slot++) {
-      const cell = { x: PAD + (slot % cols) * (TILE_W + GAP), y: HEADER_H + Math.floor(slot / cols) * (TILE_H + GAP), w: TILE_W, h: TILE_H };
-      if (taken.some((t) => overlaps(t, cell))) continue;
-      out.set(p.id, { x: cell.x, y: cell.y });
-      taken.push(cell);
-      slot++;
-      break;
-    }
-  }
+  const cols = columnsFor(frameWidth);
+  gridOrder(placements).forEach((p, i) => out.set(p.id, { x: PAD + (i % cols) * (TILE_W + GAP), y: HEADER_H + Math.floor(i / cols) * (TILE_H + GAP) }));
   return out;
+}
+
+/** The place in line a product dropped at `spot` (its corner, inside the frame) takes among `others` products. */
+export function dropIndex(frameWidth: number, spot: Point, others: number): number {
+  const cols = columnsFor(frameWidth);
+  const col = clamp(Math.round((spot.x - PAD) / (TILE_W + GAP)), 0, cols - 1);
+  const row = Math.max(0, Math.round((spot.y - HEADER_H) / (TILE_H + GAP)));
+  return Math.min(others, row * cols + col);
 }
 
 /** The smallest frame that still shows every product inside it. */
@@ -105,7 +107,7 @@ export const FRAME_GAP = 40;
 
 /** How tall a frame of this width is drawn when it holds `n` products in its tidy grid. */
 export function heightFor(width: number, n: number): number {
-  const cols = Math.max(1, Math.floor((width - 2 * PAD + GAP) / (TILE_W + GAP)));
+  const cols = columnsFor(width);
   return Math.max(MIN_H, HEADER_H + Math.ceil(n / cols) * (TILE_H + GAP) - GAP + PAD);
 }
 
