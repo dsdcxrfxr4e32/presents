@@ -59,6 +59,8 @@ export function CardForm(props: {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const photoBox = useRef<HTMLDivElement>(null);
+  const [boxReady, setBoxReady] = useState(false);
 
   const initialSupplier = initial.supplier?.id ?? (initial.supplier ? "new" : "");
   const [supplierChoice, setSupplierChoice] = useState(initialSupplier);
@@ -86,7 +88,7 @@ export function CardForm(props: {
   function removePhoto(key: string) {
     setPhotos((list) => list.filter((x) => x.key !== key));
   }
-  async function onFiles(files: FileList | null) {
+  async function onFiles(files: FileList | File[] | null) {
     if (!files?.length) return;
     setPhotoError(null);
     setPreparing(true);
@@ -140,11 +142,30 @@ export function CardForm(props: {
       {/* Photos */}
       <section className="lg:sticky lg:top-6 space-y-4">
         <div className="rounded-[24px] bg-surface border border-hairline shadow-card p-2.5">
-          <div className="relative aspect-[4/3] rounded-[16px] bg-matte overflow-hidden">
+          {/* A click in the box makes it ready for a paste (founder, 24 Dec 2026): a screenshot just taken goes in with ⌘V. A picture can be dropped on it too. */}
+          <div ref={photoBox} tabIndex={0} data-photo-box data-ready={boxReady || undefined} aria-label={photos[0] ? "Photos. Paste or drop a picture to add one." : "No photo yet. Click here, then paste a screenshot."}
+            className={`relative aspect-[4/3] rounded-[16px] bg-matte overflow-hidden outline-none ${photos[0] ? "" : "cursor-pointer"} ${boxReady ? "ring-2 ring-[var(--ink-secondary)]" : ""}`}
+            onFocus={() => setBoxReady(true)} onBlur={() => setBoxReady(false)}
+            onPaste={(e) => {
+              const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
+              if (!files.length) return;
+              e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation();
+              void onFiles(files);
+            }}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+            onDrop={(e) => {
+              const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"));
+              if (!files.length) return;
+              e.preventDefault(); e.stopPropagation();
+              void onFiles(files);
+            }}>
             {photos[0] ? (
               <PhotoImg src={photos[0].src} broken={broken.has(photos[0].src)} onBroken={() => setBroken((b) => new Set(b).add(photos[0].src))} className="object-contain p-6" />
             ) : (
-              <span className="absolute inset-0 grid place-items-center font-display italic text-[17px] text-ink-muted">No photo yet</span>
+              <span className="absolute inset-0 grid place-content-center gap-1.5 text-center px-6">
+                <span className="font-display italic text-[17px] text-ink-muted">{preparing ? "Adding it…" : boxReady ? "Paste your screenshot now" : "No photo yet"}</span>
+                <span className="text-xs text-ink-muted" data-photo-hint>{boxReady ? "Press ⌘V, or Ctrl+V on Windows. You can also drop a picture here." : "Click here, then paste a screenshot."}</span>
+              </span>
             )}
             {photos[0] && <span className="absolute left-3 top-3 pill pill-neutral">Cover</span>}
           </div>
