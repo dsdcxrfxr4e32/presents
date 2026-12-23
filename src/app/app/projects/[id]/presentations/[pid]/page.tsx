@@ -162,7 +162,7 @@ export default async function PresentationPage({ params, searchParams }: {
                 {yesOpen > 0 && perms.boq.canCreate && (
                   <form action={actOnAnswers}>
                     <input type="hidden" name="projectId" value={id} /><input type="hidden" name="presentationId" value={pres.id} /><input type="hidden" name="what" value="approve" />
-                    <button className="btn-primary min-h-[36px] text-[13px] px-4" data-approve-yes>Approve the <span className="num">{yesOpen}</span> with a yes</button>
+                    <button className="btn-primary min-h-[36px] text-[13px] px-4" data-approve-yes><span>Approve the <span className="num">{yesOpen}</span> with a yes</span></button>
                   </form>
                 )}
               </li>
@@ -177,7 +177,7 @@ export default async function PresentationPage({ params, searchParams }: {
                 {noOpen > 0 && perms.capture.canEdit && (
                   <form action={actOnAnswers}>
                     <input type="hidden" name="projectId" value={id} /><input type="hidden" name="presentationId" value={pres.id} /><input type="hidden" name="what" value="aside" />
-                    <button className="btn-quiet border border-hairline" data-aside-no>Set aside the <span className="num">{noOpen}</span> with a no</button>
+                    <button className="btn-quiet border border-hairline" data-aside-no><span>Set aside the <span className="num">{noOpen}</span> with a no</span></button>
                   </form>
                 )}
               </li>

@@ -20,15 +20,21 @@ export function standingTitle(it: Item): string {
   return [STEP_NEXT[stepOfItem(it)], st?.client ? clientFlagText(st.client) + "." : null, it.clientNote ? `${it.clientNote.by} wrote: "${it.clientNote.body.slice(0, 200)}"` : null, st?.supplier ? supplierFlagText(st.supplier) + "." : null].filter(Boolean).join(" ");
 }
 
+/** An approved product says who said yes (founder, 24 Dec 2026): "Approved by the client" when the client's yes stands behind it. */
+export const stepLabel = (item: Item) => {
+  const step = stepOfItem(item);
+  return step === "approved" && item.standing?.client?.answer === "yes" ? "Approved by the client" : STEP_LABEL[step];
+};
+
 export function StepPill({ item }: { item: Item }) {
   const step = stepOfItem(item);
-  return <span className={`pill ${STEP_PILL[step]}`} data-step={step} title={standingTitle(item)}>{STEP_LABEL[step]}</span>;
+  return <span className={`pill ${STEP_PILL[step]}`} data-step={step} title={standingTitle(item)}>{stepLabel(item)}</span>;
 }
 
 /** The step as plain words, for tight rows. */
 export function StepWord({ item }: { item: Item }) {
   const step = stepOfItem(item);
-  return <span data-step={step} title={standingTitle(item)}>{STEP_LABEL[step]}</span>;
+  return <span data-step={step} title={standingTitle(item)}>{stepLabel(item)}</span>;
 }
 
 export const FLAG_INK = { green: "text-[var(--pill-green-ink)]", yellow: "text-[var(--pill-yellow-ink)]", red: "text-[var(--pill-red-ink)]" } as const;

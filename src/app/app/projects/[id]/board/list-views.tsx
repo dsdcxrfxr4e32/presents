@@ -429,6 +429,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {client && (client.answer === "price" || client.answer === "cheaper") && (
             <span className="block mt-1.5"><span className="pill pill-yellow whitespace-nowrap" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span></span>
           )}
+          {it.standing?.approved && (
+            <span className="block mt-1.5"><span className="pill pill-green whitespace-nowrap" data-approved>{client?.answer === "yes" ? "Approved by the client" : "Approved"}</span></span>
+          )}
           {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[11px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
           {mark("client", "what the client said")}
           {it.clientNote && (
