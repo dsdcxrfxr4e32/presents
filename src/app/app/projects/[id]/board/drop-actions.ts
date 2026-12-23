@@ -135,8 +135,8 @@ async function pictureCard(s: Session, projectId: string, zoneId: string | null,
 /* ---------- a typed name ---------- */
 
 /** A new row typed into the list: a product with a name and nothing else yet, in the Unsorted group until it is sorted. */
-export async function addNamed(input: { projectId: string; name: string }): Promise<DropResult> {
-  const g = await gate(input.projectId, null);
+export async function addNamed(input: { projectId: string; name: string; zoneId?: string | null }): Promise<DropResult> {
+  const g = await gate(input.projectId, input.zoneId ?? null);
   if (g.error !== undefined) return { ok: false, error: g.error };
   const { s, projectId } = g;
   const title = String(input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
@@ -147,7 +147,7 @@ export async function addNamed(input: { projectId: string; name: string }): Prom
       id: uuidv7(), firmId: s.firm.id, title, selectionGroupId: group.id, currency: s.firm.defaultCurrency, createdBy: s.user.id,
     }).returning();
     await logCard(tx, s, card.id, "created", projectId, { photos: 0, dropped: "name" });
-    return { ok: true as const, ...(await onto(tx, s, card, projectId, null, { supplierName: null, groupName: group.name })) };
+    return { ok: true as const, ...(await onto(tx, s, card, projectId, g.zoneId, { supplierName: null, groupName: group.name })) };
   }));
 }
 

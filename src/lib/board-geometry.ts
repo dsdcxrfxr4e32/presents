@@ -6,6 +6,8 @@ export type Item = {
   linkId: string; cardId: string; title: string; brand: string | null; imageUrl: string | null;
   quantity: string; currency: string; clientPrice: string | null; publicPrice: string | null;
   supplierName: string | null; groupName: string | null;
+  /** Where it sits on the canvas while it is in no area; null until someone has put it somewhere. */
+  looseX?: number | null; looseY?: number | null;
   /** The page the product came from, for the studio's own eyes only. */
   sourceUrl?: string | null;
   /** The studio's own note on this product in this project. */
@@ -224,4 +226,29 @@ export function fitCamera(rects: Rect[], vw: number, vh: number): Camera {
   const margin = 64;
   const z = clamp(Math.min((vw - 2 * margin) / (maxX - minX), (vh - 2 * margin) / (maxY - minY), 1), ZOOM_MIN, ZOOM_MAX);
   return { x: Math.round((vw - (maxX - minX) * z) / 2 - minX * z), y: Math.round(Math.max(margin, (vh - (maxY - minY) * z) / 2) - minY * z), z };
+}
+
+/** A product in no area sits alone on the canvas (founder, 23 Dec 2026). These are its steps from one to the next. */
+export const LOOSE_DX = 8 * GRID;
+export const LOOSE_DY = 10 * GRID;
+const LOOSE_COLS = 6;
+
+/**
+ * Where each product that is in no area sits on the canvas: where it was last put, or, until someone has moved it,
+ * in rows under the areas, in the order they arrived.
+ */
+export function looseSpots(loose: { linkId: string; looseX?: number | null; looseY?: number | null }[], frames: Rect[]): Map<string, Point> {
+  const out = new Map<string, Point>();
+  // They gather in one corner, under the areas at the left (founder's pick, 24 Dec 2026), wherever they were let go.
+  const left = frames.length ? Math.min(...frames.map((f) => f.x)) : 0;
+  const top = frames.length ? snapUp(Math.max(...frames.map((f) => f.y + f.h)) + 2 * GRID) : 0;
+  const taken = (p: Point) => [...out.values()].some((o) => Math.abs(o.x - p.x) < LOOSE_DX && Math.abs(o.y - p.y) < LOOSE_DY);
+  let i = 0;
+  for (const it of loose) {
+    if (out.has(it.linkId)) continue;
+    let p: Point;
+    do { p = { x: left + (i % LOOSE_COLS) * LOOSE_DX, y: top + Math.floor(i / LOOSE_COLS) * LOOSE_DY }; i++; } while (taken(p));
+    out.set(it.linkId, p);
+  }
+  return out;
 }

@@ -263,7 +263,6 @@ function ProductsByArea({ projectId, canAdd, zones, items, placements, archivedI
 }) {
   const groups = [
     ...zones.map((zn) => ({ key: zn.id, name: zn.name, items: items.filter((it) => placements.some((pl) => pl.linkId === it.linkId && pl.zoneId === zn.id)) })),
-    { key: "none", name: "Not in an area yet", items: items.filter((it) => !placements.some((pl) => pl.linkId === it.linkId)) },
   ].filter((g) => g.items.length > 0);
   return (
     <section className="rounded-[24px] bg-surface border border-hairline shadow-card">

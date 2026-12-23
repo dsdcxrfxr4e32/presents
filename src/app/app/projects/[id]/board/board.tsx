@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uuidv7 } from "uuidv7";
 import { CanvasView } from "./canvas-view";
 import { GridView, ListView } from "./list-views";
 import { LibraryPanel } from "./library-panel";
 import { ActionBar } from "./action-bar";
 import { editRow, recordAnswer, type RowField, type SelectResult } from "./select-actions";
-import { createFrame, freshBoard, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
+import { createFrame, deleteFrame, duplicateFrame, freshBoard, moveLoose, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { addNamed, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, takeHeldArea, takeHeldDrop, type Dropped } from "./drops";
 import { useMac } from "./empty-hints";
@@ -19,14 +19,14 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
 import {
-  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, resizeWithin, reveal, settle, snap, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
+  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, resizeWithin, reveal, settle, snap, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement, type Point,
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "types" | "list";
 export type Can = {
   /** The project is open, so its name can be changed from the board. */
   rename: boolean;
-  seeProducts: boolean; edit: boolean; createArea: boolean; addProduct: boolean; findAlternatives: boolean; setAside: boolean;
+  seeProducts: boolean; edit: boolean; createArea: boolean; deleteArea: boolean; addProduct: boolean; findAlternatives: boolean; setAside: boolean;
   /** What the person may do to a selection of products. `seeCost`: may see what suppliers charge. */
   setPrice: boolean; editRow: boolean; seeCost: boolean; askPrices: boolean; show: boolean; recordAnswer: boolean; approve: boolean; unapprove: boolean; order: boolean;
 };
@@ -82,6 +82,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const [fromLibrary, setFromLibrary] = useState<Set<string>>(() => new Set());
   const [over, setOver] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const listHome = useRef<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   /** The area that photos chosen from the small question on the canvas go into. */
   const pickInto = useRef<string | null>(null);
@@ -250,11 +251,21 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     }, () => setPlacements(placements));
   }, [project.id, run, toast]);
 
-  const onTakeOut = useCallback((linkId: string, zoneId: string) => {
+  const onTakeOut = useCallback((linkId: string, zoneId: string, at?: Point) => {
     const before = latest.current.placements.find((p) => p.linkId === linkId && p.zoneId === zoneId);
     if (!before) return;
     setPlacements((ps) => ps.filter((p) => p.id !== before.id));
-    run(() => takeOutOfArea({ projectId: project.id, linkId, zoneId }), () => setPlacements((ps) => [...ps, before]));
+    if (at) setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: at.x, looseY: at.y } : it)));
+    // A product in no area takes no part in what is chosen.
+    if (!latest.current.placements.some((p) => p.linkId === linkId && p.id !== before.id)) setSelected((old) => { if (!old.has(linkId)) return old; const next = new Set(old); next.delete(linkId); return next; });
+    run(() => takeOutOfArea({ projectId: project.id, linkId, zoneId, ...(at ?? {}) }), () => setPlacements((ps) => [...ps, before]));
+  }, [project.id, run]);
+
+  const onMoveLoose = useCallback((linkId: string, at: Point) => {
+    const was = latest.current.items.find((it) => it.linkId === linkId);
+    if (!was) return;
+    setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: at.x, looseY: at.y } : it)));
+    run(() => moveLoose({ projectId: project.id, linkId, x: at.x, y: at.y }), () => setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: was.looseX, looseY: was.looseY } : it))));
   }, [project.id, run]);
 
   const onSetAside = useCallback((linkId: string) => {
@@ -287,7 +298,10 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     });
   }, []);
   const clearChosen = useCallback(() => setSelected((old) => (old.size ? new Set() : old)), []);
-  const chosen = items.filter((it) => selected.has(it.linkId));
+  /** Only products in an area are part of the project's list and next steps (founder, 23 Dec 2026); the rest wait on the canvas. */
+  const inArea = useMemo(() => { const placed = new Set(placements.map((p) => p.linkId)); return items.filter((it) => placed.has(it.linkId)); }, [items, placements]);
+  const waiting = items.length - inArea.length;
+  const chosen = inArea.filter((it) => selected.has(it.linkId));
 
   /** After an action: each product takes its new standing, and the ones set aside leave the board. */
   const onActed = useCallback((r: Extract<SelectResult, { ok: true }>) => {
@@ -435,7 +449,9 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   }, [can.addProduct, initialItems, runNaming]);
 
   /** Everything dropped, pasted or picked comes through here. `zoneId` is the area it was dropped in, if any. */
-  const takeIn = useCallback(async (d: Dropped, zoneId: string | null) => {
+  const takeIn = useCallback(async (d: Dropped, into: string | null) => {
+    // Off the canvas the views are kept by area, so what comes in without one goes into the first area.
+    const zoneId = into ?? listHome.current;
     if (!can.addProduct) { toast("You don't have permission to add products to this project."); return; }
     if (d.sheet && !d.cardId) { setSheet(d.sheet); return; }
     if (!d.cardId && !d.files.length && !d.urls.length) { toast("Drop pictures, a web link, your Excel sheet, or a product from the library."); return; }
@@ -485,14 +501,14 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   }, [can.addProduct, landed, project.id, runNaming, toast]);
 
   /** A new line typed at the foot of the list: a pasted link is read like a dropped one, anything else is the product's name. */
-  const onAddRow = useCallback(async (text: string): Promise<boolean> => {
+  const onAddRow = useCallback(async (text: string, zoneId: string): Promise<boolean> => {
     if (/^(https?:\/\/|www\.)\S+$/i.test(text)) {
       if (busy.current) { toast("Still adding the last ones. Try again in a moment."); return false; }
-      await takeIn({ files: [], urls: [/^https?:/i.test(text) ? text : `https://${text}`], cardId: null }, null);
+      await takeIn({ files: [], urls: [/^https?:/i.test(text) ? text : `https://${text}`], cardId: null }, zoneId);
       return true;
     }
     try {
-      const r = await addNamed({ projectId: project.id, name: text });
+      const r = await addNamed({ projectId: project.id, name: text, zoneId });
       if (!landed(r)) { toast(r.error); return false; }
       return true;
     } catch { toast(OFFLINE); return false; }
@@ -552,6 +568,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   /** No product yet: the board shows the canvas with its two hints and nothing that competes with them. */
   const blank = items.length === 0 && can.addProduct;
   const shown: View = blank ? "canvas" : view;
+  listHome.current = shown === "canvas" ? null : zones[0]?.id ?? null;
   const mac = useMac();
   const stage = useRef<HTMLDivElement>(null);
   const openAtPress = useRef(false);
@@ -606,6 +623,43 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       () => setZones((zs) => zs.filter((z) => z.id !== frame.id)));
   };
 
+  /** The area goes; its products stay on the canvas, outside the areas (one in another area too stays there). */
+  const onDeleteArea = (zoneId: string) => {
+    const zone = zones.find((z) => z.id === zoneId);
+    if (!zone) return;
+    const gone = placements.filter((p) => p.zoneId === zoneId);
+    const kept = new Set(placements.filter((p) => p.zoneId !== zoneId).map((p) => p.linkId));
+    const loose = gone.filter((p) => !kept.has(p.linkId)).map((p) => p.linkId);
+    setZones((zs) => zs.filter((z) => z.id !== zoneId));
+    setPlacements((ps) => ps.filter((p) => p.zoneId !== zoneId));
+    if (loose.length) setSelected((old) => { const next = new Set(old); for (const id of loose) next.delete(id); return next; });
+    run(() => deleteFrame({ projectId: project.id, zoneId }), () => { setZones(zones); setPlacements(placements); });
+    toast(loose.length ? `“${zone.name}” is deleted. ${loose.length === 1 ? "Its product waits" : `Its ${loose.length} products wait`} on the canvas, under the areas.` : `“${zone.name}” is deleted.`);
+  };
+
+  /** A second area like this one, beside it, holding the same products. */
+  const onDuplicateArea = (zoneId: string) => {
+    const zone = zones.find((z) => z.id === zoneId);
+    if (!zone) return;
+    const taken = new Set(zones.map((z) => z.name.toLowerCase()));
+    let n = 2;
+    while (taken.has(`${zone.name} ${n}`.toLowerCase())) n++;
+    const name = `${zone.name} ${n}`.slice(0, 120);
+    const rects = zones.map((z) => drawnRect(z, placements));
+    const mine = drawnRect(zone, placements);
+    const copy: Frame = { id: uuidv7(), name, x: mine.x + mine.w + FRAME_GAP, y: mine.y, w: zone.w, h: zone.h };
+    const copies: Placement[] = placements.filter((p) => p.zoneId === zoneId).map((p) => ({ ...p, id: uuidv7(), zoneId: copy.id }));
+    // Beside the original when there is room; otherwise the shortest step that clears the areas already there.
+    const moved = settle([...rects.map((r, i) => ({ ...r, id: zones[i].id })), { ...drawnRect(copy, copies), id: copy.id }], copy.id).get(copy.id);
+    if (moved) { copy.x = moved.x; copy.y = moved.y; }
+    setZones((zs) => [...zs, copy]);
+    setPlacements((ps) => [...ps, ...copies]);
+    const el = viewport.current;
+    if (el && cam) setCam(reveal(cam, copy, el.clientWidth, el.clientHeight));
+    run(() => duplicateFrame({ projectId: project.id, fromZoneId: zoneId, zoneId: copy.id, name, x: copy.x, y: copy.y, placements: copies.map((p, i) => ({ id: p.id, linkId: p.linkId, order: i })) }),
+      () => { setZones((zs) => zs.filter((z) => z.id !== copy.id)); setPlacements((ps) => ps.filter((p) => p.zoneId !== copy.id)); });
+  };
+
   // An area named on the studio's first screen started this project; it was held for this board.
   const addAreaRef = useRef(addArea);
   addAreaRef.current = addArea;
@@ -624,7 +678,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     <div className="-m-4 md:-m-8 h-[calc(100dvh-3.5rem)] flex flex-col bg-canvas" data-board data-dragging-over={over || undefined}
       onDragOver={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
-      onDrop={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); onExternalDrop(e.dataTransfer, null); } }}>
+      onDrop={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); onExternalDrop(e.dataTransfer, (e.target as HTMLElement).closest?.("[data-zone]")?.getAttribute("data-zone") ?? null); } }}>
       <header className="min-h-14 md:h-14 shrink-0 border-b border-hairline bg-surface/80 backdrop-blur px-3 md:px-4 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2">
         <div className="basis-full md:basis-0 flex-1 min-w-0 flex items-center gap-2.5">
           <Link href={`/app/projects/${project.id}`} aria-label="Back to the project"
@@ -699,8 +753,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             projectId={project.id}
             zones={zones} setZones={setZones} items={items} placements={placements}
             can={can} cam={cam} setCam={setCam} viewport={viewport} fitSignal={fitSignal}
-            onFrameChanged={onFrameChanged} onRename={onRename} onArrange={onArrange} onPlace={onPlace} onTakeOut={onTakeOut}
-            onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside} onQty={can.editRow ? onQty : null}
+            onFrameChanged={onFrameChanged} onRename={onRename} onArrange={onArrange} onPlace={onPlace} onTakeOut={onTakeOut} onMoveLoose={onMoveLoose}
+            onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside} onQty={can.editRow ? onQty : null} onDeleteArea={onDeleteArea} onDuplicateArea={onDuplicateArea}
             onBackgroundClick={can.addProduct || can.createArea ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           />
@@ -711,11 +765,11 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             onPickPictures={() => { pickInto.current = spot.zoneId; picker.current?.click(); }} />
         )}
         {(shown === "areas" || shown === "types") && (
-          <GridView by={shown === "areas" ? "area" : "type"} zones={zones} items={items} placements={placements} projectId={project.id}
+          <GridView by={shown === "areas" ? "area" : "type"} zones={zones} items={inArea} placements={placements} projectId={project.id}
             canAdd={can.addProduct} onSetAside={can.setAside ? onSetAside : null}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null} />
         )}
-        {shown === "list" && <ListView zones={zones} items={items} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null}
+        {shown === "list" && <ListView zones={zones} items={inArea} waiting={waiting} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null}
           seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           onEdit={can.editRow ? onRowEdit : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers}
           onSeen={can.editRow ? onSeen : null} onPickSheet={can.addProduct ? onPickSheet : null} />}

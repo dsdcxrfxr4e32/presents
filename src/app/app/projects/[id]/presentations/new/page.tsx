@@ -63,7 +63,6 @@ export default async function NewPresentationPage({ params, searchParams }: {
   const live = new Set(links.map((x) => x.linkId));
   const areas = zones.map((zn) => ({ id: zn.id, name: zn.name, linkIds: placements.filter((pl) => pl.zoneId === zn.id && live.has(pl.linkId)).map((pl) => pl.linkId) }))
     .filter((a) => a.linkIds.length > 0);
-  const placed = new Set(placements.map((pl) => pl.linkId));
 
   return (
     <div className="max-w-[880px] space-y-6">
@@ -84,7 +83,7 @@ export default async function NewPresentationPage({ params, searchParams }: {
         <NewPresentationForm
           projectId={p.id}
           areas={areas}
-          unplaced={links.filter((x) => !placed.has(x.linkId)).map((x) => x.linkId)}
+          unplaced={[]}
           products={links.map((x) => ({ ...x, approved: x.status === "approved" }))}
           chosen={(chosenOnBoard ?? "").split(",").filter((x) => live.has(x))}
         />

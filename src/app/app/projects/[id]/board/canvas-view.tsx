@@ -6,7 +6,7 @@ import { AltButton } from "./alt-button";
 import { carriesSomething, type Dropped } from "./drops";
 import { EmptyHints } from "./empty-hints";
 import { STEP_LABEL, STEP_PILL } from "@/lib/item-steps";
-import { standingTitle, stepOfItem, StepWord } from "./standing";
+import { standingTitle, stepOfItem } from "./standing";
 import { useRouter } from "next/navigation";
 import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
@@ -14,15 +14,16 @@ import {
 } from "react";
 import type { Can } from "./board";
 import {
-  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, MIN_H, MIN_W, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, resolvePositions, toWorld, zoomAt,
+  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, MIN_H, MIN_W, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, looseSpots, resolvePositions, toWorld, zoomAt, TILE_H,
   type Camera, type Frame, type Item, type Placement, type Point,
 } from "@/lib/board-geometry";
 
-type Target = { kind: "tray" } | { kind: "frame"; id: string } | null;
+/** What a dragged product is over: an area, or the bare canvas, where it sits alone. */
+type Target = { kind: "canvas" } | { kind: "frame"; id: string } | null;
 type Dragging = { linkId: string; placementId: string | null; zoneId: string | null; grab: Point; start: Point };
 type Gesture =
   | { kind: "pan"; sx: number; sy: number; cam: Camera; /** A plain click here asks what to add: on bare canvas (null) or inside an area. */ spot?: { zoneId: string | null } }
-  | { kind: "frame"; id: string; sx: number; sy: number; start: Frame; moved: boolean }
+  | { kind: "frame"; id: string; sx: number; sy: number; start: Frame; moved: boolean; onName: boolean }
   | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; /** How many products it holds: it never gets shorter than their grid needs. */ n: number; /** Which borders move: any of n, s, e, w. */ edge: string }
   | { kind: "card"; linkId: string; from: { zoneId: string; placementId: string } | null; sx: number; sy: number; grab: Point; active: boolean; lastX: number; tilt: number };
 
@@ -54,7 +55,7 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, onQty, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
+  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onMoveLoose, onAddArea, onExternalDrop, onSetAside, onQty, onDeleteArea, onDuplicateArea, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
 }: {
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
@@ -65,7 +66,9 @@ export function CanvasView({
   onRename: (zoneId: string, name: string) => void;
   onArrange: (zoneId: string, placementIds: string[]) => void;
   onPlace: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number) => void;
-  onTakeOut: (linkId: string, zoneId: string) => void;
+  /** Out of one area; with a spot, it was dragged onto the bare canvas and stays there. */
+  onTakeOut: (linkId: string, zoneId: string, at?: Point) => void;
+  onMoveLoose: (linkId: string, at: Point) => void;
   onAddArea: () => void;
   /** A plain click on an empty spot, in page coordinates, with the area it fell in, if any. */
   onBackgroundClick: ((x: number, y: number, zoneId: string | null) => void) | null;
@@ -75,6 +78,8 @@ export function CanvasView({
   /** Pictures, links or a library product dropped from outside the board; `zoneId` is the area under the pointer, if any. */
   onExternalDrop: (dt: DataTransfer, zoneId: string | null) => void;
   onSetAside: (linkId: string) => void;
+  onDeleteArea: (zoneId: string) => void;
+  onDuplicateArea: (zoneId: string) => void;
   /** How many of it the project needs, set on the tile itself (founder, 24 Dec 2026). Null when she may not edit. */
   onQty: ((linkId: string, by: 1 | -1, shown: number) => void) | null;
   /** The chosen products. A click on a product chooses it or lets it go; null when the person has nothing to do with a selection. */
@@ -84,7 +89,6 @@ export function CanvasView({
 }) {
   const router = useRouter();
   const reduce = useReducedMotion();
-  const tray = useRef<HTMLElement>(null);
   const ghost = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const space = useRef(false);
@@ -94,6 +98,7 @@ export function CanvasView({
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const [drop, setDrop] = useState<Target>(null);
   const [copyHint, setCopyHint] = useState(false);
+  const [headerAct, setHeaderAct] = useState<{ id: string; what: "rename" | "menu" } | null>(null);
   const [hoverLink, setHoverLink] = useState<string | null>(null);
 
   const itemsById = useMemo(() => new Map(items.map((it) => [it.linkId, it])), [items]);
@@ -118,21 +123,25 @@ export function CanvasView({
     return { x: f.x, y: f.y, ...displaySize(f, pos.values()), pos };
   }, [byZone]);
 
+  /** Products in no area sit alone on the canvas (founder, 23 Dec 2026). */
+  const loosePos = useMemo(() => looseSpots(unsorted, zones.map(frameRect)), [unsorted, zones, frameRect]);
+  const everything = useCallback(() => [...zones.map(frameRect), ...[...loosePos.values()].map((p) => ({ x: p.x, y: p.y, w: TILE_W, h: TILE_H }))], [zones, frameRect, loosePos]);
+
   /* ---------- camera: restore, fit, remember ---------- */
 
   useLayoutEffect(() => {
     const el = viewport.current;
     if (cam || !el) return;
-    setCam(savedCamera(projectId) ?? fitCamera(zones.map(frameRect), el.clientWidth, el.clientHeight));
-  }, [cam, projectId, zones, frameRect, setCam, viewport]);
+    setCam(savedCamera(projectId) ?? fitCamera(everything(), el.clientWidth, el.clientHeight));
+  }, [cam, projectId, everything, setCam, viewport]);
 
   const lastFit = useRef(fitSignal);
   useEffect(() => {
     const el = viewport.current;
     if (fitSignal === lastFit.current || !el) return;
     lastFit.current = fitSignal;
-    setCam(fitCamera(zones.map(frameRect), el.clientWidth, el.clientHeight));
-  }, [fitSignal, zones, frameRect, setCam, viewport]);
+    setCam(fitCamera(everything(), el.clientWidth, el.clientHeight));
+  }, [fitSignal, everything, setCam, viewport]);
 
   useEffect(() => {
     if (!cam) return;
@@ -213,8 +222,6 @@ export function CanvasView({
   /* ---------- pointer gestures ---------- */
 
   const hitTarget = (clientX: number, clientY: number): Target => {
-    const t = tray.current?.getBoundingClientRect();
-    if (t && clientX >= t.left && clientX <= t.right && clientY >= t.top && clientY <= t.bottom) return { kind: "tray" };
     const el = viewport.current;
     if (!el || !cam) return null;
     const r = el.getBoundingClientRect();
@@ -224,7 +231,7 @@ export function CanvasView({
       const f = frameRect(zones[i]);
       if (w.x >= f.x && w.x <= f.x + f.w && w.y >= f.y && w.y <= f.y + f.h) return { kind: "frame", id: zones[i].id };
     }
-    return null;
+    return { kind: "canvas" };
   };
 
   const moveGhost = (clientX: number, clientY: number, g: Extract<Gesture, { kind: "card" }>) => {
@@ -244,7 +251,7 @@ export function CanvasView({
     const inViewport = el.contains(t);
     const r = el.getBoundingClientRect();
     const tile = t.closest<HTMLElement>("[data-tile]");
-    const trayItem = t.closest<HTMLElement>("[data-tray-item]");
+    const looseEl = t.closest<HTMLElement>("[data-loose]");
     const resize = t.closest<HTMLElement>("[data-resize]");
     const header = t.closest<HTMLElement>("[data-frame-header]");
     const frameEl = t.closest<HTMLElement>("[data-frame]");
@@ -257,6 +264,10 @@ export function CanvasView({
       const rect = frameRect(frame);
       g = { kind: "resize", id: frame.id, sx: e.clientX, sy: e.clientY, start: { ...frame, w: rect.w, h: rect.h }, n: rect.pos.size, edge: resize.dataset.resize || "se" };
       setZones((zs) => zs.map((z) => (z.id === frame.id ? { ...z, w: rect.w, h: rect.h } : z)));
+    } else if (can.edit && looseEl) {
+      const at = loosePos.get(looseEl.dataset.link ?? "");
+      const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
+      if (at) g = { kind: "card", linkId: looseEl.dataset.link ?? "", from: null, sx: e.clientX, sy: e.clientY, grab: { x: w.x - at.x, y: w.y - at.y }, active: false, lastX: e.clientX, tilt: 0 };
     } else if ((can.edit || onToggle) && tile && frame) {
       const at = frameRect(frame).pos.get(tile.dataset.placement ?? "");
       if (at) {
@@ -266,11 +277,9 @@ export function CanvasView({
           sx: e.clientX, sy: e.clientY, grab: { x: w.x - frame.x - at.x, y: w.y - frame.y - at.y }, active: false, lastX: e.clientX, tilt: 0,
         };
       }
-    } else if ((can.edit || onToggle) && trayItem) {
-      g = { kind: "card", linkId: trayItem.dataset.link ?? "", from: null, sx: e.clientX, sy: e.clientY, grab: { x: TILE_W / 2, y: TILE_IMG_H / 2 }, active: false, lastX: e.clientX, tilt: 0 };
     } else if (can.edit && header && frame) {
-      g = { kind: "frame", id: frame.id, sx: e.clientX, sy: e.clientY, start: frame, moved: false };
-    } else if (inViewport && !tile) {
+      g = { kind: "frame", id: frame.id, sx: e.clientX, sy: e.clientY, start: frame, moved: false, onName: Boolean(t.closest("[data-area-title]")) };
+    } else if (inViewport && !tile && !looseEl) {
       g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam, spot: e.button === 0 && !header && !resize ? { zoneId: frame?.id ?? null } : undefined };
     }
     if (!g) return;
@@ -337,26 +346,30 @@ export function CanvasView({
     if (g.kind === "frame" || g.kind === "resize") {
       const now = zones.find((z) => z.id === g.id);
       if (now && (g.kind === "resize" || g.moved)) onFrameChanged(now, g.start);
+      // A click that never became a drag: on the name it renames, on the rest of the title bar it opens the area's options.
+      else if (now && g.kind === "frame" && e.button === 0) setHeaderAct({ id: g.id, what: g.onName ? "rename" : "menu" });
       return;
     }
     if (g.kind === "pan") {
       if (g.spot && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 4) onBackgroundClick?.(e.clientX, e.clientY, g.spot.zoneId);
       return;
     }
-    // A click that never became a drag chooses the product, or lets it go.
-    if (!g.active) { if (e.button === 0) onToggle?.(g.linkId); return; }
+    // A click that never became a drag chooses the product, or lets it go. One in no area takes no part in that.
+    if (!g.active) { if (e.button === 0 && g.from) onToggle?.(g.linkId); return; }
     const target = hitTarget(e.clientX, e.clientY);
     setDragging(null); setDrop(null); dropRef.current = null; setCopyHint(false);
-    if (!target) return; // dropped on bare canvas: it goes back where it was
-    if (target.kind === "tray") {
-      if (g.from) onTakeOut(g.linkId, g.from.zoneId);
+    const el = viewport.current;
+    if (!target || !el) return; // let go outside the canvas: it goes back where it was
+    const r = el.getBoundingClientRect();
+    const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
+    if (target.kind === "canvas") {
+      // On the bare canvas it sits alone, where it was dropped, on the dotted grid.
+      const at = { x: snap(w.x - g.grab.x), y: snap(w.y - g.grab.y) };
+      if (g.from) { if (!e.altKey) onTakeOut(g.linkId, g.from.zoneId, at); } else onMoveLoose(g.linkId, at);
       return;
     }
     const frame = zones.find((z) => z.id === target.id);
-    const el = viewport.current;
-    if (!frame || !el) return;
-    const r = el.getBoundingClientRect();
-    const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
+    if (!frame) return;
     const spot = clampInside({ x: w.x - frame.x - g.grab.x, y: w.y - frame.y - g.grab.y });
     // Products always sit in a grid: a drop picks the place in line, and the others move along.
     const line = gridOrder(byZone.get(frame.id) ?? EMPTY).filter((p) => p.linkId !== g.linkId).map((p) => p.id);
@@ -370,7 +383,6 @@ export function CanvasView({
   const onOpen = useCallback((cardId: string) => router.push(productHref(cardId, projectId, "board")), [router, projectId]);
   const dot = cam ? 22 * cam.z : 22;
   const dragItem = dragging ? itemsById.get(dragging.linkId) : undefined;
-  const fromName = dragging?.zoneId ? zones.find((z) => z.id === dragging.zoneId)?.name : undefined;
 
   return (
     <div className="absolute inset-0 flex" style={{ touchAction: "none" }}
@@ -391,59 +403,6 @@ export function CanvasView({
         setDrop(null);
         onExternalDrop(e.dataTransfer, t?.kind === "frame" ? t.id : null);
       }}>
-      {/* Shown only while a product waits outside the areas (founder, 23 Dec 2026: an empty panel has no place here). */}
-      {can.seeProducts && !blank && (unsorted.length > 0 || dragging?.zoneId) && (
-        <aside ref={tray} aria-label="Products not in an area yet"
-          className={`relative w-[260px] shrink-0 border-r border-hairline flex flex-col ${drop?.kind === "tray" ? "bg-hover" : "bg-surface/70"}`}>
-          <div className="px-4 pt-4 pb-3 border-b border-hairline">
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="font-display text-[19px] leading-tight">Not in an area yet</h2>
-              {onChooseMany && unsorted.length > 0 && (
-                <button type="button" className="text-[12px] text-ink-muted hover:text-ink underline underline-offset-4" data-choose-all="tray"
-                  onClick={() => onChooseMany(unsorted.map((it) => it.linkId))}>{unsorted.every((it) => selected.has(it.linkId)) ? "Let go" : "Choose all"}</button>
-              )}
-            </div>
-            <p className="text-[12px] text-ink-muted mt-1">
-              <span className="num">{unsorted.length}</span> {unsorted.length === 1 ? "product" : "products"}{unsorted.length && can.edit ? ". Drag one onto an area." : ""}
-            </p>
-          </div>
-          <ul className="flex-1 overflow-y-auto p-2 space-y-0.5">
-            {unsorted.map((it) => (
-              <li key={it.linkId} data-tray-item data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined}
-                className={`group relative flex items-center gap-3 rounded-[10px] p-2 select-none hover:bg-hover ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId ? "opacity-35" : ""} ${selected.has(it.linkId) ? "bg-hover outline-2 -outline-offset-2 outline-[var(--ink-primary)]" : ""}`}
-                onDoubleClick={() => onOpen(it.cardId)}>
-                <span className="relative h-12 w-12 shrink-0 rounded-[8px] bg-matte overflow-hidden">
-                  {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="96px" draggable={false} className="object-contain p-1 mix-blend-multiply pointer-events-none" />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] leading-snug line-clamp-2">{it.title}</span>
-                  <span className="block text-[12px] text-ink-muted truncate"><StepWord item={it} /></span>
-                </span>
-                {/* The name gets the whole row; the row's buttons show when the pointer or the keyboard is on it. */}
-                <span className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 rounded-full bg-hover pl-2 py-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                  {can.findAlternatives && <AltButton projectId={projectId} linkId={it.linkId} title={it.title} back={`/app/projects/${projectId}/board`} className="tile-btn" />}
-                  <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn">↗</Link>
-                  {can.setAside && (
-                    <button type="button" aria-label={`Set ${it.title} aside`} title="Set aside: off the board, kept in the archive"
-                      onClick={() => onSetAside(it.linkId)} className="tile-btn" data-set-aside>⊘</button>
-                  )}
-                </span>
-              </li>
-            ))}
-            {unsorted.length === 0 && (
-              <li className="px-3 py-4 text-[13px] text-ink-muted">
-                {items.length ? "Every product is in an area." : can.addProduct ? "No products yet. Drop pictures or web links anywhere on the board, and they land here or in the area you drop them on." : "No products in this project."}
-              </li>
-            )}
-          </ul>
-          {dragging?.zoneId && (
-            <div className={`pointer-events-none absolute inset-2 rounded-[14px] border-2 border-dashed grid place-items-center p-6 text-center text-[13px] ${drop?.kind === "tray" ? "border-[var(--ink-secondary)] text-ink bg-surface/80" : "border-strong text-ink-secondary bg-surface/60"}`}>
-              Drop here to take it out of {fromName ?? "this area"}
-            </div>
-          )}
-        </aside>
-      )}
-
       <div ref={viewport} className="relative flex-1 overflow-hidden select-none"
         style={{
           backgroundImage: "radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.4px)",
@@ -458,9 +417,29 @@ export function CanvasView({
             <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} areasCount={areasCount}
               hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
               draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} altFor={can.findAlternatives ? projectId : null} projectId={projectId}
-              onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} onSetAside={can.setAside ? onSetAside : null} onQty={onQty}
+              onRename={onRename} onOpen={onOpen} onSetAside={can.setAside ? onSetAside : null} onQty={onQty}
+              act={headerAct?.id === f.id ? headerAct.what : null} setAct={(what) => setHeaderAct(what ? { id: f.id, what } : null)}
+              onDelete={can.deleteArea ? onDeleteArea : null} onDuplicate={can.createArea ? onDuplicateArea : null}
               selected={selected} onChooseMany={onChooseMany} />
           ))}
+          {can.seeProducts && unsorted.map((it) => {
+            const at = loosePos.get(it.linkId);
+            if (!at) return null;
+            return (
+              <div key={it.linkId} data-loose data-link={it.linkId} aria-label={`${it.title}, in no area`}
+                className={`group absolute ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId && !dragging.zoneId ? "opacity-30" : ""}`}
+                style={{ left: at.x, top: at.y, width: TILE_W }} onDoubleClick={() => onOpen(it.cardId)}>
+                <TileFace item={it} count={0} loose />
+                <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+                  <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn">↗</Link>
+                  {can.setAside && (
+                    <button type="button" aria-label={`Set ${it.title} aside`} title="Set aside: off the board, kept in the archive"
+                      onClick={() => onSetAside(it.linkId)} className="tile-btn" data-set-aside>⊘</button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         {blank && can.addProduct && (
@@ -495,7 +474,7 @@ export function CanvasView({
             Scroll or pinch to zoom in and out. Drag the background to move around.
             {(can.addProduct || can.createArea) && ` Click an empty spot to add ${can.addProduct ? "a product" : ""}${can.addProduct && can.createArea ? " or " : ""}${can.createArea ? "an area" : ""}.`}
             {can.addProduct && " Drop or paste pictures and web links anywhere."}
-            {can.edit && " Drag an area by its title. Hold Option (⌥) on a Mac, or Alt on Windows, as you drop a product to put it in a second area too."}
+            {can.edit && " Drag an area by its title. A product dragged out of its area waits on the canvas, out of the list. Hold Option (⌥) on a Mac, or Alt on Windows, as you drop a product to put it in a second area too."}
           </p>
         )}
       </div>
@@ -506,7 +485,7 @@ export function CanvasView({
             width: TILE_W, transformOrigin: `${dragging.grab.x}px ${dragging.grab.y}px`,
             transform: `translate3d(${dragging.start.x - dragging.grab.x}px, ${dragging.start.y - dragging.grab.y}px, 0) scale(${cam.z * (reduce ? 1 : 1.03)})`,
           }}>
-          <TileFace item={dragItem} count={0} lifted />
+          <TileFace item={dragItem} count={0} lifted loose={!dragging.zoneId} />
           {copyHint && <span className="absolute -right-3 -top-3 rounded-full bg-ink text-surface text-[11px] font-medium px-2.5 h-6 inline-flex items-center shadow-card">+ second area</span>}
         </div>
       )}
@@ -515,19 +494,23 @@ export function CanvasView({
 }
 
 const FrameView = memo(function FrameView({
-  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onTakeOut, onOpen, onSetAside, onQty, selected, onChooseMany,
+  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onOpen, onSetAside, onQty, act, setAct, onDelete, onDuplicate, selected, onChooseMany,
 }: {
   frame: Frame; list: Placement[]; items: Map<string, Item>; areasCount: Map<string, number>;
   hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
   canEdit: boolean; altFor: string | null; projectId: string;
-  onRename: (zoneId: string, name: string) => void; onTakeOut: (linkId: string, zoneId: string) => void; onOpen: (cardId: string) => void;
+  onRename: (zoneId: string, name: string) => void; onOpen: (cardId: string) => void;
   onSetAside: ((linkId: string) => void) | null;
+  /** What a click on the title bar asked for: the name being typed over, or the options open. */
+  act: "rename" | "menu" | null; setAct: (what: "rename" | "menu" | null) => void;
+  onDelete: ((zoneId: string) => void) | null; onDuplicate: ((zoneId: string) => void) | null;
   onQty: ((linkId: string, by: 1 | -1, shown: number) => void) | null;
   selected: Set<string>; onChooseMany: ((linkIds: string[]) => void) | null;
 }) {
   const pos = useMemo(() => resolvePositions(frame.w, list), [frame.w, list]);
   const size = displaySize(frame, pos.values());
-  const [renaming, setRenaming] = useState(false);
+  const renaming = act === "rename";
+  const setRenaming = (on: boolean) => setAct(on ? "rename" : null);
   return (
     <section data-frame={frame.id} aria-label={frame.name}
       className={`absolute rounded-[20px] border transition-[background-color,border-color,box-shadow] duration-150 ${isTarget ? "bg-surface border-[var(--ink-secondary)] shadow-lift" : "bg-surface/85 border-strong shadow-card"}`}
@@ -543,7 +526,7 @@ const FrameView = memo(function FrameView({
               if (e.key === "Escape") { e.currentTarget.value = frame.name; e.currentTarget.blur(); }
             }} />
         ) : (
-          <h2 className="font-display text-[32px] leading-none pb-[9px] border-b border-strong truncate max-w-[75%]" data-area-title title={canEdit ? "Drag to move. Double-click to rename." : undefined}>
+          <h2 className="font-display text-[32px] leading-none pb-[9px] border-b border-strong truncate max-w-[75%]" data-area-title title={canEdit ? "Click to rename. Drag to move." : undefined}>
             {frame.name}
           </h2>
         )}
@@ -553,6 +536,12 @@ const FrameView = memo(function FrameView({
         )}
         <span className={`${onChooseMany && list.length > 0 && !renaming ? "" : "ml-auto "}pt-0.5 text-[11px] text-ink-muted num`}>{list.length || ""}</span>
       </div>
+      {act === "menu" && (
+        <AreaMenu name={frame.name} count={list.length} onClose={() => setAct(null)} onRename={() => setAct("rename")}
+          onDuplicate={onDuplicate ? () => { setAct(null); onDuplicate(frame.id); } : null}
+          onChooseAll={onChooseMany && list.length > 0 ? () => { setAct(null); onChooseMany(list.map((p) => p.linkId)); } : null}
+          onDelete={onDelete ? () => { setAct(null); onDelete(frame.id); } : null} />
+      )}
       {list.map((p) => {
         const item = items.get(p.linkId);
         const at = pos.get(p.id);
@@ -568,10 +557,6 @@ const FrameView = memo(function FrameView({
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
               <Link href={productHref(item.cardId, projectId, "board")} aria-label={`Open ${item.title}`} className="tile-btn">↗</Link>
-              {canEdit && (
-                <button type="button" aria-label={`Take ${item.title} out of ${frame.name}`} title={`Take it out of ${frame.name}`}
-                  onClick={() => onTakeOut(p.linkId, p.zoneId)} className="tile-btn">×</button>
-              )}
               {onSetAside && (
                 <button type="button" aria-label={`Set ${item.title} aside`} title="Set aside: off the board, kept in the archive"
                   onClick={() => onSetAside(p.linkId)} className="tile-btn" data-set-aside>⊘</button>
@@ -631,6 +616,50 @@ function resized(start: Frame, edge: string, dx: number, dy: number, n: number):
   return { ...start, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
 }
 
+/**
+ * The options of an area, opened by a click on its title bar (founder, 24 Dec 2026). Deleting asks once, in place:
+ * the area goes and its products stay on the canvas, outside the areas.
+ */
+function AreaMenu({ name, count, onClose, onRename, onDuplicate, onChooseAll, onDelete }: {
+  name: string; count: number; onClose: () => void; onRename: () => void;
+  onDuplicate: (() => void) | null; onChooseAll: (() => void) | null; onDelete: (() => void) | null;
+}) {
+  const [sure, setSure] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // Listening starts after the click that opened it has finished.
+    const t = setTimeout(() => { window.addEventListener("pointerdown", away, true); window.addEventListener("keydown", key); }, 0);
+    return () => { clearTimeout(t); window.removeEventListener("pointerdown", away, true); window.removeEventListener("keydown", key); };
+  }, [onClose]);
+  const row = "w-full text-left rounded-[8px] px-3 py-2 text-[13px] text-ink hover:bg-hover";
+  return (
+    <div ref={box} data-area-menu data-no-gesture role="menu" aria-label={`Options for ${name}`}
+      className="absolute left-[22px] z-20 w-[248px] rounded-[14px] border border-strong bg-surface p-1.5 shadow-lift" style={{ top: HEADER_H - 12 }}>
+      {sure ? (
+        <div className="p-2.5" data-area-delete-ask>
+          <p className="text-[13px] leading-snug text-ink">Delete “{name}”?</p>
+          <p className="mt-1 text-[12px] leading-snug text-ink-muted">
+            {count > 0 ? `Its ${count === 1 ? "product stays" : `${count} products stay`} on the canvas, outside the areas.` : "It holds no products."}
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" className="btn-primary h-8 px-3 text-[12.5px]" data-area-delete-yes onClick={onDelete ?? undefined}>Delete area</button>
+            <button type="button" className="btn-quiet h-8 px-3 text-[12.5px]" onClick={() => setSure(false)}>Keep it</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button type="button" role="menuitem" className={row} data-area-do="rename" onClick={onRename}>Rename</button>
+          {onDuplicate && <button type="button" role="menuitem" className={row} data-area-do="duplicate" onClick={onDuplicate}>Duplicate, with its products</button>}
+          {onChooseAll && <button type="button" role="menuitem" className={row} data-area-do="choose" onClick={onChooseAll}>Choose all its products</button>}
+          {onDelete && <button type="button" role="menuitem" className={`${row} text-[var(--pill-red-ink)]`} data-area-do="delete" onClick={() => setSure(true)}>Delete area</button>}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** How many of this product the project needs: one click more or fewer, on the tile. It shows when the pointer is on the tile. */
 function QtyStepper({ title, quantity, onStep }: { title: string; quantity: number; onStep: (by: 1 | -1) => void }) {
   return (
@@ -646,7 +675,7 @@ function QtyStepper({ title, quantity, onStep }: { title: string; quantity: numb
 }
 
 /** The photo-print look of a product on the board (design reference 03): warm mat, soft shadow, quiet caption. */
-function TileFace({ item, count, highlighted = false, lifted = false, chosen = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean }) {
+function TileFace({ item, count, highlighted = false, lifted = false, chosen = false, loose = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean }) {
   const qty = Number(item.quantity);
   const step = stepOfItem(item);
   return (
@@ -664,9 +693,11 @@ function TileFace({ item, count, highlighted = false, lifted = false, chosen = f
             {count > 1 && <span className="rounded-full bg-surface/90 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary num">{count} areas</span>}
           </span>
         )}
-        <span className="absolute left-2 bottom-2 rounded-full bg-surface" title={standingTitle(item)}>
-          <span className={`pill ${STEP_PILL[step]}`} data-step={step}>{STEP_LABEL[step]}</span>
-        </span>
+        {!loose && (
+          <span className="absolute left-2 bottom-2 rounded-full bg-surface" title={standingTitle(item)}>
+            <span className={`pill ${STEP_PILL[step]}`} data-step={step}>{STEP_LABEL[step]}</span>
+          </span>
+        )}
         {chosen && <span className="absolute right-2 bottom-2 h-5 w-5 rounded-full bg-ink text-surface grid place-items-center text-[11px] leading-none" aria-hidden data-chosen-mark>✓</span>}
       </div>
       <p className="mt-2 text-[12.5px] leading-snug text-ink truncate">{item.title}</p>

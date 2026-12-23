@@ -2,7 +2,7 @@
 import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { AltButton } from "./alt-button";
 import { ProductCard } from "@/components/product-card";
 import { formatMoney } from "@/lib/money";
@@ -46,8 +46,7 @@ export function GridView({ by, zones, items, placements, projectId, canAdd, onSe
         key: z.id, name: z.name,
         items: sorted.filter((p) => p.zoneId === z.id).map((p) => byLink.get(p.linkId)).filter((it): it is Item => Boolean(it)),
       })),
-      { key: "none", name: "Not in an area yet", items: items.filter((it) => !placements.some((p) => p.linkId === it.linkId)) },
-    ].filter((g) => g.key !== "none" || g.items.length > 0);
+    ];
   } else {
     const m = new Map<string, Item[]>();
     for (const it of items) m.set(it.groupName ?? NO_GROUP, [...(m.get(it.groupName ?? NO_GROUP) ?? []), it]);
@@ -162,8 +161,10 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
  * The project as one light list (founder, 22 Dec 2026): each line is a product's photo and name, then its area,
  * price, link, note and what the client said. Everything else sits under "More columns" or inside the product.
  */
-export function ListView({ zones, items, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet }: {
+export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet }: {
   zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string; onSetAside: ((linkId: string) => void) | null;
+  /** How many products wait on the canvas in no area; they are not part of this list. */
+  waiting?: number;
   /** People who may see supplier prices also see each product's cost and profit here. */
   seeCost: boolean;
   selected: Set<string>; onToggle: ((linkId: string) => void) | null; onChooseMany: ((linkIds: string[]) => void) | null;
@@ -172,7 +173,8 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
   /** One tap for what the client said; the date is kept by itself. */
   onAnswer: ((linkId: string, answer: ClientAnswer | "clear") => void) | null;
   onArea: ((linkId: string, zoneId: string) => void) | null;
-  onAddRow: ((text: string) => Promise<boolean>) | null;
+  /** A line typed under an area becomes a product in that area. */
+  onAddRow: ((text: string, zoneId: string) => Promise<boolean>) | null;
   suppliers: string[];
   /** A cell marked "Check" came from a sheet that didn't say it clearly. One click says it is right. */
   onSeen: ((linkId: string, field: string) => void) | null;
@@ -180,10 +182,24 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
   onPickSheet: (() => void) | null;
 }) {
   const phone = usePhone();
+  // Always grouped by area (founder, 23 Dec 2026), in the areas' own order. A product in several areas is listed
+  // once, under the first of them, so the totals count it once.
+  const homeOf = useMemo(() => {
+    const rank = new Map(zones.map((z, i) => [z.id, i]));
+    const m = new Map<string, string>();
+    for (const p of placements) {
+      const was = m.get(p.linkId);
+      if (rank.has(p.zoneId) && (was == null || rank.get(p.zoneId)! < rank.get(was)!)) m.set(p.linkId, p.zoneId);
+    }
+    return { of: m, rank };
+  }, [zones, placements]);
+  const items = useMemo(() => [...unsorted].sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf]);
+  const groups = zones.map((z) => ({ zone: z, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }));
   const [more, setMore] = useState(false);
   const [editing, setEditing] = useState<{ linkId: string; field: RowField } | null>(null);
   const [areaFor, setAreaFor] = useState<string | null>(null);
   const [adding, setAdding] = useState("");
+  const [addingIn, setAddingIn] = useState<string | null>(null);
   const [addBusy, setAddBusy] = useState(false);
   useEffect(() => { try { setMore(window.localStorage.getItem(MORE_KEY) === "1"); } catch { /* private window */ } }, []);
   const toggleMore = () => setMore((m) => { try { window.localStorage.setItem(MORE_KEY, m ? "0" : "1"); } catch { /* private window */ } return !m; });
@@ -221,9 +237,9 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
   });
   const addRow = async () => {
     const text = adding.trim();
-    if (!text || !onAddRow || addBusy) return;
+    if (!text || !onAddRow || addBusy || !addingIn) return;
     setAddBusy(true);
-    if (await onAddRow(text)) setAdding("");
+    if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
   const cols = 6 + (onToggle ? 1 : 0) + (more ? 5 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
@@ -373,18 +389,20 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
 
   const top = (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{onEdit && !phone ? ". Click a cell to change it." : ""}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
       <button type="button" className="btn-quiet" aria-pressed={more} onClick={toggleMore} data-more-columns>{more ? "Fewer columns" : "More columns"}</button>
     </div>
   );
-  const empty = "Nothing here yet. Drop screenshots, photos or links anywhere on this page, and each one becomes a line.";
-  const newLine = onAddRow && (
+  const noAreas = "This list is kept by area. Click an empty spot on the canvas to make the first area, and its products show here.";
+  const empty = zones.length === 0 && waiting === 0 ? noAreas : waiting > 0 ? "No product is in an area yet. On the canvas, drag the products into an area and they show here." : "Nothing here yet. Drop screenshots, photos or links anywhere on this page, and each one becomes a line.";
+  const newLine = (zone: Frame, last: boolean) => onAddRow && (
     <form onSubmit={(e) => { e.preventDefault(); void addRow(); }} className="flex items-center gap-3">
       <span aria-hidden className="h-11 w-11 shrink-0 rounded-[8px] border border-dashed border-strong grid place-items-center text-ink-muted text-[18px]">+</span>
-      <input value={adding} onChange={(e) => setAdding(e.target.value)} disabled={addBusy} maxLength={2000} aria-label="New line: type a name or paste a link" enterKeyHint="done"
+      <input value={addingIn === zone.id ? adding : ""} onFocus={() => { if (addingIn !== zone.id) { setAddingIn(zone.id); setAdding(""); } }} onChange={(e) => { setAddingIn(zone.id); setAdding(e.target.value); }}
+        disabled={addBusy} maxLength={2000} aria-label={`New line in ${zone.name}: type a name or paste a link`} enterKeyHint="done" data-add-row-in={zone.id}
         placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="input h-9 max-md:h-11 flex-1 min-w-0 max-w-[520px] text-[13px]" data-add-row-input />
-      {addBusy && <span className="text-[12px] text-ink-muted">Adding…</span>}
-      {onPickSheet && !phone && !addBusy && <button type="button" className="text-[12px] text-ink-muted hover:text-ink underline underline-offset-4 whitespace-nowrap" onClick={onPickSheet} data-pick-sheet>or bring in an Excel sheet</button>}
+      {addBusy && addingIn === zone.id && <span className="text-[12px] text-ink-muted">Adding…</span>}
+      {last && onPickSheet && !phone && !addBusy && <button type="button" className="text-[12px] text-ink-muted hover:text-ink underline underline-offset-4 whitespace-nowrap" onClick={onPickSheet} data-pick-sheet>or bring in an Excel sheet</button>}
     </form>
   );
   const totalText = <>Total{unpriced > 0 && <>. <span className="num">{unpriced}</span> {unpriced === 1 ? "product has" : "products have"} no price yet and {unpriced === 1 ? "is" : "are"} left out</>}</>;
@@ -396,9 +414,12 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
         <div className="px-3 py-4">
           {top}
           {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
-          {items.length === 0 && <p className="rounded-[16px] bg-surface border border-hairline px-4 py-6 text-[13px] text-ink-secondary" data-list-empty>{empty}</p>}
+          {(zones.length === 0 || (items.length === 0 && waiting > 0)) && <p className="rounded-[16px] bg-surface border border-hairline px-4 py-6 mb-2.5 text-[13px] text-ink-secondary" data-list-empty>{empty}</p>}
           <ul className="space-y-2.5">
-            {items.map((it) => {
+            {groups.map(({ zone, rows }, gi) => (
+              <Fragment key={zone.id}>
+              <li className="pt-3 first:pt-0 px-1 font-display text-[19px]" data-list-area={zone.id}>{zone.name} <span className="font-sans text-[12px] text-ink-muted num">{rows.length}</span></li>
+              {rows.map((it) => {
               const c = cellsOf(it);
               return (
                 <li key={it.linkId} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined}
@@ -423,8 +444,10 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
                 </li>
               );
             })}
+              {onAddRow && <li className="rounded-[16px] bg-surface border border-hairline p-3" data-add-row>{newLine(zone, gi === groups.length - 1)}</li>}
+              </Fragment>
+            ))}
           </ul>
-          {newLine && <div className="mt-2.5 rounded-[16px] bg-surface border border-hairline p-3" data-add-row>{newLine}</div>}
           {items.length > 0 && oneCurrency && (
             <p className="mt-3 flex justify-between gap-3 px-1 text-[13px]" data-list-totals>
               <span className="text-ink-secondary">{totalText}</span>
@@ -468,11 +491,16 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
-              {items.length === 0 && <tr><td colSpan={cols} className="px-4 py-8 text-ink-secondary" data-list-empty>{empty}</td></tr>}
-              {items.map((it) => {
+              {(zones.length === 0 || (items.length === 0 && waiting > 0)) && <tr><td colSpan={cols} className="px-4 py-8 text-ink-secondary" data-list-empty>{empty}</td></tr>}
+              {groups.map(({ zone, rows }, gi) => (
+                <Fragment key={zone.id}>
+                <tr className="bg-subtle/60" data-list-area={zone.id} data-zone={zone.id}>
+                  <td colSpan={cols} className="px-4 pt-4 pb-2"><span className="font-display text-[19px] leading-none">{zone.name}</span> <span className="ml-1.5 text-[12px] text-ink-muted num">{rows.length}</span></td>
+                </tr>
+                {rows.map((it) => {
                 const c = cellsOf(it);
                 return (
-                  <tr key={it.linkId} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
+                  <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
                     <td className="px-4 py-2.5 min-w-[260px]">{c.product}</td>
                     <td className="px-4 py-2.5 relative min-w-[130px]" data-areas>{c.area}{c.areaCheck}</td>
@@ -491,7 +519,9 @@ export function ListView({ zones, items, placements, altFor, projectId, onSetAsi
                   </tr>
                 );
               })}
-              {newLine && <tr data-add-row><td colSpan={cols} className="px-4 py-2.5">{newLine}</td></tr>}
+                {onAddRow && <tr data-add-row data-zone={zone.id}><td colSpan={cols} className="px-4 py-2.5">{newLine(zone, gi === groups.length - 1)}</td></tr>}
+                </Fragment>
+              ))}
             </tbody>
             {items.length > 0 && oneCurrency && (
               <tfoot className="border-t border-strong text-[13px]" data-list-totals>

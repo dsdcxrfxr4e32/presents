@@ -133,6 +133,63 @@ export async function renameFrame(input: z.input<typeof RenameInput>): Promise<B
   });
 }
 
+const DeleteInput = z.object({ projectId: ID, zoneId: ID });
+
+/**
+ * Deletes an area from its title bar (founder, 24 Dec 2026). Its products are not deleted: one that sits in no other
+ * area stays on the canvas outside the areas, so it takes no part in the project until it is dragged into one.
+ */
+export async function deleteFrame(input: z.input<typeof DeleteInput>): Promise<BoardResult> {
+  const d = DeleteInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, zoneId } = d.data;
+  return onBoard(projectId, "canDelete", async (tx) => {
+    const held = await tx.select({ id: schema.projectLinks.id, status: schema.projectLinks.linkStatus }).from(schema.projectLinkZones)
+      .innerJoin(schema.projectLinks, eq(schema.projectLinks.id, schema.projectLinkZones.projectLinkId))
+      .where(and(eq(schema.projectLinkZones.zoneId, zoneId), eq(schema.projectLinkZones.projectId, projectId)));
+    // The area's rows in project_link_zones go with it (on delete cascade).
+    const done = await tx.delete(schema.zones).where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId))).returning({ id: schema.zones.id });
+    if (!done.length) throw new Refused(MSG.missing);
+    for (const l of held) {
+      await tx.update(schema.projectLinks).set({ canvasX: null, canvasY: null }).where(eq(schema.projectLinks.id, l.id));
+      await syncStatus(tx, l);
+    }
+    await touch(tx, projectId);
+  });
+}
+
+const DuplicateInput = z.object({
+  projectId: ID, fromZoneId: ID, zoneId: ID, name, x: coord, y: coord,
+  placements: z.array(z.object({ id: ID, linkId: ID, order: z.number().int().min(0).max(100_000) })).max(2000),
+});
+
+/** A second area like `fromZoneId`: same size, holding the same products (a product can sit in several areas, spec 3.4.2). */
+export async function duplicateFrame(input: z.input<typeof DuplicateInput>): Promise<BoardResult> {
+  const d = DuplicateInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, fromZoneId, zoneId, x, y } = d.data;
+  return onBoard(projectId, "canCreate", async (tx, s) => {
+    if (await nameClash(tx, projectId, d.data.name)) throw new Refused(MSG.duplicate);
+    const [from] = await tx.select({ w: schema.zones.canvasWidth, h: schema.zones.canvasHeight }).from(schema.zones)
+      .where(and(eq(schema.zones.id, fromZoneId), eq(schema.zones.projectId, projectId))).limit(1);
+    if (!from) throw new Refused(MSG.missing);
+    const [{ top }] = await tx.select({ top: max(schema.zones.sortOrder) }).from(schema.zones).where(eq(schema.zones.projectId, projectId));
+    await tx.insert(schema.zones).values({
+      id: zoneId, firmId: s.firm.id, projectId, name: d.data.name, sortOrder: (top ?? -1) + 1, canvasX: x, canvasY: y, canvasWidth: from.w, canvasHeight: from.h,
+    });
+    // Only products that really sit in the original are copied over, whatever the browser sent.
+    const there = new Set((await tx.select({ linkId: schema.projectLinkZones.projectLinkId }).from(schema.projectLinkZones)
+      .where(and(eq(schema.projectLinkZones.zoneId, fromZoneId), eq(schema.projectLinkZones.projectId, projectId)))).map((r) => r.linkId));
+    const rows = d.data.placements.filter((p) => there.has(p.linkId));
+    if (rows.length) {
+      await tx.insert(schema.projectLinkZones).values(rows.map((p) => ({
+        id: p.id, firmId: s.firm.id, projectId, projectLinkId: p.linkId, zoneId, canvasX: p.order, canvasY: 0,
+      })));
+    }
+    await touch(tx, projectId);
+  });
+}
+
 /* ---------- products in areas ---------- */
 
 const PlaceInput = z.object({
@@ -233,15 +290,18 @@ export async function putInArea(input: z.input<typeof InInput>): Promise<BoardRe
   });
 }
 
-const OutInput = z.object({ projectId: ID, linkId: ID, zoneId: ID });
+const SPOT = z.number().finite().min(-1e6).max(1e6);
+const OutInput = z.object({ projectId: ID, linkId: ID, zoneId: ID, x: SPOT.optional(), y: SPOT.optional() });
 
 /** Takes a product out of one area only; it stays in its other areas and in the project (spec 3.4.2). */
 export async function takeOutOfArea(input: z.input<typeof OutInput>): Promise<BoardResult> {
   const d = OutInput.safeParse(input);
   if (!d.success) return { ok: false, error: MSG.invalid };
-  const { projectId, linkId, zoneId } = d.data;
+  const { projectId, linkId, zoneId, x, y } = d.data;
   return onBoard(projectId, "canEdit", async (tx, s) => {
     const link = await loadLink(tx, projectId, linkId);
+    // Dragged out onto the canvas: it stays where it was dropped.
+    if (x != null && y != null) await tx.update(schema.projectLinks).set({ canvasX: x, canvasY: y }).where(eq(schema.projectLinks.id, linkId));
     const [zone] = await tx.select({ name: schema.zones.name }).from(schema.zones)
       .where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId))).limit(1);
     const gone = await tx.delete(schema.projectLinkZones)
@@ -251,6 +311,19 @@ export async function takeOutOfArea(input: z.input<typeof OutInput>): Promise<Bo
     await syncStatus(tx, link);
     await logCard(tx, s, link.cardId, "updated", projectId, { removedFromArea: zone.name });
     await touch(tx, projectId);
+  });
+}
+
+const LooseInput = z.object({ projectId: ID, linkId: ID, x: SPOT, y: SPOT });
+
+/** Moves a product that is in no area to another spot on the canvas. */
+export async function moveLoose(input: z.input<typeof LooseInput>): Promise<BoardResult> {
+  const d = LooseInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, linkId, x, y } = d.data;
+  return onBoard(projectId, "canEdit", async (tx) => {
+    await loadLink(tx, projectId, linkId);
+    await tx.update(schema.projectLinks).set({ canvasX: x, canvasY: y }).where(and(eq(schema.projectLinks.id, linkId), eq(schema.projectLinks.projectId, projectId)));
   });
 }
 

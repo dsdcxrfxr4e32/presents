@@ -17,6 +17,9 @@ const plural = (n: number, one = "product", more = "products") => `${n} ${n === 
 
 type Outcome = { added: number; already: number; failed: number[]; toCheck: number; stopped: boolean; note?: string };
 
+/** The area for lines whose sheet names no room. */
+const NO_ROOM = "From the sheet";
+
 export function ImportDialog({ projectId, file, can, onClose, onDone }: {
   projectId: string; file: File;
   /** May she see supplier prices: without it a cost column is left out. */
@@ -68,7 +71,9 @@ export function ImportDialog({ projectId, file, can, onClose, onDone }: {
     setProgress({ done: 0, of: taking.length });
     const names = (pick: (l: Line) => string | null) => [...new Set(taking.map(pick).filter((x): x is string => Boolean(x)))];
     const tally = new Map<string, number>();
-    for (const l of taking) if (l.area) tally.set(l.area, (tally.get(l.area) ?? 0) + 1);
+    // The list is kept by area (founder, 23 Dec 2026), so a line whose sheet names no room goes into an area of its own.
+    const areaOf = (l: Line) => l.area || NO_ROOM;
+    for (const l of taking) tally.set(areaOf(l), (tally.get(areaOf(l)) ?? 0) + 1);
     const plan = await prepareImport({ projectId, areas: [...tally].slice(0, 80).map(([name, count]) => ({ name, count })), suppliers: names((l) => l.supplier).slice(0, 400) })
       .catch(() => ({ ok: false as const, error: "That couldn't be started. Check your connection and try again." }));
     if (!plan.ok) { setProgress(null); setError(plan.error); return; }
@@ -80,9 +85,10 @@ export function ImportDialog({ projectId, file, can, onClose, onDone }: {
       const form = new FormData();
       form.set("projectId", projectId);
       form.set("at", String(plan.at + index));
-      const { row, area, ...rest } = line;
+      const { row, ...rest } = line;
+      const area = areaOf(line);
       form.set("line", JSON.stringify(rest));
-      const zoneId = area ? plan.areas[area.replace(/\s+/g, " ").trim().toLowerCase()] : undefined;
+      const zoneId = plan.areas[area.replace(/\s+/g, " ").trim().toLowerCase()];
       if (zoneId) form.set("zoneId", zoneId);
       const path = sheet.pictures.get(row - 1);
       if (path) {
