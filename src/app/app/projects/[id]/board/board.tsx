@@ -625,6 +625,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         </div>
 
         <div className="flex-1 md:flex-none min-w-0 flex items-center justify-end gap-2 whitespace-nowrap">
+          {/* Library first; then the three ways to add, one style, side by side (founder, 23 Dec 2026). */}
+          {can.addProduct && (!blank || hasLibrary) && <span className="hidden md:contents"><button type="button" className="btn-quiet" aria-pressed={library} onClick={() => setLibrary((v) => !v)} data-open-library>{blank ? "Bring from the library" : "Library"}</button></span>}
           <span className="hidden md:contents">
           {can.createArea && (naming ? (
             <form onSubmit={(e) => { e.preventDefault(); addArea(String(new FormData(e.currentTarget).get("name") ?? "")); }}>
@@ -633,18 +635,17 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
                 className="input h-9 w-[220px]" />
             </form>
           ) : (
-            <button className="btn-quiet" onClick={() => setNaming(true)}>+ Area</button>
+            <button className="btn-quiet" onClick={() => setNaming(true)} data-add-area>+ Area</button>
           ))}
           </span>
           {can.addProduct && (
             <>
-              {(!blank || hasLibrary) && <span className="hidden md:contents"><button type="button" className="btn-quiet" aria-pressed={library} onClick={() => setLibrary((v) => !v)} data-open-library>{blank ? "Bring from the library" : "Library"}</button></span>}
-              {!blank && <button type="button" className="btn-quiet" onClick={() => picker.current?.click()} data-add-pictures>Add pictures</button>}
+              {!blank && <button type="button" className="btn-quiet" onClick={() => picker.current?.click()} data-add-pictures>+ Pictures</button>}
               <input ref={sheetPicker} type="file" accept={SHEET_ACCEPT} hidden data-sheet-input
                 onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ""; if (f) setSheet(f); }} />
               <input ref={picker} type="file" accept="image/*" multiple hidden data-picture-input
                 onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; const into = pickInto.current; pickInto.current = null; if (files.length) void takeIn({ files, urls: [], cardId: null }, into); }} />
-              {!blank && <span className="hidden md:contents"><Link href={`/app/library/new?project=${project.id}`} className="btn-primary min-h-[36px] text-[13px] px-4">Add product</Link></span>}
+              {!blank && <span className="hidden md:contents"><Link href={`/app/library/new?project=${project.id}`} className="btn-quiet" data-add-product>+ Product</Link></span>}
             </>
           )}
         </div>
