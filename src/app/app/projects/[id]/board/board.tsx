@@ -657,7 +657,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         </div>
 
         <div className="flex-1 md:flex-none min-w-0 flex items-center justify-end gap-2 whitespace-nowrap">
-          {/* Library first; then the three ways to add, one style, side by side (founder, 23 Dec 2026). */}
+          {/* Library first; then the ways to add, one style, side by side (founder, 23 Dec 2026). An area is added by a click on
+              the canvas, so the bar has no button for it; only the name box shows here when the canvas asks for one. */}
           {can.addProduct && (!blank || hasLibrary) && <span className="hidden md:contents"><button type="button" className="btn-quiet" aria-pressed={library} onClick={() => setLibrary((v) => !v)} data-open-library>{blank ? "Bring from the library" : "Library"}</button></span>}
           <span className="hidden md:contents">
           {can.createArea && (naming ? (
@@ -666,9 +667,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
                 onBlur={(e) => addArea(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Escape") setNaming(false); }}
                 className="input h-9 w-[220px]" />
             </form>
-          ) : (
-            <button className="btn-quiet" onClick={() => setNaming(true)} data-add-area>+ Area</button>
-          ))}
+          ) : null)}
           </span>
           {can.addProduct && (
             <>
