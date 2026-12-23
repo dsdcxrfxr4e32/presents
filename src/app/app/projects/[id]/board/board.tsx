@@ -113,6 +113,25 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   }, []);
 
   /** Optimistic: the board has already changed; if the server refuses, put it back and say why (spec 6.6). */
+  // Undo (founder, 24 Dec 2026): whatever moves on the board can be taken back, newest first, with the button or ⌘Z.
+  // Each handler leaves the way back here; `acts` lets a way back call a handler defined further down.
+  const undoStack = useRef<{ what: string; back: () => void }[]>([]);
+  const undoing = useRef(false);
+  const [undoCount, setUndoCount] = useState(0);
+  const acts = useRef<{
+    onPlace?: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number) => void;
+    onTakeOut?: (linkId: string, zoneId: string) => void;
+    onArrange?: (zoneId: string, ids: string[]) => void;
+    onFrameChanged?: (moved: Frame, before: Frame) => void;
+    setQty?: (linkId: string, quantity: number) => void;
+  }>({});
+  const remember = useCallback((what: string, back: () => void) => {
+    if (undoing.current) return;
+    undoStack.current.push({ what, back });
+    if (undoStack.current.length > 50) undoStack.current.shift();
+    setUndoCount(undoStack.current.length);
+  }, []);
+
   const run = useCallback((call: () => Promise<BoardResult>, undo: () => void) => {
     pending.current++;
     call().then((r) => { if (!r.ok) { undo(); toast(r.error); } }).catch(() => { undo(); toast(OFFLINE); }).finally(() => { pending.current--; });
@@ -195,7 +214,9 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       () => setZones((zs) => zs.map((z) => (z.id === before.id ? before : z))));
     anchor.current = next.id;
     setSettleTick((n) => n + 1);
-  }, [project.id, run]);
+    const now = next;
+    remember(`“${now.name}” is back where it was`, () => acts.current.onFrameChanged?.(before, now));
+  }, [project.id, run, remember]);
   useEffect(() => {
     if (!can.edit) return;
     const { zones: zs, placements: ps } = latest.current;
@@ -223,10 +244,12 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   /** Puts an area's products in this order, first to last. */
   const onArrange = useCallback((zoneId: string, ids: string[]) => {
     const before = latest.current.placements;
+    const was = gridOrder(before.filter((p) => p.zoneId === zoneId)).map((p) => p.id);
+    remember("The order is back as it was", () => acts.current.onArrange?.(zoneId, was));
     const rank = new Map(ids.map((id, i) => [id, i]));
     setPlacements((ps) => ps.map((p) => (rank.has(p.id) ? { ...p, x: rank.get(p.id)!, y: 0 } : p)));
     run(() => orderArea({ projectId: project.id, zoneId, placementIds: ids }), () => setPlacements(before));
-  }, [project.id, run]);
+  }, [project.id, run, remember]);
 
   const onPlace = useCallback((linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number) => {
     const { placements, zones } = latest.current;
@@ -237,6 +260,16 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     // It takes the place in line it was dropped on; the products after it move along.
     const line = gridOrder(placements.filter((p) => p.zoneId === toZoneId && p.id !== added.id)).map((p) => p.id);
     line.splice(Math.min(at, line.length), 0, added.id);
+    const title = latest.current.items.find((it) => it.linkId === linkId)?.title ?? "The product";
+    if (existing && !moving) {
+      const was = gridOrder(placements.filter((p) => p.zoneId === toZoneId)).map((p) => p.id);
+      remember(`“${title}” is back in its place`, () => acts.current.onArrange?.(toZoneId, was));
+    } else if (moving && from && fromZoneId) {
+      const wasAt = gridOrder(placements.filter((p) => p.zoneId === fromZoneId)).findIndex((p) => p.id === from.id);
+      remember(`“${title}” is back in ${zones.find((z) => z.id === fromZoneId)?.name ?? "its area"}`, () => acts.current.onPlace?.(linkId, fromZoneId, toZoneId, 0, 0, false, Math.max(0, wasAt)));
+    } else {
+      remember(`“${title}” is out of ${zones.find((z) => z.id === toZoneId)?.name ?? "the area"} again`, () => acts.current.onTakeOut?.(linkId, toZoneId));
+    }
     const rank = new Map(line.map((id, i) => [id, i]));
     setPlacements((ps) => [
       ...ps.filter((p) => p.id !== added.id && !(moving && from && p.id === from.id)),
@@ -249,7 +282,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       // An older board may hold this product in that area under another id, so the order is saved by what the server has.
       return orderArea({ projectId: project.id, zoneId: toZoneId, placementIds: line });
     }, () => setPlacements(placements));
-  }, [project.id, run, toast]);
+  }, [project.id, run, toast, remember]);
 
   // A product in no area goes back to one piece, as the server does when its last area is left (founder, 24 Dec 2026).
   useEffect(() => {
@@ -263,12 +296,24 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const onTakeOut = useCallback((linkId: string, zoneId: string, at?: Point) => {
     const before = latest.current.placements.find((p) => p.linkId === linkId && p.zoneId === zoneId);
     if (!before) return;
+    {
+      const { placements: ps, items: its, zones: zs } = latest.current;
+      const wasAt = gridOrder(ps.filter((p) => p.zoneId === zoneId)).findIndex((p) => p.id === before.id);
+      const item = its.find((it) => it.linkId === linkId);
+      const pieces = Number(item?.quantity) || 1;
+      const last = !ps.some((p) => p.linkId === linkId && p.id !== before.id);
+      remember(`“${item?.title ?? "The product"}” is back in ${zs.find((z) => z.id === zoneId)?.name ?? "its area"}`, () => {
+        acts.current.onPlace?.(linkId, zoneId, null, 0, 0, false, Math.max(0, wasAt));
+        // Leaving its last area put it back to one piece; the way back gives it its number again.
+        if (last && pieces !== 1) acts.current.setQty?.(linkId, pieces);
+      });
+    }
     setPlacements((ps) => ps.filter((p) => p.id !== before.id));
     if (at) setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: at.x, looseY: at.y } : it)));
     // A product in no area takes no part in what is chosen.
     if (!latest.current.placements.some((p) => p.linkId === linkId && p.id !== before.id)) setSelected((old) => { if (!old.has(linkId)) return old; const next = new Set(old); next.delete(linkId); return next; });
     run(() => takeOutOfArea({ projectId: project.id, linkId, zoneId, ...(at ?? {}) }), () => setPlacements((ps) => [...ps, before]));
-  }, [project.id, run]);
+  }, [project.id, run, remember]);
 
   const onMoveLoose = useCallback((linkId: string, at: Point) => {
     const was = latest.current.items.find((it) => it.linkId === linkId);
@@ -356,9 +401,33 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     const quantity = Math.max(1, (by > 0 ? Math.floor(from) : Math.ceil(from)) + by);
     if (quantity === from) return;
     qtyNow.current.set(linkId, quantity);
+    remember(`Back to ${from} ${from === 1 ? "piece" : "pieces"}`, () => acts.current.setQty?.(linkId, from));
     setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, quantity: quantity.toFixed(2) } : it)));
     void onRowEdit(linkId, "quantity", String(quantity)).then(() => { if (qtyNow.current.get(linkId) === quantity) qtyNow.current.delete(linkId); });
+  }, [onRowEdit, remember]);
+  const setQty = useCallback((linkId: string, quantity: number) => {
+    qtyNow.current.delete(linkId);
+    setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, quantity: quantity.toFixed(2) } : it)));
+    void onRowEdit(linkId, "quantity", String(quantity));
   }, [onRowEdit]);
+  useEffect(() => { acts.current = { onPlace, onTakeOut, onArrange, onFrameChanged, setQty }; });
+  const undo = useCallback(() => {
+    const last = undoStack.current.pop();
+    setUndoCount(undoStack.current.length);
+    if (!last) return;
+    undoing.current = true;
+    try { last.back(); } finally { undoing.current = false; }
+    toast(`Undone. ${last.what}.`);
+  }, [toast]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("dialog, [role=dialog]"))) return;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo]);
 
   const seen = useRef<(linkId: string, field: string) => void>(() => {});
   /** One tap for what the client said. Taking back an answer the client gave on a link is theirs to do, so it stays. */
@@ -710,6 +779,10 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
           {lockNote && <span className="pill pill-neutral shrink-0" title={lockNote}>View only</span>}
         </div>
         {/* The zoom sits left of the view switch, so the switch and the buttons never change place between views (founder, 23 Dec 2026). */}
+        {can.edit && !blank && (
+          <button data-undo className="shrink-0 h-8 px-3 rounded-[10px] border border-hairline bg-surface text-[12px] font-medium text-ink-secondary hover:text-ink disabled:opacity-40"
+            onClick={undo} disabled={undoCount === 0} title="Undo the last move (⌘Z, or Ctrl+Z on Windows)">Undo</button>
+        )}
         {shown === "canvas" && cam && !blank && (
           <div data-zoom className="shrink-0 flex items-center rounded-[10px] border border-hairline bg-surface">
             <button className="h-8 w-8 grid place-items-center text-ink-secondary hover:text-ink disabled:opacity-40" onClick={() => zoomBy(1 / 1.2)} disabled={cam.z <= ZOOM_MIN} aria-label="Zoom out">−</button>
