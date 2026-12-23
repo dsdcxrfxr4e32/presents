@@ -14,6 +14,7 @@ import { schema } from "@/db";
 import { UNNAMED_PROJECT } from "@/lib/projects";
 import { readSidePinned } from "@/lib/side";
 import { Bell } from "./bell";
+import { Logo } from "@/components/logo";
 import { Shell, SideHide, SideProjects, SideShow } from "./shell";
 
 /** How many projects the left panel lists before it points to the full page. */
@@ -46,17 +47,8 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const side = (
       <aside className="hidden md:flex w-[232px] shrink-0 border-r border-hairline bg-surface flex-col md:sticky md:top-0 md:h-screen" data-side>
         <div className="h-14 shrink-0 px-4 flex items-center gap-2.5 border-b border-hairline">
-          {firm.logoBlobUrl ? (
-            // The studio's logo usually carries its name, so it stands alone. In dark mode it sits on a light tile,
-            // since most logos are dark on a transparent background.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={firm.logoBlobUrl} alt={firm.name} className="h-8 w-auto max-w-[196px] object-contain object-left dark:h-10 dark:rounded-[8px] dark:bg-matte dark:px-2.5 dark:py-1.5" />
-          ) : (
-            <>
-              <span className="h-7 w-7 rounded-[7px] grid place-items-center text-[11px] font-semibold text-white dark:ring-1 dark:ring-[var(--border-strong)]" style={{ background: firm.brandPrimaryColor }}>{firm.name.slice(0, 1)}</span>
-              <span className="font-display text-[19px] leading-none truncate">{firm.name}</span>
-            </>
-          )}
+          {/* The app's own logo heads the panel (founder, 24 Dec 2026); the studio's mark sits at the foot. */}
+          <Link href="/app" aria-label="presents.design" className="flex items-center" data-side-logo><Logo height={26} /></Link>
           <SideHide />
         </div>
         <nav className="p-2 shrink-0 space-y-0.5">
@@ -78,6 +70,19 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         </nav>
         <SideProjects projects={projects} more={Math.max(0, open - projects.length)} unnamed={UNNAMED_PROJECT} />
         <div className="p-3 shrink-0 border-t border-hairline">
+          <div className="mb-3 flex items-center gap-2.5 min-w-0" data-side-studio>
+          {firm.logoBlobUrl ? (
+            // The studio's logo usually carries its name, so it stands alone. In dark mode it sits on a light tile,
+            // since most logos are dark on a transparent background.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={firm.logoBlobUrl} alt={firm.name} className="h-6 w-auto max-w-[180px] object-contain object-left dark:h-8 dark:rounded-[8px] dark:bg-matte dark:px-2.5 dark:py-1.5" />
+          ) : (
+            <>
+              <span className="h-6 w-6 rounded-[7px] grid place-items-center text-[11px] font-semibold text-white dark:ring-1 dark:ring-[var(--border-strong)]" style={{ background: firm.brandPrimaryColor }}>{firm.name.slice(0, 1)}</span>
+              <span className="font-display text-[16px] leading-none truncate">{firm.name}</span>
+            </>
+          )}
+          </div>
           <p className="text-sm font-medium truncate">{user.fullName}</p>
           <p className="text-xs text-ink-muted truncate">{user.email}</p>
           <form action={setTheme} className="mt-2.5">
