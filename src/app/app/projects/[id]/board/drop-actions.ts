@@ -295,6 +295,33 @@ export async function dropFromLibrary(input: { projectId: string; zoneId: string
   }));
 }
 
+/**
+ * Copy and paste of a tile (founder, 24 Dec 2026): a second line of the same product in the same area, with the same
+ * number of pieces. The library card is shared, never copied.
+ */
+export async function copyTile(input: { projectId: string; linkId: string; zoneId: string }): Promise<DropResult> {
+  const g = await gate(input.projectId, input.zoneId);
+  if (g.error !== undefined) return { ok: false, error: g.error };
+  const { s, projectId, zoneId } = g;
+  if (!ID.safeParse(input.linkId).success || !zoneId) return { ok: false, error: MSG.invalid };
+  return settle(() => withTenantContext(s.firm.id, async (tx) => {
+    const L = schema.projectLinks;
+    const [from] = await tx.select({ cardId: L.productCardId, quantity: L.quantity }).from(L)
+      .where(and(eq(L.id, input.linkId), eq(L.projectId, projectId), inArray(L.linkStatus, [...LIVE_LINK]))).limit(1);
+    if (!from) throw new Refused("That product is no longer on this project.");
+    const [card] = await tx.select().from(schema.productCards).where(eq(schema.productCards.id, from.cardId)).limit(1);
+    if (!card) throw new Refused("That product is no longer in the library.");
+    const [extra] = await tx.select({ supplierName: schema.suppliers.name, groupName: schema.selectionGroups.name }).from(schema.productCards)
+      .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.productCards.supplierId))
+      .leftJoin(schema.selectionGroups, eq(schema.selectionGroups.id, schema.productCards.selectionGroupId))
+      .where(eq(schema.productCards.id, card.id)).limit(1);
+    const placed = await onto(tx, s, card, projectId, zoneId, { supplierName: extra?.supplierName ?? null, groupName: extra?.groupName ?? null });
+    if (!placed.placement) throw new Refused("That area is no longer on this project.");
+    if (Number(from.quantity) !== 1) await tx.update(L).set({ quantity: from.quantity }).where(eq(L.id, placed.item.linkId));
+    return { ok: true, item: { ...placed.item, quantity: from.quantity }, placement: placed.placement };
+  }));
+}
+
 export type LibraryPick = { cardId: string; title: string; brand: string | null; imageUrl: string | null; groupName: string | null; onProject: boolean };
 
 /** The library side panel on the board: the studio's products, newest first, narrowed by a few typed words. */

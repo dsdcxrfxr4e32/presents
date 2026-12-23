@@ -8,7 +8,7 @@ import { LibraryPanel } from "./library-panel";
 import { ActionBar } from "./action-bar";
 import { editRow, recordAnswer, type RowField, type SelectResult } from "./select-actions";
 import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
-import { addNamed, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
+import { addNamed, copyTile, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, takeHeldArea, takeHeldDrop, type Dropped } from "./drops";
 import { useMac } from "./empty-hints";
 import { AddSpot } from "./add-spot";
@@ -105,6 +105,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   // The change handlers read the latest board from here, so they keep one identity and the canvas can skip re-rendering frames.
   const latest = useRef({ zones, placements, items });
   useEffect(() => { latest.current = { zones, placements, items }; });
+  const selectedNow = useRef(selected);
+  useEffect(() => { selectedNow.current = selected; });
 
   const toast = useCallback((text: string) => {
     const id = ++toastSeq.current;
@@ -609,6 +611,49 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   }, [landed, project.id, takeIn, toast]);
 
   // Paste works anywhere on the board, as long as the person isn't typing in a field.
+  /* ---------- copy a tile, paste it beside itself (founder, 24 Dec 2026) ---------- */
+
+  const tileClip = useRef<string[]>([]);
+  const pasteTiles = useCallback(() => {
+    if (!can.addProduct || !can.edit) return;
+    for (const linkId of tileClip.current) {
+      const { placements: ps, items: its } = latest.current;
+      const home = gridOrder(ps.filter((p) => p.linkId === linkId))[0] ?? ps.find((p) => p.linkId === linkId);
+      const src = its.find((it) => it.linkId === linkId);
+      if (!home || !src) continue;
+      pending.current++;
+      copyTile({ projectId: project.id, linkId, zoneId: home.zoneId }).then((r) => {
+        if (!landed(r)) { toast(r.ok ? OFFLINE : r.error); return; }
+        const made = r.item.linkId;
+        toast(`“${src.title}” is pasted beside itself.`);
+        remember(`The pasted “${src.title}” is gone`, () => {
+          setItems((all) => all.filter((it) => it.linkId !== made));
+          setPlacements((all) => all.filter((p) => p.linkId !== made));
+          pending.current++;
+          takeOutOfArea({ projectId: project.id, linkId: made, zoneId: home.zoneId })
+            .then((out) => (out.ok ? removeLoose({ projectId: project.id, linkId: made, forGood: false }) : out))
+            .then((out) => { if (!out.ok) toast(out.error); }).catch(() => toast(OFFLINE)).finally(() => { pending.current--; });
+        });
+      }).catch(() => toast(OFFLINE)).finally(() => { pending.current--; });
+    }
+  }, [can.addProduct, can.edit, project.id, landed, remember, toast]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("dialog, [role=dialog]"))) return;
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== "c") return;
+      if (window.getSelection()?.toString()) return;
+      const chosen = [...selectedNow.current].filter((id) => latest.current.placements.some((p) => p.linkId === id));
+      if (!chosen.length) return;
+      tileClip.current = chosen;
+      // The clipboard takes the names, so an older copied link is not pasted in their place.
+      void navigator.clipboard?.writeText(chosen.map((id) => latest.current.items.find((it) => it.linkId === id)?.title ?? "").join("\n")).catch(() => {});
+      toast(chosen.length === 1 ? "Copied. Paste it with ⌘V or Ctrl+V." : `${chosen.length} products copied. Paste them with ⌘V or Ctrl+V.`);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toast]);
+
   useEffect(() => {
     if (!can.addProduct) return;
     const onPaste = (e: ClipboardEvent) => {
@@ -616,7 +661,10 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (!e.clipboardData) return;
       const d = readPaste(e.clipboardData);
-      if (!d.files.length && !d.urls.length) return;
+      if (!d.files.length && !d.urls.length) {
+        if (tileClip.current.length) { e.preventDefault(); pasteTiles(); }
+        return;
+      }
       e.preventDefault();
       // With the small question open, the paste answers it: the product goes where she clicked.
       const into = spotRef.current?.zoneId ?? null;
@@ -625,7 +673,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [can.addProduct, takeIn]);
+  }, [can.addProduct, takeIn, pasteTiles]);
 
   const onExternalDrop = useCallback((dt: DataTransfer, zoneId: string | null) => {
     setOver(false);
