@@ -326,6 +326,17 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     } catch { toast(OFFLINE); return false; }
   }, [project.id, toast]);
 
+  /** The quantity being clicked up or down, per product, so quick clicks count from the last click and not from the last save. */
+  const qtyNow = useRef(new Map<string, number>());
+  const onQty = useCallback((linkId: string, by: 1 | -1, shown: number) => {
+    const from = qtyNow.current.get(linkId) ?? shown;
+    const quantity = Math.max(1, (by > 0 ? Math.floor(from) : Math.ceil(from)) + by);
+    if (quantity === from) return;
+    qtyNow.current.set(linkId, quantity);
+    setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, quantity: quantity.toFixed(2) } : it)));
+    void onRowEdit(linkId, "quantity", String(quantity)).then(() => { if (qtyNow.current.get(linkId) === quantity) qtyNow.current.delete(linkId); });
+  }, [onRowEdit]);
+
   const seen = useRef<(linkId: string, field: string) => void>(() => {});
   /** One tap for what the client said. Taking back an answer the client gave on a link is theirs to do, so it stays. */
   const onAnswer = useCallback((linkId: string, answer: ClientAnswer | "clear") => {
@@ -689,7 +700,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             zones={zones} setZones={setZones} items={items} placements={placements}
             can={can} cam={cam} setCam={setCam} viewport={viewport} fitSignal={fitSignal}
             onFrameChanged={onFrameChanged} onRename={onRename} onArrange={onArrange} onPlace={onPlace} onTakeOut={onTakeOut}
-            onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside}
+            onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside} onQty={can.editRow ? onQty : null}
             onBackgroundClick={can.addProduct || can.createArea ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           />

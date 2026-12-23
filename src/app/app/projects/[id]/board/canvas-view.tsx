@@ -54,7 +54,7 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
+  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onAddArea, onExternalDrop, onSetAside, onQty, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
 }: {
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
@@ -75,6 +75,8 @@ export function CanvasView({
   /** Pictures, links or a library product dropped from outside the board; `zoneId` is the area under the pointer, if any. */
   onExternalDrop: (dt: DataTransfer, zoneId: string | null) => void;
   onSetAside: (linkId: string) => void;
+  /** How many of it the project needs, set on the tile itself (founder, 24 Dec 2026). Null when she may not edit. */
+  onQty: ((linkId: string, by: 1 | -1, shown: number) => void) | null;
   /** The chosen products. A click on a product chooses it or lets it go; null when the person has nothing to do with a selection. */
   selected: Set<string>;
   onToggle: ((linkId: string) => void) | null;
@@ -456,7 +458,7 @@ export function CanvasView({
             <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} areasCount={areasCount}
               hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
               draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} altFor={can.findAlternatives ? projectId : null} projectId={projectId}
-              onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} onSetAside={can.setAside ? onSetAside : null}
+              onRename={onRename} onTakeOut={onTakeOut} onOpen={onOpen} onSetAside={can.setAside ? onSetAside : null} onQty={onQty}
               selected={selected} onChooseMany={onChooseMany} />
           ))}
         </div>
@@ -513,13 +515,14 @@ export function CanvasView({
 }
 
 const FrameView = memo(function FrameView({
-  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onTakeOut, onOpen, onSetAside, selected, onChooseMany,
+  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onTakeOut, onOpen, onSetAside, onQty, selected, onChooseMany,
 }: {
   frame: Frame; list: Placement[]; items: Map<string, Item>; areasCount: Map<string, number>;
   hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
   canEdit: boolean; altFor: string | null; projectId: string;
   onRename: (zoneId: string, name: string) => void; onTakeOut: (linkId: string, zoneId: string) => void; onOpen: (cardId: string) => void;
   onSetAside: ((linkId: string) => void) | null;
+  onQty: ((linkId: string, by: 1 | -1, shown: number) => void) | null;
   selected: Set<string>; onChooseMany: ((linkIds: string[]) => void) | null;
 }) {
   const pos = useMemo(() => resolvePositions(frame.w, list), [frame.w, list]);
@@ -561,6 +564,7 @@ const FrameView = memo(function FrameView({
             onPointerEnter={() => setHoverLink(p.linkId)} onPointerLeave={() => setHoverLink(null)}
             onDoubleClick={() => onOpen(item.cardId)}>
             <TileFace item={item} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} chosen={selected.has(p.linkId)} />
+            {onQty && <QtyStepper title={item.title} quantity={Number(item.quantity) || 1} onStep={(by) => onQty(p.linkId, by, Number(item.quantity) || 1)} />}
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
               <Link href={productHref(item.cardId, projectId, "board")} aria-label={`Open ${item.title}`} className="tile-btn">↗</Link>
@@ -625,6 +629,20 @@ function resized(start: Frame, edge: string, dx: number, dy: number, n: number):
   else if (edge.includes("n")) { y = Math.min(snap(start.y + dy), bottom - least); h = bottom - y; }
   else h = Math.max(least, h);
   return { ...start, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+}
+
+/** How many of this product the project needs: one click more or fewer, on the tile. It shows when the pointer is on the tile. */
+function QtyStepper({ title, quantity, onStep }: { title: string; quantity: number; onStep: (by: 1 | -1) => void }) {
+  return (
+    <div data-qty data-no-gesture className="absolute right-1.5 flex items-center h-6 rounded-full border border-hairline bg-surface shadow-card opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+      style={{ top: TILE_IMG_H - 30 }}>
+      <button type="button" data-qty-less disabled={quantity <= 1} aria-label={`One fewer ${title}`} title="One fewer"
+        onClick={() => onStep(-1)} className="h-6 w-6 grid place-items-center rounded-full text-[14px] leading-none text-ink-secondary hover:text-ink disabled:opacity-35">−</button>
+      <span className="num min-w-[16px] text-center text-[11.5px] font-medium text-ink" data-qty-n aria-label={`${quantity} of ${title}`}>{quantity}</span>
+      <button type="button" data-qty-more aria-label={`One more ${title}`} title="One more"
+        onClick={() => onStep(1)} className="h-6 w-6 grid place-items-center rounded-full text-[14px] leading-none text-ink-secondary hover:text-ink">+</button>
+    </div>
+  );
 }
 
 /** The photo-print look of a product on the board (design reference 03): warm mat, soft shadow, quiet caption. */
