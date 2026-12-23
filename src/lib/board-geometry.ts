@@ -31,7 +31,8 @@ export const TILE_IMG_H = 156;
 export const TILE_H = 196;
 export const GAP = 18;
 export const PAD = 22;
-export const HEADER_H = 56;
+/** Room for the area's name, set large (founder, 23 Dec 2026: "maybe even twice the size"). */
+export const HEADER_H = 78;
 /** The canvas's dotted grid. Every area's corner and size sit on it (founder, 23 Dec 2026: "always keep them aligned on the grid"). */
 export const GRID = 22;
 export const snap = (v: number) => Math.round(v / GRID) * GRID;
