@@ -107,7 +107,8 @@ export function drawnRect(frame: Frame, placements: Placement[]): Rect {
 /** The tidy layout new projects start with: three areas across, one row under the next. */
 export const gridSlot = (i: number): Point => ({ x: (i % 3) * 528, y: Math.floor(i / 3) * 396 });
 
-export const FRAME_GAP = 2 * GRID;
+/** The smallest gap between two areas: one dot of the grid (founder, 23 Dec 2026: two was too far apart). */
+export const FRAME_GAP = GRID;
 
 /** How tall a frame of this width is drawn when it holds `n` products in its tidy grid. */
 export function heightFor(width: number, n: number): number {
