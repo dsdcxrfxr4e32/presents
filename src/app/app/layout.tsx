@@ -30,7 +30,7 @@ const NAV = [
   { href: "/app/inbox", label: "Inbox Triage" },
 ];
 
-export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
+export default async function WorkspaceLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const session = await requireSession();
   const { user, firm } = session;
   const perms = await getPermissions(session);
@@ -118,6 +118,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
           <Bell unread={unread} />
         </header>
         <main className="p-4 md:p-8">{children}</main>
+        {modal}
       </div>
     </Shell>
   );

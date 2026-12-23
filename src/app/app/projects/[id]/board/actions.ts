@@ -1,5 +1,5 @@
 "use server";
-import { and, count, eq, inArray, max, sql } from "drizzle-orm";
+import { and, count, eq, inArray, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { withTenantContext, schema } from "@/db";
@@ -62,9 +62,11 @@ const touch = (tx: Tx, projectId: string) =>
 
 /** A product in at least one area is on the working board ("active"); in none, it is back in the unsorted dump. */
 async function syncStatus(tx: Tx, link: { id: string; status: string }) {
-  if (link.status !== "dump" && link.status !== "active") return;
   const [{ n }] = await tx.select({ n: count() }).from(schema.projectLinkZones)
     .where(eq(schema.projectLinkZones.projectLinkId, link.id));
+  // Out of every area means the project no longer needs it, so it goes back to one piece (founder, 24 Dec 2026).
+  if (n === 0) await tx.update(schema.projectLinks).set({ quantity: "1" }).where(and(eq(schema.projectLinks.id, link.id), ne(schema.projectLinks.quantity, "1")));
+  if (link.status !== "dump" && link.status !== "active") return;
   const next = n > 0 ? "active" : "dump";
   if (next !== link.status) {
     await tx.update(schema.projectLinks).set({ linkStatus: next, updatedAt: new Date() }).where(eq(schema.projectLinks.id, link.id));

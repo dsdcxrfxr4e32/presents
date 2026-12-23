@@ -10,6 +10,7 @@ export function EscapeBack({ href }: { href: string }) {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu]"))) return;
+      if (document.querySelector("[data-product-pop]")) return; // in the pop-up, Escape closes the pop-up
       router.push(href);
     };
     window.addEventListener("keydown", onKey);

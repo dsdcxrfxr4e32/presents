@@ -251,6 +251,15 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     }, () => setPlacements(placements));
   }, [project.id, run, toast]);
 
+  // A product in no area goes back to one piece, as the server does when its last area is left (founder, 24 Dec 2026).
+  useEffect(() => {
+    const placed = new Set(placements.map((p) => p.linkId));
+    const reset = (it: (typeof items)[number]) => !placed.has(it.linkId) && Number(it.quantity) !== 1;
+    if (items.some(reset)) {
+      setItems((its) => its.map((it) => (reset(it) ? { ...it, quantity: "1.00" } : it)));
+    }
+  }, [placements, items]);
+
   const onTakeOut = useCallback((linkId: string, zoneId: string, at?: Point) => {
     const before = latest.current.placements.find((p) => p.linkId === linkId && p.zoneId === zoneId);
     if (!before) return;
