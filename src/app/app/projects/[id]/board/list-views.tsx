@@ -110,6 +110,31 @@ export function usePhone() {
 
 type Move = "down" | "right" | "left" | null;
 const MORE_KEY = "presents.list.more";
+const WIDTHS_KEY = "presents.list.widths";
+
+/** A column heading whose right edge is dragged to set the column's width; a double click gives the width back to the list. */
+function ColHead({ k, className, right = false, widths, onWidth, children }: {
+  k: string; className: string; right?: boolean; widths: Record<string, number>; onWidth: (k: string, w: number | null) => void; children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLTableCellElement>(null);
+  const w = widths[k];
+  const start = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const from = e.clientX, was = ref.current?.getBoundingClientRect().width ?? 120;
+    const move = (m: PointerEvent) => onWidth(k, Math.min(900, Math.max(60, was + m.clientX - from)));
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.body.style.cursor = ""; };
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  return (
+    <th ref={ref} data-col={k} className={`${className} relative ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : undefined}>
+      {children}
+      <span role="separator" aria-orientation="vertical" aria-label="Drag to set the column's width" title="Drag to set the width. Double click to reset." data-col-edge={k}
+        onPointerDown={start} onDoubleClick={() => onWidth(k, null)}
+        className="absolute right-0 top-1 bottom-1 w-[9px] cursor-col-resize after:absolute after:right-[4px] after:top-1 after:bottom-1 after:w-px after:bg-[var(--border-strong)] after:opacity-40 hover:after:opacity-100" />
+    </th>
+  );
+}
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(iso));
 
@@ -193,8 +218,13 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   // A click on a supplier's pill shows only that supplier's products (founder, 24 Dec 2026); the same click, or the chip above the list, shows all again.
   const [onlySupplier, setOnlySupplier] = useState<string | null>(null);
   const supplierShown = onlySupplier && unsorted.some((it) => it.supplierName === onlySupplier) ? onlySupplier : null;
-  const items = useMemo(() => unsorted.filter((it) => !supplierShown || it.supplierName === supplierShown).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown]);
-  const groups = zones.map((z) => ({ zone: z, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }));
+  // The same for an area's pill (founder, 24 Dec 2026).
+  const [onlyArea, setOnlyArea] = useState<string | null>(null);
+  const areaShown = onlyArea && zones.some((z) => z.id === onlyArea) ? onlyArea : null;
+  const items = useMemo(() => unsorted.filter((it) => (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements]);
+  const groups = zones.map((z) => ({ zone: z, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }))
+    // While a pill narrows the list, areas with nothing to show step aside.
+    .filter((g) => (!supplierShown && !areaShown) || g.rows.length > 0);
   const [more, setMore] = useState(false);
   const [editing, setEditing] = useState<{ linkId: string; field: RowField } | null>(null);
   const [areaFor, setAreaFor] = useState<string | null>(null);
@@ -244,6 +274,16 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   };
   const cols = 6 + (onToggle ? 1 : 0) + (more ? 5 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "font-medium px-3 py-2.5 whitespace-nowrap";
+  // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  useEffect(() => { try { const w = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "{}"); if (w && typeof w === "object") setWidths(w); } catch {} }, []);
+  const setWidth = (k: string, w: number | null) => setWidths((old) => {
+    const next = { ...old };
+    if (w == null) delete next[k]; else next[k] = Math.round(w);
+    try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(next)); } catch {}
+    return next;
+  });
+  const wide = (k: string): React.CSSProperties | undefined => (widths[k] ? { width: widths[k], minWidth: widths[k], maxWidth: widths[k] } : undefined);
   const side = phone ? "left" as const : "right" as const;
 
   /** Every cell of one product, made once and laid out as a table row on a desk or as a card on a phone. */
@@ -284,10 +324,23 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       ),
       area: onArea ? (
         <>
-          <button type="button" onClick={() => setAreaFor(areaFor === it.linkId ? null : it.linkId)} aria-expanded={areaFor === it.linkId} data-area-open
-            className="block w-full min-h-[32px] text-left rounded-[8px] px-2 -mx-2 py-1 border border-transparent hover:border-hairline hover:bg-surface">
-            {areas.length ? areas.join(", ") : <span className="text-ink-muted">Choose</span>}
-          </button>
+          {inZones.length ? (
+            <span className="flex flex-wrap items-center gap-1.5 py-1">
+              {zones.filter((z) => inZones.includes(z.id)).map((z) => (
+                <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "bg-ink text-surface" : "pill-neutral hover:bg-hover"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
+                  title={areaShown === z.id ? "Show every area again" : `Show only ${z.name}`} onClick={() => setOnlyArea(areaShown === z.id ? null : z.id)}>
+                  <span className="truncate">{z.name}</span>
+                </button>
+              ))}
+              <button type="button" onClick={() => setAreaFor(areaFor === it.linkId ? null : it.linkId)} aria-expanded={areaFor === it.linkId} data-area-open aria-label="Change the areas" title="Change the areas"
+                className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 hover:bg-hover hover:text-ink">✎</button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setAreaFor(areaFor === it.linkId ? null : it.linkId)} aria-expanded={areaFor === it.linkId} data-area-open
+              className="block w-full min-h-[32px] text-left rounded-[8px] px-2 -mx-2 py-1 border border-transparent hover:border-hairline hover:bg-surface">
+              <span className="text-ink-muted">Choose</span>
+            </button>
+          )}
           {areaFor === it.linkId && (
             <>
               <button type="button" aria-label="Close" className="fixed inset-0 z-30 cursor-default" onClick={() => setAreaFor(null)} />
@@ -398,7 +451,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
 
   const top = (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill bg-ink text-surface align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill bg-ink text-surface align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill bg-ink text-surface align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
       <button type="button" className="btn-quiet" aria-pressed={more} onClick={toggleMore} data-more-columns>{more ? "Fewer columns" : "More columns"}</button>
     </div>
   );
@@ -483,19 +536,19 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                       onChange={() => onChooseMany?.(items.map((it) => it.linkId))} />
                   </th>
                 )}
-                <th className={th}>Product</th>
-                <th className={th}>Area</th>
-                {more && <th className={`${th} text-right`}>Quantity</th>}
-                {more && <th className={th}>Supplier</th>}
-                {more && seeCost && <th className={`${th} text-right`}>Supplier&rsquo;s price</th>}
-                <th className={`${th} text-right`}>Price</th>
-                {more && seeCost && <th className={`${th} text-right`}>Profit</th>}
-                <th className={th}>Link</th>
-                <th className={th}>Notes for this project</th>
-                <th className={th}>Client</th>
-                {more && <th className={th}>Type</th>}
-                {more && <th className={th}>Stands</th>}
-                {more && <th className={th}>Flags</th>}
+                <ColHead k="product" className={th} widths={widths} onWidth={setWidth}>Product</ColHead>
+                <ColHead k="area" className={th} widths={widths} onWidth={setWidth}>Area</ColHead>
+                {more && <ColHead k="quantity" className={th} right widths={widths} onWidth={setWidth}>Quantity</ColHead>}
+                {more && <ColHead k="supplier" className={th} widths={widths} onWidth={setWidth}>Supplier</ColHead>}
+                {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth}>Supplier&rsquo;s price</ColHead>}
+                <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Price</ColHead>
+                {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
+                <ColHead k="link" className={th} widths={widths} onWidth={setWidth}>Link</ColHead>
+                <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
+                <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client</ColHead>
+                {more && <ColHead k="type" className={th} widths={widths} onWidth={setWidth}>Type</ColHead>}
+                {more && <ColHead k="stands" className={th} widths={widths} onWidth={setWidth}>Stands</ColHead>}
+                {more && <ColHead k="flags" className={th} widths={widths} onWidth={setWidth}>Flags</ColHead>}
                 {tools && <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
@@ -511,19 +564,19 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 return (
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
-                    <td className="px-3 py-2.5 min-w-[240px]">{c.product}</td>
-                    <td className="px-3 py-2.5 relative min-w-[130px]" data-areas>{c.area}{c.areaCheck}</td>
-                    {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity>{c.quantity}</td>}
-                    {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier>{c.supplier}</td>}
-                    {more && seeCost && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost>{c.cost}</td>}
-                    <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price>{c.price}</td>
-                    {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit>{c.profit}</td>}
-                    <td className="px-3 py-2.5 min-w-[120px] max-w-[220px]" data-source>{c.link}{c.linkCheck}</td>
-                    <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes>{c.notes}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer}>{c.client}</td>
-                    {more && <td className="px-3 py-3.5">{c.type}</td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap"><StepPill item={it} /></td>}
-                    {more && <td className="px-3 py-3.5 text-[12px] leading-snug min-w-[150px] max-w-[260px]"><Flags item={it} /></td>}
+                    <td className="px-3 py-2.5 min-w-[360px]" style={wide("product")}>{c.product}</td>
+                    <td className="px-3 py-2.5 relative min-w-[130px]" data-areas style={wide("area")}>{c.area}{c.areaCheck}</td>
+                    {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
+                    {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
+                    {more && seeCost && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
+                    <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>
+                    {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
+                    <td className="px-3 py-2.5 min-w-[120px] max-w-[220px]" data-source style={wide("link")}>{c.link}{c.linkCheck}</td>
+                    <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
+                    {more && <td className="px-3 py-3.5" style={wide("type")}>{c.type}</td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("stands")}><StepPill item={it} /></td>}
+                    {more && <td className="px-3 py-3.5 text-[12px] leading-snug min-w-[150px] max-w-[260px]" style={wide("flags")}><Flags item={it} /></td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
                 );
