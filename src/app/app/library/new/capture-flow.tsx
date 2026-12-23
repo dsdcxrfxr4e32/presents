@@ -5,6 +5,7 @@ import { createCard, readProductPage, readScreenshot } from "../actions";
 import { CardForm, type CardFormValues, type Option, type ProjectOption } from "../card-form";
 import type { CaptureDraft, CaptureResult } from "@/lib/capture/types";
 import { downscale } from "@/lib/images-client";
+import { ClipButton } from "./clip-button";
 
 type Stage =
   | { kind: "start"; error?: string; offerScreenshot?: boolean }
@@ -170,6 +171,10 @@ export function CaptureFlow(props: {
                 </div>
               )}
               {!busy && stage.error && <p className="notice mt-3" role="alert">{stage.error}</p>}
+              <div className="mt-4 border-t border-hairline pt-3.5">
+                <p className="text-ink-secondary mb-2.5">For shops like this one there is a quicker way: keep this button in your browser and press it on the product page. presents then reads the page as you see it, photos included.</p>
+                <ClipButton compact />
+              </div>
             </div>
           ) : (
             <p className="mt-1 text-sm text-ink-secondary">
@@ -246,6 +251,12 @@ export function CaptureFlow(props: {
           <button type="button" className="btn-quiet mt-4" disabled={busy} onClick={startBlank}>Start blank</button>
         </section>
       </div>
+
+      <section className="mt-4 rounded-[24px] bg-surface border border-hairline shadow-card p-6" id="save-button">
+        <h2 className="section-title text-[19px]">One click from any shop</h2>
+        <p className="mt-1.5 mb-4 text-[13px] text-ink-secondary">Keep this button in your browser. On any product page, press it and presents reads the page as you see it, with its photos, sizes and price. It works on shops that turn our reader away, and on trade sites you are signed in to.</p>
+        <ClipButton />
+      </section>
     </div>
   );
 }

@@ -27,7 +27,8 @@ export function titleFromLink(url: string): string | null {
   let last = "";
   try { last = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() ?? ""); } catch { return null; }
   const words = titleFromFileName(last.replace(/\.(html?|php|aspx?)$/i, "").replace(/[-_]?\b\d{5,}\b/g, ""));
-  if (words === UNNAMED) return null;
+  // A page called "product" or "item" has told us nothing about what it sells.
+  if (words === UNNAMED || /^(products?|items?|index|details?|view|show|page|shop|store|default|home|catalogu?e?)$/i.test(words)) return null;
   return words.split(" ").map((w) => (/^\p{Ll}/u.test(w) ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(" ");
 }
 

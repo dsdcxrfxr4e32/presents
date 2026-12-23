@@ -17,6 +17,7 @@ FF&E procurement and client presentation platform for interior design firms. The
 - The spec's zones are called "Areas" in the UI (founder decision, 20 Dec 2026): a project can be organised by room or by any other area, such as outdoor spaces or curtains. Keep the `zones` table and module names in code.
 - A studio's own Excel or CSV is read in the browser (`src/lib/sheet-read.ts`, `src/lib/sheet-map.ts`) and comes in one line at a time through `importLine` (`board/import-actions.ts`). No AI is used. A cell the sheet didn't say clearly is a field name in `project_links.check_fields` and shows as "Check" in the list; never a score.
 - A pasted link always goes in. When a shop turns our reader away (`CaptureFetchError` "challenged" or "unreachable" in `src/lib/capture/fetch.ts`), the product arrives with the name its address gives and the link (`linkOnlyDraft`, and `linkOnly` on the board), and a pasted screenshot fills the rest. Never try to pass a shop's robot check or CAPTCHA.
+- The "Save to presents" button (founder, 23 Dec 2026; `src/lib/clip-button.ts`, `/clip`) is a bookmark that hands the page in the designer's own browser to her presents window: the page arrives by `postMessage`, is parsed and read like a fetched page and never rendered, photos come from her browser, and nothing is saved until she presses the button in the window. `/clip` itself is public; `readClip` and `saveClip` check the session.
 - Design tokens are in `src/app/globals.css` (spec 6.2). Use `.num` for every price, quantity and date.
 
 ## Commands
