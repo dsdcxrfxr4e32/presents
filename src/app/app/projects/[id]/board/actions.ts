@@ -9,6 +9,7 @@ import { loadBoard } from "@/lib/board-load";
 import type { Frame, Item, Placement } from "@/lib/board-geometry";
 import { setAsideLink } from "@/lib/project-archive";
 import { logCard } from "@/lib/cards";
+import { removeStored } from "@/lib/storage";
 import type { Action } from "@/lib/permissions";
 
 /**
@@ -314,6 +315,89 @@ export async function takeOutOfArea(input: z.input<typeof OutInput>): Promise<Bo
     await logCard(tx, s, link.cardId, "updated", projectId, { removedFromArea: zone.name });
     await touch(tx, projectId);
   });
+}
+
+const FateInput = z.object({ projectId: z.string().uuid(), linkId: z.string().uuid() });
+const RemoveInput = FateInput.extend({ forGood: z.boolean() });
+
+/** How a product in no area is tied to the studio's work: whether this line and its card are referred to anywhere else. */
+async function looseTies(tx: Tx, link: { id: string; cardId: string }) {
+  const n = async (q: Promise<{ n: number }[]>) => (await q)[0]?.n ?? 0;
+  const S = schema;
+  const lineTies = (await Promise.all([
+    n(tx.select({ n: count() }).from(S.rfqItems).where(eq(S.rfqItems.projectLinkId, link.id))),
+    n(tx.select({ n: count() }).from(S.presentationItems).where(eq(S.presentationItems.projectLinkId, link.id))),
+    n(tx.select({ n: count() }).from(S.boqLines).where(eq(S.boqLines.projectLinkId, link.id))),
+    n(tx.select({ n: count() }).from(S.aiAlternativeTrays).where(eq(S.aiAlternativeTrays.sourceProjectLinkId, link.id))),
+    n(tx.select({ n: count() }).from(S.aiAlternativeCandidates).where(eq(S.aiAlternativeCandidates.acceptedLinkId, link.id))),
+  ])).reduce((a, b) => a + b, 0);
+  const cardTies = (await Promise.all([
+    n(tx.select({ n: count() }).from(S.projectLinks).where(and(eq(S.projectLinks.productCardId, link.cardId), ne(S.projectLinks.id, link.id)))),
+    n(tx.select({ n: count() }).from(S.rfqItems).where(eq(S.rfqItems.productCardId, link.cardId))),
+    n(tx.select({ n: count() }).from(S.quoteLines).where(eq(S.quoteLines.productCardId, link.cardId))),
+    n(tx.select({ n: count() }).from(S.presentationItems).where(eq(S.presentationItems.productCardId, link.cardId))),
+    n(tx.select({ n: count() }).from(S.boqLines).where(eq(S.boqLines.productCardId, link.cardId))),
+    n(tx.select({ n: count() }).from(S.cardClientComments).where(eq(S.cardClientComments.productCardId, link.cardId))),
+    n(tx.select({ n: count() }).from(S.aiAlternativeTrays).where(eq(S.aiAlternativeTrays.sourceCardId, link.cardId))),
+    n(tx.select({ n: count() }).from(S.aiAlternativeCandidates).where(eq(S.aiAlternativeCandidates.acceptedCardId, link.cardId))),
+    n(tx.select({ n: count() }).from(S.productCards).where(eq(S.productCards.sourceCardId, link.cardId))),
+    n(tx.select({ n: count() }).from(S.productCards).where(eq(S.productCards.alternativeOfCardId, link.cardId))),
+  ])).reduce((a, b) => a + b, 0);
+  return { lineTies, usedElsewhere: lineTies + cardTies > 0 };
+}
+
+async function looseLink(tx: Tx, projectId: string, linkId: string) {
+  const link = await loadLink(tx, projectId, linkId);
+  const [{ n }] = await tx.select({ n: count() }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectLinkId, linkId));
+  if (n > 0 || (link.status !== "dump" && link.status !== "active")) throw new Refused("Only a product that stands outside every area can be removed this way.");
+  return link;
+}
+
+/** For a product standing outside the areas: may it be deleted for good, or is it used elsewhere in the studio (founder, 24 Dec 2026). */
+export async function looseFate(input: z.input<typeof FateInput>): Promise<{ ok: true; usedElsewhere: boolean } | { ok: false; error: string }> {
+  const d = FateInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  let usedElsewhere = true;
+  const r = await onBoard(d.data.projectId, "canEdit", async (tx) => {
+    usedElsewhere = (await looseTies(tx, await looseLink(tx, d.data.projectId, d.data.linkId))).usedElsewhere;
+  });
+  return r.ok ? { ok: true, usedElsewhere } : r;
+}
+
+/**
+ * Takes a product that stands outside the areas off the project. Used nowhere else in the studio and asked "for good":
+ * the card and its photos are deleted too, which cannot be undone. Otherwise the card stays in the library.
+ */
+export async function removeLoose(input: z.input<typeof RemoveInput>): Promise<BoardResult> {
+  const d = RemoveInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, linkId, forGood } = d.data;
+  const s0 = await requireSession();
+  if (!(await can(s0, "capture", "canDelete"))) return { ok: false, error: "You don't have permission to remove products. Ask your studio admin." };
+  const photos: string[] = [];
+  const r = await onBoard(projectId, "canEdit", async (tx, s) => {
+    const link = await looseLink(tx, projectId, linkId);
+    const ties = await looseTies(tx, link);
+    if (ties.lineTies > 0) {
+      // It was shown, quoted or put on a BOQ in this project, so its line is kept in the project's archive.
+      await setAsideLink(tx, s, projectId, linkId);
+    } else {
+      await tx.delete(schema.projectLinks).where(eq(schema.projectLinks.id, linkId));
+      if (forGood && !ties.usedElsewhere) {
+        const [card] = await tx.select({ cover: schema.productCards.primaryImageBlobUrl, gallery: schema.productCards.galleryImageBlobUrls })
+          .from(schema.productCards).where(eq(schema.productCards.id, link.cardId)).limit(1);
+        await tx.delete(schema.cardActivityLogs).where(eq(schema.cardActivityLogs.productCardId, link.cardId));
+        await tx.delete(schema.productCards).where(eq(schema.productCards.id, link.cardId));
+        if (card) photos.push(...[card.cover, ...card.gallery].filter((u): u is string => !!u));
+      } else {
+        await logCard(tx, s, link.cardId, "updated", projectId, { removedFromProject: true });
+      }
+    }
+    await touch(tx, projectId);
+  });
+  // Only after the card is really gone; a photo that can't be removed just stays behind unused.
+  if (r.ok) await Promise.all(photos.map((u) => removeStored(u)));
+  return r;
 }
 
 const LooseInput = z.object({ projectId: ID, linkId: ID, x: SPOT, y: SPOT });

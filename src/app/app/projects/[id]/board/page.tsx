@@ -48,6 +48,7 @@ export default async function BoardPage({ params, searchParams }: {
         edit: perms.zones.canEdit && !readOnly,
         createArea: perms.zones.canCreate && !readOnly,
         deleteArea: perms.zones.canDelete && !readOnly,
+        removeLoose: perms.capture.canDelete && perms.zones.canEdit && !readOnly,
         addProduct: perms.capture.canCreate && !readOnly,
         findAlternatives: FIND_ALTERNATIVES && perms.capture.canCreate && !readOnly,
         setAside: perms.capture.canEdit && !readOnly,

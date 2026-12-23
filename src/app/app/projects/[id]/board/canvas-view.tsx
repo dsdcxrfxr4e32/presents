@@ -55,7 +55,7 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onMoveLoose, onAddArea, onExternalDrop, onSetAside, onQty, onDeleteArea, onDuplicateArea, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
+  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onMoveLoose, onAddArea, onExternalDrop, onSetAside, onLooseFate, onRemoveLoose, onQty, onDeleteArea, onDuplicateArea, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
 }: {
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
@@ -78,6 +78,9 @@ export function CanvasView({
   /** Pictures, links or a library product dropped from outside the board; `zoneId` is the area under the pointer, if any. */
   onExternalDrop: (dt: DataTransfer, zoneId: string | null) => void;
   onSetAside: (linkId: string) => void;
+  /** For a product outside the areas: is it used elsewhere in the studio? Null when it couldn't be checked or she may not remove. */
+  onLooseFate: ((linkId: string) => Promise<boolean | null>) | null;
+  onRemoveLoose: (linkId: string, forGood: boolean) => void;
   onDeleteArea: (zoneId: string) => void;
   onDuplicateArea: (zoneId: string) => void;
   /** How many of it the project needs, set on the tile itself (founder, 24 Dec 2026). Null when she may not edit. */
@@ -98,6 +101,7 @@ export function CanvasView({
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const [drop, setDrop] = useState<Target>(null);
   const [copyHint, setCopyHint] = useState(false);
+  const [looseAsk, setLooseAsk] = useState<string | null>(null);
   const [headerAct, setHeaderAct] = useState<{ id: string; what: "rename" | "menu" } | null>(null);
   const [hoverLink, setHoverLink] = useState<string | null>(null);
 
@@ -433,7 +437,11 @@ export function CanvasView({
                 <TileFace item={it} count={0} loose />
                 <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                   <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn">↗</Link>
+                  {onLooseFate && <button type="button" data-no-gesture aria-label={`Remove ${it.title}`} title="Remove from this project" className="tile-btn" data-loose-remove onClick={() => setLooseAsk(it.linkId)}>×</button>}
                 </div>
+                {looseAsk === it.linkId && onLooseFate && (
+                  <LooseMenu title={it.title} fate={() => onLooseFate(it.linkId)} onClose={() => setLooseAsk(null)} onRemove={(forGood) => { setLooseAsk(null); onRemoveLoose(it.linkId, forGood); }} />
+                )}
               </div>
             );
           })}
@@ -609,6 +617,44 @@ function resized(start: Frame, edge: string, dx: number, dy: number, n: number):
  * The options of an area, opened by a click on its title bar (founder, 24 Dec 2026). Deleting asks once, in place:
  * the area goes and its products stay on the canvas, outside the areas.
  */
+/**
+ * Asked on a product that stands outside the areas (founder, 24 Dec 2026): used nowhere else in the studio, it may be
+ * deleted for good; used elsewhere, it only goes back to the library.
+ */
+function LooseMenu({ title, fate, onClose, onRemove }: { title: string; fate: () => Promise<boolean | null>; onClose: () => void; onRemove: (forGood: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [used, setUsed] = useState<boolean | null | "checking">("checking");
+  useEffect(() => { let on = true; void fate().then((u) => { if (on) setUsed(u); }); return () => { on = false; }; /* asked once, when it opens */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onDown = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
+    window.addEventListener("keydown", onKey); window.addEventListener("pointerdown", onDown, true);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onDown, true); };
+  }, [onClose]);
+  const row = "w-full text-left px-3 h-9 rounded-[8px] text-[13px] hover:bg-hover";
+  return (
+    <div ref={box} data-loose-menu data-no-gesture role="menu" aria-label={`Remove ${title}`} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+      className="absolute z-40 left-0 top-[calc(100%+6px)] w-[244px] rounded-[12px] bg-surface border border-hairline shadow-lift p-1.5 cursor-default">
+      {used === "checking" && <p className="px-3 py-2 text-[12px] text-ink-muted">Checking where it is used…</p>}
+      {used === null && <p className="px-3 py-2 text-[12px] text-ink-secondary">This couldn&rsquo;t be checked. Try again.</p>}
+      {used === true && (
+        <>
+          <p className="px-3 pt-2 pb-1.5 text-[12px] leading-snug text-ink-secondary" data-loose-used>The studio uses it elsewhere, so its card stays in the library.</p>
+          <button type="button" role="menuitem" className={row} data-loose-do="library" onClick={() => onRemove(false)}>Put back to library</button>
+        </>
+      )}
+      {used === false && (
+        <>
+          <p className="px-3 pt-2 pb-1.5 text-[12px] leading-snug text-ink-secondary" data-loose-unused>The studio uses it nowhere else.</p>
+          <button type="button" role="menuitem" className={`${row} btn-danger`} data-loose-do="delete" onClick={() => onRemove(true)}>Delete for good</button>
+          <button type="button" role="menuitem" className={row} data-loose-do="library" onClick={() => onRemove(false)}>Keep it in the library</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function AreaMenu({ name, count, onClose, onRename, onDuplicate, onChooseAll, onDelete }: {
   name: string; count: number; onClose: () => void; onRename: () => void;
   onDuplicate: (() => void) | null; onChooseAll: (() => void) | null; onDelete: (() => void) | null;

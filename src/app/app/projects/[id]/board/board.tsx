@@ -7,7 +7,7 @@ import { GridView, ListView } from "./list-views";
 import { LibraryPanel } from "./library-panel";
 import { ActionBar } from "./action-bar";
 import { editRow, recordAnswer, type RowField, type SelectResult } from "./select-actions";
-import { createFrame, deleteFrame, duplicateFrame, freshBoard, moveLoose, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
+import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { addNamed, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, takeHeldArea, takeHeldDrop, type Dropped } from "./drops";
 import { useMac } from "./empty-hints";
@@ -26,7 +26,7 @@ type View = "canvas" | "areas" | "types" | "list";
 export type Can = {
   /** The project is open, so its name can be changed from the board. */
   rename: boolean;
-  seeProducts: boolean; edit: boolean; createArea: boolean; deleteArea: boolean; addProduct: boolean; findAlternatives: boolean; setAside: boolean;
+  seeProducts: boolean; edit: boolean; createArea: boolean; deleteArea: boolean; addProduct: boolean; findAlternatives: boolean; setAside: boolean; removeLoose: boolean;
   /** What the person may do to a selection of products. `seeCost`: may see what suppliers charge. */
   setPrice: boolean; editRow: boolean; seeCost: boolean; askPrices: boolean; show: boolean; recordAnswer: boolean; approve: boolean; unapprove: boolean; order: boolean;
 };
@@ -314,6 +314,22 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     if (!latest.current.placements.some((p) => p.linkId === linkId && p.id !== before.id)) setSelected((old) => { if (!old.has(linkId)) return old; const next = new Set(old); next.delete(linkId); return next; });
     run(() => takeOutOfArea({ projectId: project.id, linkId, zoneId, ...(at ?? {}) }), () => setPlacements((ps) => [...ps, before]));
   }, [project.id, run, remember]);
+
+  const onLooseFate = useCallback(async (linkId: string): Promise<boolean | null> => {
+    const r = await looseFate({ projectId: project.id, linkId }).catch(() => null);
+    return r && r.ok ? r.usedElsewhere : null;
+  }, [project.id]);
+  const onRemoveLoose = useCallback((linkId: string, forGood: boolean) => {
+    const was = latest.current.items;
+    const item = was.find((it) => it.linkId === linkId);
+    if (!item) return;
+    setItems((its) => its.filter((it) => it.linkId !== linkId));
+    run(async () => {
+      const r = await removeLoose({ projectId: project.id, linkId, forGood });
+      if (r.ok) toast(forGood ? `“${item.title}” is deleted for good.` : `“${item.title}” is off this project and stays in the library.`);
+      return r;
+    }, () => setItems(was));
+  }, [project.id, run, toast]);
 
   const onMoveLoose = useCallback((linkId: string, at: Point) => {
     const was = latest.current.items.find((it) => it.linkId === linkId);
@@ -835,7 +851,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             projectId={project.id}
             zones={zones} setZones={setZones} items={items} placements={placements}
             can={can} cam={cam} setCam={setCam} viewport={viewport} fitSignal={fitSignal}
-            onFrameChanged={onFrameChanged} onRename={onRename} onArrange={onArrange} onPlace={onPlace} onTakeOut={onTakeOut} onMoveLoose={onMoveLoose}
+            onFrameChanged={onFrameChanged} onRename={onRename} onArrange={onArrange} onPlace={onPlace} onTakeOut={onTakeOut} onMoveLoose={onMoveLoose} onLooseFate={can.removeLoose ? onLooseFate : null} onRemoveLoose={onRemoveLoose}
             onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside} onQty={can.editRow ? onQty : null} onDeleteArea={onDeleteArea} onDuplicateArea={onDuplicateArea}
             onBackgroundClick={can.addProduct || can.createArea ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
