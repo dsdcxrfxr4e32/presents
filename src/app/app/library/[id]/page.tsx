@@ -453,13 +453,13 @@ function Fact({ label, value, note, link, strong, mono }: {
   label: string; value: string | null | undefined; note?: string; link?: string; strong?: boolean; mono?: boolean;
 }) {
   return (
-    <div className="px-5 py-3 flex items-baseline gap-4">
-      <dt className="w-[120px] shrink-0 text-ink-muted">{label}</dt>
+    <div className="px-5 py-3 flex items-baseline gap-4" data-fact-empty={value ? undefined : ""}>
+      <dt className={`w-[120px] shrink-0 text-ink-muted ${value ? "" : "opacity-55"}`}>{label}</dt>
       <dd className="flex-1 min-w-0">
         {value ? (
           link ? <a href={link} target="_blank" rel="noreferrer" className="underline underline-offset-2 break-words">{value}</a>
             : <span className={`${strong ? "font-medium text-[15px]" : ""} ${mono ? "font-mono text-[13px]" : ""} num break-words`}>{value}</span>
-        ) : <span className="text-ink-muted">Not set</span>}
+        ) : <span className="text-ink-muted opacity-45" aria-label="Not set">—</span>}
         {note && value && <p className="text-xs text-ink-muted mt-0.5">{note}</p>}
       </dd>
     </div>

@@ -1,5 +1,7 @@
 /** A studio's logo, or its name in spaced capitals, and its contact footer, as its clients and suppliers see them. */
 
+import { Logo } from "@/components/logo";
+
 export type Studio = {
   name: string; logoUrl: string | null; color: string | null;
   phone: string | null; email: string | null; website: string | null; address: string | null;
@@ -13,7 +15,7 @@ export function StudioMark({ studio, small = false }: { studio: Studio; small?: 
   return <span data-studio-logo className={`font-display uppercase ${small ? "text-[17px]" : "text-[19px] sm:text-[22px]"} tracking-[0.3em] leading-none`}>{studio.name}</span>;
 }
 
-export function StudioFooter({ studio, line = "Presented with presents.design" }: { studio: Studio; line?: string }) {
+export function StudioFooter({ studio, line = "Presented with" }: { studio: Studio; line?: string }) {
   const web = studio.website ? (/^https?:\/\//i.test(studio.website) ? studio.website : `https://${studio.website}`) : null;
   const webLabel = studio.website?.replace(/^https?:\/\//i, "").replace(/\/$/, "");
   return (
@@ -28,7 +30,7 @@ export function StudioFooter({ studio, line = "Presented with presents.design" }
           {web && <a className="hover:text-ink" href={web} target="_blank" rel="noopener noreferrer">{webLabel}</a>}
         </p>
       </div>
-      <p className="mt-10 text-[11px] tracking-[0.16em] uppercase text-ink-muted">{line}</p>
+      <p className="mt-10 flex items-center justify-center gap-2.5 text-[12px] text-ink-muted" data-presented-with><span>{line}</span><Logo height={18} /></p>
     </footer>
   );
 }

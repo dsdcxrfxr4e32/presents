@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { ROOT_DOMAIN } from "@/lib/hosts";
 import { requestCode } from "./login/actions";
+import { Logo, LOGO_NAVY } from "@/components/logo";
 import { StartStudioForm } from "./onboarding/form";
 
 export const metadata = { title: "presents.design" };
@@ -15,8 +16,8 @@ export default async function Home() {
   return (
     <main className="min-h-screen px-6 py-12 grid place-items-center" data-front>
       <div className="w-full max-w-[880px]">
-        <p className="font-mono text-[11px] tracking-[0.14em] text-ink-muted text-center">PRESENTS.DESIGN</p>
-        <h1 className="page-title mt-4 text-center">One place for every product of a project</h1>
+        <div className="flex justify-center" style={{ color: LOGO_NAVY }}><Logo height={40} /></div>
+        <h1 className="page-title mt-6 text-center">One place for every product of a project</h1>
         <p className="mt-3 text-[15px] text-ink-secondary text-center max-w-[560px] mx-auto">
           For interior design studios. Drop in photos and links, get one tidy list, and send your client a link in your studio&apos;s name.
         </p>

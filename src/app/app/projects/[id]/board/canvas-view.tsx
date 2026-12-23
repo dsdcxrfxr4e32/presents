@@ -389,7 +389,8 @@ export function CanvasView({
         setDrop(null);
         onExternalDrop(e.dataTransfer, t?.kind === "frame" ? t.id : null);
       }}>
-      {can.seeProducts && !blank && (
+      {/* Shown only while a product waits outside the areas (founder, 23 Dec 2026: an empty panel has no place here). */}
+      {can.seeProducts && !blank && (unsorted.length > 0 || dragging?.zoneId) && (
         <aside ref={tray} aria-label="Products not in an area yet"
           className={`relative w-[260px] shrink-0 border-r border-hairline flex flex-col ${drop?.kind === "tray" ? "bg-hover" : "bg-surface/70"}`}>
           <div className="px-4 pt-4 pb-3 border-b border-hairline">

@@ -1,8 +1,10 @@
+import { Logo, LOGO_NAVY } from "@/components/logo";
+
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: React.ReactNode; children: React.ReactNode }) {
   return (
     <main className="min-h-screen grid place-items-center p-6">
       <div className="w-full max-w-[440px]">
-        <p className="font-mono text-[11px] tracking-[0.14em] text-ink-muted mb-4 text-center">PRESENTS.DESIGN</p>
+        <div className="flex justify-center mb-6" style={{ color: LOGO_NAVY }}><Logo height={32} /></div>
         <div className="rounded-[24px] bg-surface border border-hairline shadow-card p-8">
           <h1 className="page-title">{title}</h1>
           {subtitle && <p className="mt-1.5 text-sm text-ink-secondary">{subtitle}</p>}

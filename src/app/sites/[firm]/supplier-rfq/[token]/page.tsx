@@ -85,7 +85,7 @@ export default async function SupplierRfqPage({ params }: { params: Params }) {
         )}
       </div>
 
-      <StudioFooter studio={studio} line="Sent with presents.design" />
+      <StudioFooter studio={studio} line="Sent with" />
     </main>
   );
 }
