@@ -4,9 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { AltButton } from "./alt-button";
-import { ProductCard } from "@/components/product-card";
 import { formatMoney } from "@/lib/money";
-import type { Frame, Item, Placement } from "@/lib/board-geometry";
+import { TILE_W, type Frame, type Item, type Placement } from "@/lib/board-geometry";
+import { TileFace } from "./canvas-view";
 import { Flags, StepPill } from "./standing";
 import type { RowField } from "./select-actions";
 import type { ClientAnswer } from "@/lib/item-steps";
@@ -14,10 +14,6 @@ import type { ClientAnswer } from "@/lib/item-steps";
 const NO_GROUP = "No type yet";
 const byArrival = (a: Placement, b: Placement) => (a.id < b.id ? -1 : 1);
 
-const asCard = (it: Item) => ({
-  id: it.cardId, title: it.title, brand: it.brand, imageUrl: it.imageUrl, supplierName: it.supplierName, groupName: it.groupName,
-  currency: it.currency, clientPrice: it.clientPrice, publicPrice: it.publicPrice, needsCheck: false, quantity: it.quantity,
-});
 
 type Group = { key: string; name: string; items: Item[] };
 
@@ -32,7 +28,7 @@ function AsideButton({ item, onSetAside, className = "" }: { item: Item; onSetAs
  * Spec 6.5 "Zone Grid": the same board as product cards, grouped by area or by type of product.
  * By type, every product appears once; by area, a product in two areas appears in both.
  */
-export function GridView({ by, zones, items, placements, projectId, canAdd, onSetAside, selected, onToggle, onChooseMany }: {
+export function GridView({ by, zones, items, placements, projectId, canAdd, selected, onToggle, onChooseMany }: {
   by: "area" | "type"; zones: Frame[]; items: Item[]; placements: Placement[]; projectId: string; canAdd: boolean;
   onSetAside: ((linkId: string) => void) | null;
   selected: Set<string>; onToggle: ((linkId: string) => void) | null; onChooseMany: ((linkIds: string[]) => void) | null;
@@ -75,17 +71,18 @@ export function GridView({ by, zones, items, placements, projectId, canAdd, onSe
             {g.items.length === 0 ? (
               <p className="mt-2 text-sm text-ink-muted">Nothing in this area yet.</p>
             ) : (
-              <ul className="mt-4 grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <ul className="mt-5 flex flex-wrap gap-x-[22px] gap-y-6">
+                {/* The same tile as on the board (founder, 24 Dec 2026): photo, step, number of pieces, name and brand. */}
                 {g.items.map((it) => (
-                  <li key={`${g.key}-${it.linkId}`} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined}
-                    className={`group relative rounded-[20px] ${selected.has(it.linkId) ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : ""}`}>
-                    <ProductCard p={asCard(it)} href={productHref(it.cardId, projectId, "board")} mark={<StepPill item={it} />} />
+                  <li key={`${g.key}-${it.linkId}`} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className="group relative" style={{ width: TILE_W }}>
+                    <Link href={productHref(it.cardId, projectId, "board")} className="block" aria-label={`Open ${it.title}`} data-grid-tile>
+                      <TileFace item={it} count={1} chosen={selected.has(it.linkId)} />
+                    </Link>
                     {onToggle && (
-                      <label className={`absolute left-2 top-2 h-7 w-7 grid place-items-center rounded-full bg-surface/95 shadow-card cursor-pointer ${selected.has(it.linkId) ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"}`}>
-                        <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)]" checked={selected.has(it.linkId)} onChange={() => onToggle(it.linkId)} aria-label={`Choose ${it.title}`} data-choose />
+                      <label className={`absolute left-1.5 top-1.5 h-6 w-6 grid place-items-center rounded-full bg-surface/95 shadow-card cursor-pointer ${selected.has(it.linkId) ? "" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"}`}>
+                        <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--ink-primary)]" checked={selected.has(it.linkId)} onChange={() => onToggle(it.linkId)} aria-label={`Choose ${it.title}`} data-choose />
                       </label>
                     )}
-                    {onSetAside && <AsideButton item={it} onSetAside={onSetAside} className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 focus:opacity-100" />}
                   </li>
                 ))}
               </ul>

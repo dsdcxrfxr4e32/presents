@@ -664,7 +664,7 @@ function QtyStepper({ title, quantity, onStep }: { title: string; quantity: numb
 }
 
 /** The photo-print look of a product on the board (design reference 03): warm mat, soft shadow, quiet caption. */
-function TileFace({ item, count, highlighted = false, lifted = false, chosen = false, loose = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean }) {
+export function TileFace({ item, count, highlighted = false, lifted = false, chosen = false, loose = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean }) {
   const qty = Number(item.quantity);
   const step = stepOfItem(item);
   return (
