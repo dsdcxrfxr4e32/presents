@@ -243,7 +243,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     setAddBusy(false);
   };
   const cols = 6 + (onToggle ? 1 : 0) + (more ? 5 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
-  const th = "font-medium px-4 py-2.5 whitespace-nowrap";
+  const th = "font-medium px-3 py-2.5 whitespace-nowrap";
   const side = phone ? "left" as const : "right" as const;
 
   /** Every cell of one product, made once and laid out as a table row on a desk or as a card on a phone. */
@@ -365,7 +365,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             </span>
           ) : client && (client.answer === "yes" || client.answer === "no") ? <span className={`pill ${client.answer === "yes" ? "pill-green" : "pill-red"}`}>{client.answer === "yes" ? "Yes" : "No"}</span> : null}
           {client && (client.answer === "price" || client.answer === "cheaper") && (
-            <span className="block mt-1"><span className="pill pill-yellow whitespace-normal text-left" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span></span>
+            <span className="block mt-1.5"><span className="pill pill-yellow whitespace-nowrap" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span></span>
           )}
           {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[11px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
           {mark("client", "what the client said")}
@@ -397,10 +397,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const empty = zones.length === 0 && waiting === 0 ? noAreas : waiting > 0 ? "No product is in an area yet. On the canvas, drag the products into an area and they show here." : "Nothing here yet. Drop screenshots, photos or links anywhere on this page, and each one becomes a line.";
   const newLine = (zone: Frame, last: boolean) => onAddRow && (
     <form onSubmit={(e) => { e.preventDefault(); void addRow(); }} className="flex items-center gap-3">
-      <span aria-hidden className="h-11 w-11 shrink-0 rounded-[8px] border border-dashed border-strong grid place-items-center text-ink-muted text-[18px]">+</span>
+      <span aria-hidden className="h-8 w-11 shrink-0 grid place-items-center text-ink-muted text-[16px]">+</span>
       <input value={addingIn === zone.id ? adding : ""} onFocus={() => { if (addingIn !== zone.id) { setAddingIn(zone.id); setAdding(""); } }} onChange={(e) => { setAddingIn(zone.id); setAdding(e.target.value); }}
         disabled={addBusy} maxLength={2000} aria-label={`New line in ${zone.name}: type a name or paste a link`} enterKeyHint="done" data-add-row-in={zone.id}
-        placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="input h-9 max-md:h-11 flex-1 min-w-0 max-w-[520px] text-[13px]" data-add-row-input />
+        placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="h-8 max-md:h-11 flex-1 min-w-0 max-w-[520px] px-2 -mx-2 rounded-[8px] bg-transparent text-[13px] placeholder:text-ink-muted hover:bg-hover focus:bg-surface focus:outline-none focus:ring-1 focus:ring-[var(--border-strong)]" data-add-row-input />
       {addBusy && addingIn === zone.id && <span className="text-[12px] text-ink-muted">Adding…</span>}
       {last && onPickSheet && !phone && !addBusy && <button type="button" className="text-[12px] text-ink-muted hover:text-ink underline underline-offset-4 whitespace-nowrap" onClick={onPickSheet} data-pick-sheet>or bring in an Excel sheet</button>}
     </form>
@@ -461,7 +461,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
 
   return (
     <div className="h-full overflow-y-auto" data-list="table">
-      <div className={`${more ? "max-w-[1680px]" : "max-w-[1240px]"} mx-auto px-8 py-8`}>
+      <div className={`${more ? "max-w-none" : "max-w-[1240px]"} mx-auto px-8 py-8`}>
         {top}
         {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
         <div className="rounded-[20px] bg-surface border border-hairline shadow-card overflow-x-auto">
@@ -502,24 +502,24 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 return (
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
-                    <td className="px-4 py-2.5 min-w-[260px]">{c.product}</td>
-                    <td className="px-4 py-2.5 relative min-w-[130px]" data-areas>{c.area}{c.areaCheck}</td>
-                    {more && <td className="px-4 py-2.5 text-right num w-[90px]" data-quantity>{c.quantity}</td>}
-                    {more && <td className="px-4 py-2.5 min-w-[150px]" data-supplier>{c.supplier}</td>}
-                    {more && seeCost && <td className="px-4 py-2.5 text-right num min-w-[120px]" data-cost>{c.cost}</td>}
-                    <td className="px-4 py-2.5 text-right num min-w-[120px]" data-client-price>{c.price}</td>
-                    {more && seeCost && <td className="px-4 py-3.5 text-right num whitespace-nowrap" data-profit>{c.profit}</td>}
-                    <td className="px-4 py-2.5 min-w-[150px] max-w-[220px]" data-source>{c.link}{c.linkCheck}</td>
-                    <td className="px-4 py-2.5 min-w-[200px] max-w-[320px] leading-snug" data-notes>{c.notes}</td>
-                    <td className="px-4 py-2.5 whitespace-nowrap" data-client-answer={c.answer}>{c.client}</td>
-                    {more && <td className="px-4 py-3.5">{c.type}</td>}
-                    {more && <td className="px-4 py-3 whitespace-nowrap"><StepPill item={it} /></td>}
-                    {more && <td className="px-4 py-3.5 text-[12px] leading-snug min-w-[180px]"><Flags item={it} /></td>}
-                    {tools && <td className="px-4 py-2.5">{c.tools}</td>}
+                    <td className="px-3 py-2.5 min-w-[240px]">{c.product}</td>
+                    <td className="px-3 py-2.5 relative min-w-[130px]" data-areas>{c.area}{c.areaCheck}</td>
+                    {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity>{c.quantity}</td>}
+                    {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier>{c.supplier}</td>}
+                    {more && seeCost && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost>{c.cost}</td>}
+                    <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price>{c.price}</td>
+                    {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit>{c.profit}</td>}
+                    <td className="px-3 py-2.5 min-w-[120px] max-w-[220px]" data-source>{c.link}{c.linkCheck}</td>
+                    <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes>{c.notes}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer}>{c.client}</td>
+                    {more && <td className="px-3 py-3.5">{c.type}</td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap"><StepPill item={it} /></td>}
+                    {more && <td className="px-3 py-3.5 text-[12px] leading-snug min-w-[150px] max-w-[260px]"><Flags item={it} /></td>}
+                    {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
                 );
               })}
-                {onAddRow && <tr data-add-row data-zone={zone.id}><td colSpan={cols} className="px-4 py-2.5">{newLine(zone, gi === groups.length - 1)}</td></tr>}
+                {onAddRow && <tr data-add-row data-zone={zone.id}><td colSpan={cols} className="px-4 py-1">{newLine(zone, gi === groups.length - 1)}</td></tr>}
                 </Fragment>
               ))}
             </tbody>
