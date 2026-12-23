@@ -231,24 +231,18 @@ export function fitCamera(rects: Rect[], vw: number, vh: number): Camera {
 /** A product in no area sits alone on the canvas (founder, 23 Dec 2026). These are its steps from one to the next. */
 export const LOOSE_DX = 8 * GRID;
 export const LOOSE_DY = 10 * GRID;
-const LOOSE_COLS = 6;
+const LOOSE_ROWS = 6;
 
 /**
  * Where each product that is in no area sits on the canvas: where it was last put, or, until someone has moved it,
- * in rows under the areas, in the order they arrived.
+ * in columns left of the areas, in the order they arrived.
  */
 export function looseSpots(loose: { linkId: string; looseX?: number | null; looseY?: number | null }[], frames: Rect[]): Map<string, Point> {
   const out = new Map<string, Point>();
-  // They gather in one corner, under the areas at the left (founder's pick, 24 Dec 2026), wherever they were let go.
-  const left = frames.length ? Math.min(...frames.map((f) => f.x)) : 0;
-  const top = frames.length ? snapUp(Math.max(...frames.map((f) => f.y + f.h)) + 2 * GRID) : 0;
-  const taken = (p: Point) => [...out.values()].some((o) => Math.abs(o.x - p.x) < LOOSE_DX && Math.abs(o.y - p.y) < LOOSE_DY);
-  let i = 0;
-  for (const it of loose) {
-    if (out.has(it.linkId)) continue;
-    let p: Point;
-    do { p = { x: left + (i % LOOSE_COLS) * LOOSE_DX, y: top + Math.floor(i / LOOSE_COLS) * LOOSE_DY }; i++; } while (taken(p));
-    out.set(it.linkId, p);
-  }
+  // They gather at the top left (founder, 24 Dec 2026): left of the leftmost area, three dots away, from the top of the
+  // highest area downwards; a full column starts another one further left. With no area yet they start at the origin.
+  const left = frames.length ? Math.min(...frames.map((f) => f.x)) - 3 * GRID - TILE_W : 0;
+  const top = frames.length ? Math.min(...frames.map((f) => f.y)) : 0;
+  loose.forEach((it, i) => out.set(it.linkId, { x: left - Math.floor(i / LOOSE_ROWS) * LOOSE_DX, y: top + (i % LOOSE_ROWS) * LOOSE_DY }));
   return out;
 }

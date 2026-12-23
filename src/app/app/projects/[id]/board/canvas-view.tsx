@@ -125,7 +125,8 @@ export function CanvasView({
 
   /** Products in no area sit alone on the canvas (founder, 23 Dec 2026). */
   const loosePos = useMemo(() => looseSpots(unsorted, zones.map(frameRect)), [unsorted, zones, frameRect]);
-  const everything = useCallback(() => [...zones.map(frameRect), ...[...loosePos.values()].map((p) => ({ x: p.x, y: p.y, w: TILE_W, h: TILE_H }))], [zones, frameRect, loosePos]);
+  // What "Fit" shows: the areas. Products in no area are left out of it (founder, 24 Dec 2026), unless there is no area yet.
+  const everything = useCallback(() => (zones.length ? zones.map(frameRect) : [...loosePos.values()].map((p) => ({ x: p.x, y: p.y, w: TILE_W, h: TILE_H }))), [zones, frameRect, loosePos]);
 
   /* ---------- camera: restore, fit, remember ---------- */
 
@@ -530,11 +531,7 @@ const FrameView = memo(function FrameView({
             {frame.name}
           </h2>
         )}
-        {onChooseMany && list.length > 0 && !renaming && (
-          <button type="button" className="ml-auto pt-0.5 text-[11px] text-ink-muted hover:text-ink underline underline-offset-4" data-choose-all={frame.id}
-            onClick={() => onChooseMany(list.map((p) => p.linkId))}>{list.every((p) => selected.has(p.linkId)) ? "Let go" : "Choose all"}</button>
-        )}
-        <span className={`${onChooseMany && list.length > 0 && !renaming ? "" : "ml-auto "}pt-0.5 text-[11px] text-ink-muted num`}>{list.length || ""}</span>
+        <span className="ml-auto pt-0.5 text-[11px] text-ink-muted num" data-area-count>{list.length || ""}</span>
       </div>
       {act === "menu" && (
         <AreaMenu name={frame.name} count={list.length} onClose={() => setAct(null)} onRename={() => setAct("rename")}

@@ -634,7 +634,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     setPlacements((ps) => ps.filter((p) => p.zoneId !== zoneId));
     if (loose.length) setSelected((old) => { const next = new Set(old); for (const id of loose) next.delete(id); return next; });
     run(() => deleteFrame({ projectId: project.id, zoneId }), () => { setZones(zones); setPlacements(placements); });
-    toast(loose.length ? `“${zone.name}” is deleted. ${loose.length === 1 ? "Its product waits" : `Its ${loose.length} products wait`} on the canvas, under the areas.` : `“${zone.name}” is deleted.`);
+    toast(loose.length ? `“${zone.name}” is deleted. ${loose.length === 1 ? "Its product waits" : `Its ${loose.length} products wait`} on the canvas, left of the areas.` : `“${zone.name}” is deleted.`);
   };
 
   /** A second area like this one, beside it, holding the same products. */
