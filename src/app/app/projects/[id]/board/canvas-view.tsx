@@ -28,6 +28,8 @@ type Gesture =
 
 const EMPTY: Placement[] = [];
 const sameTarget = (a: Target, b: Target) => (a?.kind ?? null) === (b?.kind ?? null) && (a?.kind !== "frame" || (b?.kind === "frame" && a.id === b.id));
+/** One notch of a mouse wheel zooms by about a tenth. */
+const WHEEL_STEP = 0.1;
 const camKey = (projectId: string) => `presents-board-camera:${projectId}`;
 
 function savedCamera(projectId: string): Camera | null {
@@ -141,18 +143,28 @@ export function CanvasView({
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
+    // Scrolling zooms towards the pointer, as on a map (founder, 23 Dec 2026): the mouse wheel a notch at a time, and
+    // two fingers on a trackpad or a touch mouse smoothly. The background is dragged to move around. A wheel and a
+    // trackpad send the same event, so they are told apart by its shape: a wheel moves straight up or down in whole
+    // notches, a trackpad in fine steps. One gesture is read one way throughout.
+    let device: "wheel" | "trackpad" = "trackpad", lastAt = 0;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (e.deltaY === 0) return;
       const r = el.getBoundingClientRect();
       const k = e.deltaMode === 1 ? 16 : 1;
-      setCam((c) => {
-        if (!c) return c;
-        if (e.ctrlKey || e.metaKey) {
-          const d = Math.max(-40, Math.min(40, e.deltaY * k));
-          return zoomAt(c, e.clientX - r.left, e.clientY - r.top, c.z * Math.exp(-d * 0.006));
-        }
-        return { ...c, x: c.x - e.deltaX * k, y: c.y - e.deltaY * k };
-      });
+      const pinch = e.ctrlKey || e.metaKey;
+      if (!pinch) {
+        const notch = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
+        const wheelLike = e.deltaMode !== 0 || (e.deltaX === 0 && ((notch != null && notch !== 0 && notch % 120 === 0) || !Number.isInteger(e.deltaY)));
+        if (e.timeStamp - lastAt > 250) device = wheelLike ? "wheel" : "trackpad";
+        else if (!wheelLike) device = "trackpad";
+        lastAt = e.timeStamp;
+      }
+      const by = pinch ? Math.max(-40, Math.min(40, e.deltaY * k)) * 0.006
+        : device === "wheel" ? Math.sign(e.deltaY) * WHEEL_STEP
+        : Math.max(-80, Math.min(80, e.deltaY * k)) * 0.0025;
+      setCam((c) => (c ? zoomAt(c, e.clientX - r.left, e.clientY - r.top, c.z * Math.exp(-by)) : c));
     };
     // Safari reports trackpad pinches as gesture events rather than ctrl + wheel.
     let pinchFrom: Camera | null = null;
@@ -458,7 +470,7 @@ export function CanvasView({
 
         {zones.length > 0 && !blank && (
           <p className="pointer-events-none absolute left-4 bottom-3 max-w-[640px] text-[11px] leading-relaxed text-ink-muted">
-            Drag the background to move around; pinch, or hold Ctrl or ⌘ and scroll, to zoom.
+            Scroll or pinch to zoom in and out. Drag the background to move around.
             {can.addProduct && " Drop or paste pictures and web links anywhere to add them."}
             {can.edit && " Drag an area by its title. Hold Option (⌥) on a Mac, or Alt on Windows, as you drop a product to put it in a second area too."}
           </p>
