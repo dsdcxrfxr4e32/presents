@@ -23,7 +23,7 @@ type Dragging = { linkId: string; placementId: string | null; zoneId: string | n
 type Gesture =
   | { kind: "pan"; sx: number; sy: number; cam: Camera; /** A plain click here asks what to add: on bare canvas (null) or inside an area. */ spot?: { zoneId: string | null } }
   | { kind: "frame"; id: string; sx: number; sy: number; start: Frame; moved: boolean }
-  | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; min: { w: number; h: number } }
+  | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; min: { w: number; h: number }; /** Which borders move: any of n, s, e, w. */ edge: string }
   | { kind: "card"; linkId: string; from: { zoneId: string; placementId: string } | null; sx: number; sy: number; grab: Point; active: boolean; lastX: number; tilt: number };
 
 const EMPTY: Placement[] = [];
@@ -253,7 +253,7 @@ export function CanvasView({
       if (inViewport) g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam };
     } else if (can.edit && resize && frame) {
       const rect = frameRect(frame);
-      g = { kind: "resize", id: frame.id, sx: e.clientX, sy: e.clientY, start: { ...frame, w: rect.w, h: rect.h }, min: contentSize(rect.pos.values()) };
+      g = { kind: "resize", id: frame.id, sx: e.clientX, sy: e.clientY, start: { ...frame, w: rect.w, h: rect.h }, min: contentSize(rect.pos.values()), edge: resize.dataset.resize || "se" };
       setZones((zs) => zs.map((z) => (z.id === frame.id ? { ...z, w: rect.w, h: rect.h } : z)));
     } else if ((can.edit || onToggle) && tile && frame) {
       const at = frameRect(frame).pos.get(tile.dataset.placement ?? "");
@@ -295,7 +295,7 @@ export function CanvasView({
       setZones((zs) => zs.map((z) => (z.id === g.id ? { ...z, x: Math.round(g.start.x + dx / cam.z), y: Math.round(g.start.y + dy / cam.z) } : z)));
     } else if (g.kind === "resize") {
       setZones((zs) => zs.map((z) => (z.id === g.id
-        ? { ...z, w: Math.round(Math.max(g.min.w, g.start.w + dx / cam.z)), h: Math.round(Math.max(g.min.h, g.start.h + dy / cam.z)) }
+        ? resized(g.start, g.edge, dx / cam.z, dy / cam.z, g.min)
         : z)));
     } else {
       if (!g.active) {
@@ -431,7 +431,7 @@ export function CanvasView({
           cursor: panning ? "grabbing" : spaceHeld ? "grab" : undefined,
         }}>
         <div className="absolute left-0 top-0 origin-top-left will-change-transform"
-          style={{ transform: cam ? `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.z})` : undefined, visibility: cam ? "visible" : "hidden" }}>
+          style={{ transform: cam ? `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.z})` : undefined, visibility: cam ? "visible" : "hidden", ["--inv" as string]: cam ? 1 / cam.z : 1 }}>
           {zones.map((f) => (
             <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} areasCount={areasCount}
               hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
@@ -561,14 +561,44 @@ const FrameView = memo(function FrameView({
           {canEdit ? "Drag products here." : "No products in this area yet."}
         </p>
       )}
+      {canEdit && EDGES.map(([edge, cursor, style]) => (
+        <div key={edge} data-resize={edge} aria-hidden className={`absolute ${cursor}`} style={style} />
+      ))}
       {canEdit && (
-        <div data-resize aria-hidden className="absolute right-0 bottom-0 h-6 w-6 cursor-nwse-resize grid place-items-center text-ink-muted hover:text-ink-secondary">
+        <div aria-hidden className="pointer-events-none absolute right-0 bottom-0 h-6 w-6 grid place-items-center text-ink-muted">
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2"><path d="M9 3 3 9M9 6.5 6.5 9" /></svg>
         </div>
       )}
     </section>
   );
 });
+
+/** How thick a border's grip is on screen (the canvas sets --inv to 1 / zoom, so it stays the same at any zoom). */
+const GRIP = "calc(10px * var(--inv, 1))";
+const HALF = "calc(-5px * var(--inv, 1))";
+const CORNER = "calc(18px * var(--inv, 1))";
+const OUT = "calc(-7px * var(--inv, 1))";
+/** Every border of an area resizes it: the four sides one way, the four corners both ways. Corners come last, on top. */
+const EDGES: [string, string, React.CSSProperties][] = [
+  ["n", "cursor-ns-resize", { left: 0, right: 0, top: HALF, height: GRIP }],
+  ["s", "cursor-ns-resize", { left: 0, right: 0, bottom: HALF, height: GRIP }],
+  ["w", "cursor-ew-resize", { top: 0, bottom: 0, left: HALF, width: GRIP }],
+  ["e", "cursor-ew-resize", { top: 0, bottom: 0, right: HALF, width: GRIP }],
+  ["nw", "cursor-nwse-resize", { left: OUT, top: OUT, width: CORNER, height: CORNER }],
+  ["ne", "cursor-nesw-resize", { right: OUT, top: OUT, width: CORNER, height: CORNER }],
+  ["sw", "cursor-nesw-resize", { left: OUT, bottom: OUT, width: CORNER, height: CORNER }],
+  ["se", "cursor-nwse-resize", { right: OUT, bottom: OUT, width: CORNER, height: CORNER }],
+];
+
+/** The frame after its `edge` borders moved by dx, dy; never smaller than what it holds. The opposite border stays where it is. */
+function resized(start: Frame, edge: string, dx: number, dy: number, min: { w: number; h: number }): Frame {
+  let { x, y, w, h } = start;
+  if (edge.includes("e")) w = Math.max(min.w, start.w + dx);
+  if (edge.includes("w")) { w = Math.max(min.w, start.w - dx); x = start.x + start.w - w; }
+  if (edge.includes("s")) h = Math.max(min.h, start.h + dy);
+  if (edge.includes("n")) { h = Math.max(min.h, start.h - dy); y = start.y + start.h - h; }
+  return { ...start, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+}
 
 /** The photo-print look of a product on the board (design reference 03): warm mat, soft shadow, quiet caption. */
 function TileFace({ item, count, highlighted = false, lifted = false, chosen = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean }) {
