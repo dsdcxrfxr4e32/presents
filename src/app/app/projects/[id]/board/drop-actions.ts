@@ -13,7 +13,7 @@ import { extractFromPage } from "@/lib/capture/extract";
 import { captureContext, hostOf, isHttpUrl, suggestSupplier, toDraft } from "@/lib/capture/draft";
 import { checksToColumns } from "@/lib/capture/fields";
 import { mockAiOn } from "@/lib/ai-models";
-import { PICTURES_PER_REQUEST, UNNAMED, namePictures, titleFromFileName } from "@/lib/capture/pictures";
+import { PICTURES_PER_REQUEST, UNNAMED, namePictures, titleFromFileName, titleFromLink } from "@/lib/capture/pictures";
 import { aiTurn, inMinutes } from "@/lib/ai-limits";
 import { LIVE_LINK } from "@/lib/project-archive";
 import type { Item, Placement } from "@/lib/board-geometry";
@@ -185,7 +185,10 @@ export async function dropLink(input: { projectId: string; zoneId: string | null
           return pictureCard(s, projectId, zoneId, { bytes: img.bytes, contentType: img.contentType, ext: img.ext, title: titleFromFileName(name), supplierName: "", sourceUrl: null });
         }
       }
-      return { ok: false, error: `${hostOf(url) ?? "This shop"} doesn't let us read its page. Take a screenshot of the product and drop the picture instead.` };
+      if (e instanceof CaptureFetchError && e.reason === "not_found") return { ok: false, error: "The shop says this page doesn't exist any more. Check the link." };
+      // The shop turned our reader away. The link still goes in, with the name its address gives.
+      console.error("board: page fetch failed", hostOf(url), e instanceof CaptureFetchError ? e.reason : "", e instanceof Error ? e.message : e);
+      return linkOnly(s, projectId, zoneId, url);
     }
     if (page.url !== url) {
       const again = await reuse([page.url]);
@@ -241,6 +244,25 @@ export async function dropLink(input: { projectId: string; zoneId: string | null
       const placed = await onto(tx, s, card, projectId, zoneId, { supplierName: supplierId ? supplier!.name : null, groupName: group?.name ?? null });
       return { ok: true as const, ...placed, note };
     });
+  });
+}
+
+/** A link whose shop wouldn't let us read the page: a product with the name its address gives and the link, to be filled in by hand. */
+async function linkOnly(s: Session, projectId: string, zoneId: string | null, url: string): Promise<DropResult> {
+  const ctx = await captureContext(s);
+  const host = hostOf(url);
+  const named = titleFromLink(url);
+  return withTenantContext(s.firm.id, async (tx) => {
+    const group = await unsortedGroup(tx, s.firm.id);
+    const supplier = suggestSupplier(ctx, url, null);
+    const supplierId = supplier?.id ?? null;
+    const [card] = await tx.insert(schema.productCards).values({
+      id: uuidv7(), firmId: s.firm.id, sourceUrl: url.slice(0, 2000), supplierId, title: named ?? host ?? UNNAMED,
+      selectionGroupId: group.id, currency: s.firm.defaultCurrency, aiNeedsCheckFields: { title: true }, createdBy: s.user.id,
+    }).returning();
+    await logCard(tx, s, card.id, "created", projectId, { photos: 0, dropped: "link", unread: true });
+    const placed = await onto(tx, s, card, projectId, zoneId, { supplierName: supplierId ? supplier!.name : null, groupName: group.name });
+    return { ok: true as const, ...placed, note: `${host ?? "This shop"} turns automatic readers away, so this came in with its ${named ? "name and link" : "link"} only. Open it to add a photo and the rest.` };
   });
 }
 

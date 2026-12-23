@@ -5,6 +5,7 @@ import type { requireSession } from "@/lib/session";
 import type { ExtractResult } from "./extract";
 import { CHECK_FIELDS } from "./fields";
 import type { CaptureDraft } from "./types";
+import { titleFromLink } from "./pictures";
 
 /** Turning what the card filler read into a draft card. Shared by the add-a-product page and drops on the board. */
 
@@ -32,6 +33,20 @@ export function suggestSupplier(ctx: Ctx, sourceUrl: string | null, sellerName: 
   if (match) return { id: match.id, name: match.name, website: match.websiteUrl };
   if (!name && !host) return null;
   return { id: null, name: name ?? host!, website: sourceUrl ? new URL(sourceUrl).origin : null };
+}
+
+/**
+ * A link whose page the shop wouldn't let us read still goes in: the name its address gives, the link, and the
+ * supplier when the studio already has one for that website. The name asks for a glance, since nobody has read the page.
+ */
+export function linkOnlyDraft(s: Session, ctx: Ctx, url: string): CaptureDraft {
+  const title = titleFromLink(url) ?? "";
+  return {
+    sourceUrl: url, title, brand: "", skuCode: "", description: "", dimensionsText: "", materialsText: "", finishSpecText: "",
+    publicPrice: "", currency: s.firm.defaultCurrency, selectionGroupId: "", styleTags: "",
+    needsCheck: title ? { title: true } : {}, imageCandidates: [], selectedImages: [],
+    supplier: suggestSupplier(ctx, url, null), aiExtracted: false, aiModel: "",
+  };
 }
 
 export function toDraft(s: Session, ctx: Ctx, { extraction: ex, model }: ExtractResult, sourceUrl: string | null, candidates: string[], siteName: string | null): CaptureDraft {

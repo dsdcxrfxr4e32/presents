@@ -10,7 +10,7 @@ import { can } from "@/lib/access";
 import { fetchPage, fetchImage, CaptureFetchError, IMAGE_TYPES } from "@/lib/capture/fetch";
 import { parsePage } from "@/lib/capture/parse";
 import { extractFromPage, extractFromScreenshot } from "@/lib/capture/extract";
-import { captureContext, toDraft } from "@/lib/capture/draft";
+import { captureContext, linkOnlyDraft, toDraft } from "@/lib/capture/draft";
 import { CHECK_FIELDS, checksFromColumns, checksToColumns, type CheckField } from "@/lib/capture/fields";
 import type { CaptureResult, SaveState } from "@/lib/capture/types";
 import { FORMULAS, clientPrice, parseMoney } from "@/lib/money";
@@ -44,13 +44,14 @@ export async function readProductPage(rawUrl: string): Promise<CaptureResult> {
       return { ok: false, error: "That address can't be opened from here.", offerScreenshot: false };
     }
     if (e instanceof CaptureFetchError && e.reason === "not_found") {
-      return { ok: false, error: "The shop says this page doesn't exist any more. Check the link, or upload a screenshot instead.", offerScreenshot: true };
+      return { ok: false, error: "The shop says this page doesn't exist any more. Check the link, or paste a screenshot of the page instead.", offerScreenshot: true };
     }
-    console.error("capture: page fetch failed", hostOf(url), e instanceof Error ? e.message : e);
-    return { ok: false, error: "This shop doesn't let us read its page. Upload a screenshot of the page instead and we'll read that.", offerScreenshot: true };
+    // The shop turned our reader away. The link still goes in, with the name its address gives; a screenshot fills the rest.
+    console.error("capture: page fetch failed", hostOf(url), e instanceof CaptureFetchError ? e.reason : "", e instanceof Error ? e.message : e);
+    return { ok: true, draft: linkOnlyDraft(s, await captureContext(s), url), unread: hostOf(url) ?? "This shop" };
   }
   if (page.jsonLd.length === 0 && page.text.length < 300) {
-    return { ok: false, error: "The page came back almost empty, which usually means the shop builds it in the browser. Upload a screenshot of it instead.", offerScreenshot: true };
+    return { ok: false, error: "The page came back almost empty, which usually means the shop builds it in the browser. Paste a screenshot of it here instead.", offerScreenshot: true };
   }
   const ctx = await captureContext(s);
   const wait = await aiTurn(s.firm.id, s.user.id, "capture_link");

@@ -195,7 +195,7 @@ export function CardForm(props: {
           <div className="rounded-[16px] border border-hairline bg-subtle px-4 py-3 text-sm space-y-2">
             {source && (
               <p className="text-ink-secondary">
-                {props.aiSource === "screenshot" ? "Read from your screenshot" : "Read from"}{" "}
+                {props.aiSource === "screenshot" ? "Read from your screenshot" : props.mode === "create" && !props.aiSource ? "The link goes to" : "Read from"}{" "}
                 {initial.sourceUrl && <a href={initial.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{source}</a>}.
               </p>
             )}
@@ -203,10 +203,11 @@ export function CardForm(props: {
               <div className="flex flex-wrap items-center gap-3">
                 <p className="flex-1 min-w-[240px]">
                   <span className="pill pill-yellow mr-2">Check</span>
-                  {openChecks.length === 1 ? "One field" : `${openChecks.length} fields`} weren&apos;t stated plainly on the page: {openChecks.map((f) => FIELD_LABEL[f].toLowerCase()).join(", ")}.
-                  Edit them or confirm them before you save.
+                  {openChecks.length === 1
+                    ? `One field needs a glance: ${FIELD_LABEL[openChecks[0]].toLowerCase()}. Edit it or confirm it before you save.`
+                    : `${openChecks.length} fields weren't stated plainly on the page: ${openChecks.map((f) => FIELD_LABEL[f].toLowerCase()).join(", ")}. Edit them or confirm them before you save.`}
                 </p>
-                <button type="button" className="btn-quiet" onClick={() => setChecks({})}>They all look right</button>
+                <button type="button" className="btn-quiet" onClick={() => setChecks({})}>{openChecks.length === 1 ? "It looks right" : "They all look right"}</button>
               </div>
             )}
           </div>

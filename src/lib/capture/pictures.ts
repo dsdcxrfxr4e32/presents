@@ -22,6 +22,15 @@ export function titleFromFileName(name: string): string {
   return (base.charAt(0).toUpperCase() + base.slice(1)).slice(0, 200);
 }
 
+/** The name a product page's own address gives, as "Pia Armchair" from ".../collection-products/pia-armchair/". Null when it says nothing. */
+export function titleFromLink(url: string): string | null {
+  let last = "";
+  try { last = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() ?? ""); } catch { return null; }
+  const words = titleFromFileName(last.replace(/\.(html?|php|aspx?)$/i, "").replace(/[-_]?\b\d{5,}\b/g, ""));
+  if (words === UNNAMED) return null;
+  return words.split(" ").map((w) => (/^\p{Ll}/u.test(w) ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(" ");
+}
+
 const SYSTEM = `You look at product photos an interior designer has saved while researching a project: furniture, lighting, textiles, rugs, art, objects, bathroom and kitchen fittings, building materials. The photos come in order. For each one give:
 - title: a short plain name for what the photo shows, at most six words, in English, such as "Curved boucle sofa", "Brass wall light", "Travertine side table", "Terrazzo floor tile". Say the kind of product and its most visible trait. Never name a brand, designer or model unless it is printed in the photo. When the photo shows a whole room and no single product stands out, name the main piece.
 - groupSlug: the one group from the list that fits best. Use "unsorted" only when nothing fits.

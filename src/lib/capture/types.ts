@@ -24,7 +24,8 @@ export type CaptureDraft = {
 };
 
 export type CaptureResult =
-  | { ok: true; draft: CaptureDraft }
+  /** `unread` names a shop that turned our reader away: the draft then holds only what the link itself says. */
+  | { ok: true; draft: CaptureDraft; unread?: string }
   | { ok: false; error: string; offerScreenshot: boolean };
 
 export type SaveState = { error?: string } | undefined;

@@ -17,7 +17,11 @@ export const IMAGE_TYPES: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif",
 };
 
-export type FetchFailure = "blocked" | "not_found" | "unreachable" | "too_large" | "not_a_page" | "not_an_image";
+/**
+ * Why a fetch failed. "blocked" is an address we refuse to open, or a name that leads nowhere; "challenged" is a
+ * shop that answers a server with its robot check where the page should be. We never try to pass one.
+ */
+export type FetchFailure = "blocked" | "not_found" | "challenged" | "unreachable" | "too_large" | "not_a_page" | "not_an_image";
 export class CaptureFetchError extends Error {
   constructor(public readonly reason: FetchFailure, message: string) {
     super(message);
@@ -34,20 +38,35 @@ function isDevFixture(url: string): boolean {
   try { return hosts.includes(new URL(url).host); } catch { return false; }
 }
 
+const UNSAFE = new Set(["hostname_unsafe", "redirect_to_unsafe_host", "redirect_not_allowed", "redirect_invalid", "protocol_not_allowed", "host_not_allowed", "invalid_url"]);
+
+/** The message of an error and of what caused it, so the log says more than "fetch failed". */
+function why(e: unknown): string {
+  const parts: string[] = [];
+  for (let x: unknown = e, i = 0; x && i < 4; x = (x as { cause?: unknown }).cause, i++) {
+    const { code, message } = x as { code?: unknown; message?: unknown };
+    const part = [typeof code === "string" ? code : "", typeof message === "string" ? message : ""].filter(Boolean).join(" ");
+    if (part && !parts.includes(part)) parts.push(part);
+  }
+  return parts.join(" < ").slice(0, 300) || String(e);
+}
+
 async function get(url: string, accept: string, timeoutMs: number): Promise<Response> {
-  if (isDevFixture(url)) return fetch(url, { headers: { ...BROWSER_HEADERS, accept }, signal: AbortSignal.timeout(timeoutMs) });
   try {
+    if (isDevFixture(url)) return await fetch(url, { headers: { ...BROWSER_HEADERS, accept }, signal: AbortSignal.timeout(timeoutMs) });
     return await guardedFetch(url, {
       timeoutMs, headers: { ...BROWSER_HEADERS, accept }, blockedEncodings: ["br"], maxRedirects: 5,
     });
   } catch (e) {
-    const code = isGuardedFetchError(e) ? e.code : isGuardedFetchError((e as { cause?: unknown })?.cause) ? ((e as { cause: { code: string } }).cause.code) : "";
-    if (code === "hostname_unsafe" || code === "redirect_to_unsafe_host" || code === "protocol_not_allowed" || code === "host_not_allowed" || code === "invalid_url") {
-      throw new CaptureFetchError("blocked", `refused: ${code}`);
-    }
-    throw new CaptureFetchError("unreachable", e instanceof Error ? e.message : String(e));
+    const cause = (e as { cause?: unknown })?.cause;
+    const code = isGuardedFetchError(e) ? e.code : isGuardedFetchError(cause) ? cause.code : "";
+    if (UNSAFE.has(code)) throw new CaptureFetchError("blocked", `refused: ${code}`);
+    throw new CaptureFetchError("unreachable", why(e));
   }
 }
+
+/** A short page that holds a shop's robot check and nothing else. */
+const CHALLENGE = /sgcaptcha|challenge-platform|cf-chl|captcha-delivery|px-captcha|_incapsula_|awswaf/i;
 
 /** Fetches a product page as text. Shops that refuse bots surface as "unreachable" so the screenshot path can take over. */
 export async function fetchPage(url: string): Promise<{ html: string; finalUrl: string }> {
@@ -56,14 +75,22 @@ export async function fetchPage(url: string): Promise<{ html: string; finalUrl: 
     await res.body?.cancel();
     throw new CaptureFetchError(res.status === 404 || res.status === 410 ? "not_found" : "unreachable", `HTTP ${res.status}`);
   }
+  // A shop that answers "202 Accepted" to a plain page request is asking a browser to pass its robot check first.
+  if (res.status === 202) {
+    await res.body?.cancel();
+    throw new CaptureFetchError("challenged", "HTTP 202");
+  }
   const type = res.headers.get("content-type") ?? "";
   if (type && !/html|xml/i.test(type)) {
     await res.body?.cancel();
     throw new CaptureFetchError("not_a_page", type);
   }
   try {
-    return { html: await readBodyAsText(res, { maxResponseBytes: PAGE_MAX_BYTES }), finalUrl: res.url || url };
+    const html = await readBodyAsText(res, { maxResponseBytes: PAGE_MAX_BYTES });
+    if (html.length < 4000 && CHALLENGE.test(html)) throw new CaptureFetchError("challenged", "robot check page");
+    return { html, finalUrl: res.url || url };
   } catch (e) {
+    if (e instanceof CaptureFetchError) throw e;
     if (isGuardedFetchError(e) && e.code === "response_too_large") throw new CaptureFetchError("too_large", "page over 5 MB");
     throw new CaptureFetchError("unreachable", e instanceof Error ? e.message : String(e));
   }
