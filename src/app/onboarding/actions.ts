@@ -1,67 +1,65 @@
 "use server";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { put } from "@vercel/blob";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { systemDb, schema } from "@/db";
 import { DEFAULT_DOCUMENT_TAGS, DEFAULT_SELECTION_GROUPS, slugify } from "@/db/defaults";
-import { RESERVED_SUBDOMAINS } from "@/lib/hosts";
+import { UNSET_BRAND_COLOR } from "@/lib/brand";
+import { ADDRESS_MAX, addressOf } from "@/lib/studio-address";
+import { RESERVED_SUBDOMAINS, ROOT_DOMAIN } from "@/lib/hosts";
 import { MODULES, DEFAULT_NOTIFICATION_EVENTS } from "@/lib/permissions";
 import { issueOtp } from "@/lib/otp";
 
 export type OnboardingState = { error?: string; values?: Record<string, string> };
 
-const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Colours must be hex like #1A1A1A");
-const optional = z.string().trim().max(300).optional().transform((v) => v || null);
-
 const Input = z.object({
-  companyName: z.string().trim().min(2, "Enter your studio name").max(120),
-  slug: z.string().trim().toLowerCase().max(40).optional(),
-  primary: hex, secondary: hex, accent: hex,
-  phone: optional, contactEmail: optional, website: optional,
-  address: z.string().trim().max(500).optional().transform((v) => v || null),
-  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Currency must be a 3-letter code like EUR"),
-  fullName: z.string().trim().min(2, "Enter your full name").max(120),
-  email: z.string().trim().toLowerCase().email("Enter a valid work email"),
+  companyName: z.string().trim().min(2, "Enter your studio's name.").max(120),
+  slug: z.string().trim().toLowerCase().max(60).optional(),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).catch("EUR"),
+  fullName: z.string().trim().min(2, "Enter your name.").max(120),
+  email: z.string().trim().toLowerCase().email("That email address doesn't look right."),
 });
 
+const usable = (slug: string) => slug.length >= 2 && !RESERVED_SUBDOMAINS.has(slug);
+
+/**
+ * Starts a studio from three answers (founder, 23 Dec 2026: one screen, log in or sign up). The address comes from
+ * the studio's name unless she typed her own; a name already in use gets a number, so nobody is stopped by it.
+ * Logo, colour and contact details are set later in Settings.
+ */
 export async function createWorkspace(_prev: OnboardingState, form: FormData): Promise<OnboardingState> {
   const values = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
   const parsed = Input.safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   const d = parsed.data;
-
-  const slug = slugify(d.slug || d.companyName).slice(0, 40);
-  if (slug.length < 2) return { error: "Choose a web address of at least 2 letters", values };
-  if (RESERVED_SUBDOMAINS.has(slug)) return { error: `“${slug}” is reserved. Choose another web address.`, values };
-
   const db = systemDb();
-  if ((await db.select({ id: schema.firms.id }).from(schema.firms).where(eq(schema.firms.slug, slug)).limit(1)).length)
-    return { error: `${slug}.presents.design is already taken. Choose another web address.`, values };
-  if ((await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, d.email)).limit(1)).length)
-    return { error: "This email already belongs to a studio. Each person signs in to one studio only.", values };
+  const taken = async (slug: string) => (await db.select({ id: schema.firms.id }).from(schema.firms).where(eq(schema.firms.slug, slug)).limit(1)).length > 0;
 
-  const firmId = uuidv7();
-  let logoUrl: string | null = null;
-  const logo = form.get("logo");
-  if (logo instanceof File && logo.size > 0) {
-    if (!/^image\/(png|svg\+xml|webp|jpeg)$/.test(logo.type)) return { error: "Logo must be PNG, SVG, WebP or JPG", values };
-    if (logo.size > 2 * 1024 * 1024) return { error: "Logo must be under 2 MB", values };
-    const blob = await put(`firms/${firmId}/branding/${logo.name.replace(/[^\w.-]/g, "_")}`, logo, {
-      access: "public", addRandomSuffix: true,
-    });
-    logoUrl = blob.url;
+  if ((await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, d.email)).limit(1)).length)
+    return { error: "This email already has a studio. Sign in with it instead.", values };
+
+  let slug: string;
+  if (d.slug) {
+    // Her own choice is hers to get right: say plainly what is wrong with it.
+    slug = addressOf(d.slug);
+    if (slug.length < 2) return { error: "The address needs at least 2 letters or digits.", values };
+    if (RESERVED_SUBDOMAINS.has(slug)) return { error: `The address "${slug}" can't be used. Choose another.`, values };
+    if (await taken(slug)) return { error: `${slug}.${ROOT_DOMAIN} belongs to another studio. Choose another address.`, values };
+  } else {
+    const base = usable(addressOf(d.companyName)) ? addressOf(d.companyName) : "studio";
+    slug = base;
+    for (let n = 2; (!usable(slug) || (await taken(slug))) && n < 60; n++) slug = `${base.slice(0, ADDRESS_MAX - 3)}-${n}`;
+    if (await taken(slug)) slug = `${base.slice(0, ADDRESS_MAX - 7)}-${uuidv7().slice(-6)}`;
   }
 
+  const firmId = uuidv7();
   try {
     await db.transaction(async (tx) => {
       await tx.insert(schema.firms).values({
-        id: firmId, slug, name: d.companyName, logoBlobUrl: logoUrl,
-        brandPrimaryColor: d.primary.toUpperCase(), brandSecondaryColor: d.secondary.toUpperCase(),
-        brandAccentColor: d.accent.toUpperCase(), contactPhone: d.phone, contactEmail: d.contactEmail,
-        websiteUrl: d.website, officeAddress: d.address, defaultCurrency: d.currency,
-        onboardingCompletedAt: new Date(),
+        id: firmId, slug, name: d.companyName,
+        brandPrimaryColor: UNSET_BRAND_COLOR, brandSecondaryColor: "#F4F4F5", brandAccentColor: "#2563EB",
+        defaultCurrency: d.currency, onboardingCompletedAt: new Date(),
       });
       await tx.insert(schema.selectionGroups).values(DEFAULT_SELECTION_GROUPS.map((name, i) => ({
         firmId, name, slug: slugify(name), isSystemDefault: true, sortOrder: i,
@@ -83,10 +81,10 @@ export async function createWorkspace(_prev: OnboardingState, form: FormData): P
     });
   } catch (e) {
     console.error("onboarding failed", e);
-    return { error: "Something went wrong creating your workspace. Please try again.", values };
+    return { error: "Your studio couldn't be started just now. Please try again.", values };
   }
 
   // The studio exists now; if the code email fails, the verify page says so and offers a resend.
   const sent = await issueOtp(d.email).then(() => true, (e) => { console.error("sign-in email failed", e); return false; });
-  redirect(`/login/verify?email=${encodeURIComponent(d.email)}${sent ? "" : "&error=send"}`);
+  redirect(`/login/verify?email=${encodeURIComponent(d.email)}&new=1${sent ? "" : "&error=send"}`);
 }

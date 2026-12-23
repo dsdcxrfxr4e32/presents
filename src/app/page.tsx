@@ -1,21 +1,45 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
+import { ROOT_DOMAIN } from "@/lib/hosts";
+import { requestCode } from "./login/actions";
+import { StartStudioForm } from "./onboarding/form";
 
+export const metadata = { title: "presents.design" };
+
+/**
+ * The front door (founder, 23 Dec 2026): whoever types presents.design sees one screen with two choices,
+ * sign in or start a studio, and both happen right here.
+ */
 export default async function Home() {
   if (await getSession()) redirect("/app");
   return (
-    <main className="min-h-screen grid place-items-center p-8">
-      <div className="max-w-md w-full rounded-[24px] bg-surface border border-hairline shadow-card p-8">
-        <p className="font-mono text-xs text-ink-muted tracking-wide">PRESENTS.DESIGN</p>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight">FF&amp;E procurement for interior designers</h1>
-        <p className="mt-2 text-sm text-ink-secondary">
-          Products, quotes, client presentations and BOQs in one place. Your clients get links at
-          <span className="font-mono"> yourstudio.presents.design</span>.
+    <main className="min-h-screen px-6 py-12 grid place-items-center" data-front>
+      <div className="w-full max-w-[880px]">
+        <p className="font-mono text-[11px] tracking-[0.14em] text-ink-muted text-center">PRESENTS.DESIGN</p>
+        <h1 className="page-title mt-4 text-center">One place for every product of a project</h1>
+        <p className="mt-3 text-[15px] text-ink-secondary text-center max-w-[560px] mx-auto">
+          For interior design studios. Drop in photos and links, get one tidy list, and send your client a link in your studio&apos;s name.
         </p>
-        <div className="mt-6 flex items-center gap-3">
-          <Link className="btn-primary text-sm" href="/onboarding">Create your studio</Link>
-          <Link className="btn-quiet" href="/login">Sign in</Link>
+
+        <div className="mt-10 grid gap-5 md:grid-cols-2 items-start">
+          <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-8" data-front-signin>
+            <h2 className="section-title">Sign in</h2>
+            <p className="mt-1.5 text-sm text-ink-secondary">Your studio is already here.</p>
+            <form action={requestCode} className="mt-6 space-y-4">
+              <label className="block">
+                <span className="field-label">Your work email</span>
+                <input className="input" type="email" name="email" required autoComplete="email" />
+              </label>
+              <button className="btn-primary w-full">Email me a code</button>
+              <p className="text-xs text-ink-muted">No password: we email you a 6-digit code.</p>
+            </form>
+          </section>
+
+          <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-8" data-front-start>
+            <h2 className="section-title">Start your studio</h2>
+            <p className="mt-1.5 text-sm text-ink-secondary">New here. Three answers and you are in.</p>
+            <div className="mt-6"><StartStudioForm root={ROOT_DOMAIN} /></div>
+          </section>
         </div>
       </div>
     </main>

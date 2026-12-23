@@ -11,6 +11,7 @@ import { LogoField } from "./logo-field";
 const ERR: Record<string, string> = {
   name: "Give the studio a name of up to 80 characters.",
   email: "That email address doesn't look right.",
+  currency: "The currency is three letters, such as EUR, GBP or USD.",
   website: "That website address doesn't look right. Try something like yourstudio.com.",
   details: "One of the details is too long. Shorten it and save again.",
   markup: "Type the usual percentage as a number between 0 and 1000, such as 30 or 32,5.",
@@ -59,6 +60,10 @@ export default async function StudioSettingsPage({ searchParams }: { searchParam
           </label>
           <label className="block"><span className="field-label">Office address</span>
             <textarea className="input" name="officeAddress" defaultValue={f.officeAddress ?? ""} maxLength={300} rows={3} placeholder={"Street and number\nPostcode, City"} />
+          </label>
+          <label className="block"><span className="field-label">Currency you price in</span>
+            <span className="inline-block w-[110px]"><input className="input num uppercase" name="currency" defaultValue={f.defaultCurrency} required maxLength={3} pattern="[A-Za-z]{3}" /></span>
+            <span className="block text-xs text-ink-muted mt-1.5">Three letters, such as EUR, GBP or USD. New projects and products start in it; each one can still use another.</span>
           </label>
           <label className="block"><span className="field-label">Usual percentage on top of supplier prices</span>
             <span className="flex items-center gap-2">

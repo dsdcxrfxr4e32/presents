@@ -1,30 +1,43 @@
 import Link from "next/link";
 import { AuthCard, Notice } from "@/components/auth-card";
-import { checkCode } from "../actions";
+import { checkCode, requestCode } from "../actions";
 
 const ERRORS: Record<string, string> = {
-  code: "That code didn't work. Check it, or ask for a new one.",
-  send: "We couldn't send the code email just now. Please try again in a few minutes with “resend” below.",
+  code: "That code didn't work. Check it, or ask for a new one below.",
+  send: "We couldn't send the code email just now. Wait a minute, then press “Send a new code” below.",
   device: "Sign-in couldn't be completed on this device. Please contact your studio administrator.",
 };
 
-export default async function VerifyPage({ searchParams }: { searchParams: Promise<{ email?: string; error?: string }> }) {
-  const { email = "", error } = await searchParams;
+export default async function VerifyPage({ searchParams }: { searchParams: Promise<{ email?: string; error?: string; new?: string }> }) {
+  const { email = "", error, new: fresh } = await searchParams;
+  // Straight after starting a studio the email is certain to be ours, so the page can say so plainly.
+  const started = fresh === "1";
   return (
-    <AuthCard title="Check your email" subtitle={<>If <span className="text-ink">{email}</span> has an account, a code is on its way. It expires in 10 minutes.</>}>
+    <AuthCard
+      title={started ? "Your studio is ready" : "Check your email"}
+      subtitle={started
+        ? <>We sent a 6-digit code to <span className="text-ink">{email}</span>. Type it here to open your studio. It works for 10 minutes.</>
+        : <>If a studio uses <span className="text-ink">{email}</span>, a 6-digit code is on its way. It works for 10 minutes.</>}
+    >
       <Notice error={error ? ERRORS[error] : undefined} />
       <form action={checkCode} className="space-y-4">
         <input type="hidden" name="email" value={email} />
+        {started && <input type="hidden" name="fresh" value="1" />}
         <label className="block">
           <span className="field-label">6-digit code</span>
           <input className="input num text-center text-xl tracking-[0.5em] h-12" name="code" inputMode="numeric"
             pattern="[0-9 ]{6,7}" maxLength={7} required autoFocus autoComplete="one-time-code" />
         </label>
-        <button className="btn-primary w-full">Sign in</button>
+        <button className="btn-primary w-full">{started ? "Open my studio" : "Sign in"}</button>
       </form>
-      <p className="mt-6 text-sm text-ink-secondary text-center">
-        <Link href="/login" className="underline underline-offset-4">Use a different email or resend</Link>
-      </p>
+      <div className="mt-6 flex items-center justify-center gap-4 text-sm text-ink-secondary">
+        <form action={requestCode}>
+          <input type="hidden" name="email" value={email} />
+          {started && <input type="hidden" name="fresh" value="1" />}
+          <button className="underline underline-offset-4" data-resend>Send a new code</button>
+        </form>
+        <Link href="/login" className="underline underline-offset-4">Use a different email</Link>
+      </div>
     </AuthCard>
   );
 }
