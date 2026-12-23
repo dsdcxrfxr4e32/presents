@@ -190,7 +190,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     }
     return { of: m, rank };
   }, [zones, placements]);
-  const items = useMemo(() => [...unsorted].sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf]);
+  // A click on a supplier's pill shows only that supplier's products (founder, 24 Dec 2026); the same click, or the chip above the list, shows all again.
+  const [onlySupplier, setOnlySupplier] = useState<string | null>(null);
+  const supplierShown = onlySupplier && unsorted.some((it) => it.supplierName === onlySupplier) ? onlySupplier : null;
+  const items = useMemo(() => unsorted.filter((it) => !supplierShown || it.supplierName === supplierShown).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown]);
   const groups = zones.map((z) => ({ zone: z, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }));
   const [more, setMore] = useState(false);
   const [editing, setEditing] = useState<{ linkId: string; field: RowField } | null>(null);
@@ -305,7 +308,16 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       quantity: <>{onEdit
         ? <EditCell {...cell(it, "quantity")} label="Quantity" value={String(qty)} align={side} numeric placeholder="1">{qty}</EditCell>
         : <span className="block py-1">{qty}</span>}{mark("quantity", "the quantity")}</>,
-      supplier: onEdit
+      supplier: it.supplierName && !(onEdit && cell(it, "supplier").active) ? (
+        <span className="flex items-center gap-1.5 py-1">
+          <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "bg-ink text-surface" : "pill-neutral hover:bg-hover"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
+            title={supplierShown === it.supplierName ? "Show every supplier again" : `Show only ${it.supplierName}`} onClick={() => setOnlySupplier(supplierShown === it.supplierName ? null : it.supplierName)}>
+            <span className="truncate">{it.supplierName}</span>
+          </button>
+          {onEdit && <button type="button" data-cell="supplier" aria-label={`Supplier: ${it.supplierName}. Click to change`} title="Change the supplier" onClick={cell(it, "supplier").onStart}
+            className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink">✎</button>}
+        </span>
+      ) : onEdit
         ? <EditCell {...cell(it, "supplier")} label="Supplier" value={it.supplierName ?? ""} listId="list-suppliers" placeholder="Add">{it.supplierName}</EditCell>
         : <span className="block py-1">{it.supplierName ?? <span className="text-ink-muted">Not set</span>}</span>,
       cost: <>{onEdit
@@ -386,7 +398,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
 
   const top = (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill bg-ink text-surface align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
       <button type="button" className="btn-quiet" aria-pressed={more} onClick={toggleMore} data-more-columns>{more ? "Fewer columns" : "More columns"}</button>
     </div>
   );
@@ -497,7 +509,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {rows.map((it) => {
                 const c = cellsOf(it);
                 return (
-                  <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
+                  <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
                     <td className="px-3 py-2.5 min-w-[240px]">{c.product}</td>
                     <td className="px-3 py-2.5 relative min-w-[130px]" data-areas>{c.area}{c.areaCheck}</td>

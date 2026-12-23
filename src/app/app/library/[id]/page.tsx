@@ -75,7 +75,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
         .where(eq(schema.productCards.id, row.card.alternativeOfCardId)).limit(1)
       : [];
     const links = await tx.select({
-      id: schema.projectLinks.id, quantity: schema.projectLinks.quantity, status: schema.projectLinks.linkStatus,
+      id: schema.projectLinks.id, quantity: schema.projectLinks.quantity, status: schema.projectLinks.linkStatus, notes: schema.projectLinks.notes,
       projectId: schema.projects.id, code: schema.projects.projectCode, name: schema.projects.name, projectStatus: schema.projects.status,
     }).from(schema.projectLinks).innerJoin(schema.projects, eq(schema.projects.id, schema.projectLinks.projectId))
       .where(eq(schema.projectLinks.productCardId, id)).orderBy(desc(schema.projectLinks.linkedAt));
@@ -209,6 +209,14 @@ export default async function CardPage({ params, searchParams }: { params: Promi
             <div className="mt-5 rounded-[16px] border border-hairline bg-subtle px-4 py-3">
               <p className="eyebrow">Notes for the team</p>
               <p className="mt-1.5 text-sm whitespace-pre-line">{card.designerComments}</p>
+            </div>
+          )}
+
+          {/* Opened from a project: the note the studio wrote on it for that project only (founder, 24 Dec 2026). */}
+          {cameFrom?.notes && (
+            <div className="mt-3 rounded-[16px] border border-hairline bg-subtle px-4 py-3" data-project-note>
+              <p className="eyebrow">Note for {cameFrom.code} {cameFrom.name}</p>
+              <p className="mt-1.5 text-sm whitespace-pre-line">{cameFrom.notes}</p>
             </div>
           )}
 

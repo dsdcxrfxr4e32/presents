@@ -127,7 +127,10 @@ function readCardForm(form: FormData) {
   } catch { /* no flags */ }
 
   const styleTags = [...new Set(str(form, "styleTags").split(",").map((t) => t.trim().toLowerCase().slice(0, 40)).filter(Boolean))].slice(0, 12);
-  const sourceUrl = isHttpUrl(str(form, "sourceUrl")) ? str(form, "sourceUrl").slice(0, 2000) : null;
+  // A typed address may come without "https://".
+  const typedUrl = str(form, "sourceUrl").trim();
+  const fullUrl = typedUrl && !/^https?:\/\//i.test(typedUrl) ? `https://${typedUrl}` : typedUrl;
+  const sourceUrl = isHttpUrl(fullUrl) ? fullUrl.slice(0, 2000) : null;
   const quantity = str(form, "quantity").replace(",", ".") || "1";
 
   return {
@@ -289,7 +292,7 @@ export async function updateCard(_: SaveState, form: FormData): Promise<SaveStat
     // Flags only ever clear here (spec 3.3.6): an edited or acknowledged field stops needing a check.
     const before = checksFromColumns(card.aiNeedsCheckFields);
     const after = Object.fromEntries(CHECK_FIELDS.filter((f) => before[f] && r.needsCheck[f]).map((f) => [f, true]));
-    const next = { ...r.card, supplierId, sourceUrl: r.sourceUrl ?? card.sourceUrl,
+    const next = { ...r.card, supplierId, sourceUrl: r.sourceUrl,
       primaryImageBlobUrl: photos.urls[0] ?? null, galleryImageBlobUrls: photos.urls.slice(1), aiNeedsCheckFields: checksToColumns(after) };
     const changed = Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((card as Record<string, unknown>)[k])).map(([k]) => k);
     await tx.update(schema.productCards).set({ ...next, updatedAt: new Date() }).where(eq(schema.productCards.id, cardId));

@@ -134,7 +134,6 @@ export function CardForm(props: {
   return (
     <form action={submit} className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start">
       <input type="hidden" name="cardId" value={props.cardId ?? ""} />
-      <input type="hidden" name="sourceUrl" value={initial.sourceUrl ?? ""} />
       <input type="hidden" name="aiExtracted" value={initial.aiExtracted ? "1" : "0"} />
       <input type="hidden" name="aiModel" value={initial.aiModel} />
       <input type="hidden" name="aiSource" value={props.aiSource ?? ""} />
@@ -246,6 +245,10 @@ export function CardForm(props: {
               <input name="skuCode" maxLength={80} defaultValue={initial.skuCode} className="input font-mono text-[13px]" onChange={() => clear("skuCode")} />
             </Field>
           </div>
+          {/* The product's page at the shop, typed or pasted by hand (founder, 24 Dec 2026). Only the studio sees it. */}
+          <Field label="Web address" hint="The product's page at the shop. Only your team sees it.">
+            <input name="sourceUrl" inputMode="url" maxLength={2000} defaultValue={initial.sourceUrl ?? ""} placeholder="https://" className="input" data-source-url />
+          </Field>
           <div className="grid sm:grid-cols-2 gap-4">
             <Field label="Group" {...checkProps("selectionGroup")}>
               <select name="selectionGroupId" required defaultValue={initial.selectionGroupId} className="input" onChange={() => clear("selectionGroup")}>
