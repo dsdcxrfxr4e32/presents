@@ -32,10 +32,14 @@ export const TILE_H = 196;
 export const GAP = 18;
 export const PAD = 22;
 export const HEADER_H = 56;
-export const MIN_W = 300;
+/** The canvas's dotted grid. Every area's corner and size sit on it (founder, 23 Dec 2026: "always keep them aligned on the grid"). */
+export const GRID = 22;
+export const snap = (v: number) => Math.round(v / GRID) * GRID;
+export const snapUp = (v: number) => Math.ceil(v / GRID) * GRID;
+export const MIN_W = 308;
 export const MIN_H = 220;
-export const NEW_W = 480;
-export const NEW_H = 360;
+export const NEW_W = 484;
+export const NEW_H = 352;
 export const ZOOM_MIN = 0.25;
 export const ZOOM_MAX = 2;
 
@@ -86,7 +90,7 @@ export function contentSize(positions: Iterable<Point>): { w: number; h: number 
 /** A frame grows to fit what's in it, so a product is never cut off by a frame drawn too small. */
 export function displaySize(frame: Frame, positions: Iterable<Point>): { w: number; h: number } {
   const c = contentSize(positions);
-  return { w: Math.max(frame.w, c.w), h: Math.max(frame.h, c.h) };
+  return { w: snapUp(Math.max(frame.w, c.w)), h: snapUp(Math.max(frame.h, c.h)) };
 }
 
 /** Keeps a dropped product inside its frame's working area, below the title. */
@@ -101,9 +105,9 @@ export function drawnRect(frame: Frame, placements: Placement[]): Rect {
 }
 
 /** The tidy layout new projects start with: three areas across, one row under the next. */
-export const gridSlot = (i: number): Point => ({ x: (i % 3) * 520, y: Math.floor(i / 3) * 400 });
+export const gridSlot = (i: number): Point => ({ x: (i % 3) * 528, y: Math.floor(i / 3) * 396 });
 
-export const FRAME_GAP = 40;
+export const FRAME_GAP = 2 * GRID;
 
 /** How tall a frame of this width is drawn when it holds `n` products in its tidy grid. */
 export function heightFor(width: number, n: number): number {
@@ -123,7 +127,7 @@ export function sizeFor(n: number): { w: number; h: number } {
  * lined up beside each existing frame; the free one nearest `near` wins. An empty board puts it at `near`.
  */
 export function freeSpot(rects: Rect[], near: Point): Point {
-  if (!rects.length) return { x: Math.round(near.x - NEW_W / 2), y: Math.round(near.y - NEW_H / 2) };
+  if (!rects.length) return { x: snap(near.x - NEW_W / 2), y: snap(near.y - NEW_H / 2) };
   const m = FRAME_GAP - 1;
   const free = (p: Point) => !rects.some((r) => overlaps({ x: p.x - m, y: p.y - m, w: NEW_W + 2 * m, h: NEW_H + 2 * m }, r));
   const candidates: Point[] = [];
@@ -139,7 +143,7 @@ export function freeSpot(rects: Rect[], near: Point): Point {
   const cost = (p: Point) => Math.hypot(p.x + NEW_W / 2 - near.x, p.y + NEW_H / 2 - near.y) * (p.x < minX || p.y < minY ? 1.5 : 1);
   // The spot right of the rightmost frame is always free, so there is always an answer.
   const best = candidates.filter(free).sort((a, b) => cost(a) - cost(b))[0];
-  return { x: Math.round(best.x), y: Math.round(best.y) };
+  return { x: snap(best.x), y: snap(best.y) };
 }
 
 /**
@@ -154,7 +158,8 @@ export function settle(rects: (Rect & { id: string })[], anchor?: string | null)
   const g = FRAME_GAP;
   const hit = (r: Rect) => placed.find((p) => r.x < p.x + p.w + g && p.x < r.x + r.w + g && r.y < p.y + p.h + g && p.y < r.y + r.h + g);
   for (const o of order) {
-    const r = { x: o.x, y: o.y, w: o.w, h: o.h };
+    // Every frame sits on the grid, so one that was left off it (an older board) is brought onto it here too.
+    const r = { x: snap(o.x), y: snap(o.y), w: snapUp(o.w), h: snapUp(o.h) };
     for (let i = 0; i < 60; i++) {
       const p = hit(r);
       if (!p) break;
@@ -164,7 +169,7 @@ export function settle(rects: (Rect & { id: string })[], anchor?: string | null)
       if (step === down) r.y += down; else if (step === right) r.x += right; else if (step === up) r.y -= up; else r.x -= left;
     }
     placed.push(r);
-    if (r.x !== o.x || r.y !== o.y) moved.set(o.id, { x: Math.round(r.x), y: Math.round(r.y) });
+    if (r.x !== o.x || r.y !== o.y) moved.set(o.id, { x: r.x, y: r.y });
   }
   return moved;
 }

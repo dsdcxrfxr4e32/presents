@@ -19,7 +19,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
 import {
-  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, reveal, settle, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
+  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, reveal, settle, snap, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement,
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "types" | "list";
@@ -571,7 +571,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     const near = at ?? (el && cam ? toWorld(cam, el.clientWidth / 2, el.clientHeight / 2)
       : last ? { x: last.x + last.w / 2, y: last.y + last.h / 2 } : { x: NEW_W / 2, y: NEW_H / 2 });
     // Its corner sits where she clicked when there is room; otherwise it goes to the nearest free place.
-    const corner = at ? { x: Math.round(at.x - 24), y: Math.round(at.y - 24) } : null;
+    const corner = at ? { x: snap(at.x - 24), y: snap(at.y - 24) } : null;
     const m = FRAME_GAP - 1;
     const fits = corner && !rects.some((r) => corner.x - m < r.x + r.w && r.x < corner.x + NEW_W + m && corner.y - m < r.y + r.h && r.y < corner.y + NEW_H + m);
     const spot = fits ? corner : freeSpot(rects, near);

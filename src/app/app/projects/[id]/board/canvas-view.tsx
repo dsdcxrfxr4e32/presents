@@ -14,7 +14,7 @@ import {
 } from "react";
 import type { Can } from "./board";
 import {
-  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, MIN_H, MIN_W, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, resolvePositions, toWorld, zoomAt,
+  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, MIN_H, MIN_W, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, resolvePositions, toWorld, zoomAt,
   type Camera, type Frame, type Item, type Placement, type Point,
 } from "@/lib/board-geometry";
 
@@ -292,7 +292,7 @@ export function CanvasView({
         g.moved = true;
         e.currentTarget.setPointerCapture(e.pointerId);
       }
-      setZones((zs) => zs.map((z) => (z.id === g.id ? { ...z, x: Math.round(g.start.x + dx / cam.z), y: Math.round(g.start.y + dy / cam.z) } : z)));
+      setZones((zs) => zs.map((z) => (z.id === g.id ? { ...z, x: snap(g.start.x + dx / cam.z), y: snap(g.start.y + dy / cam.z) } : z)));
     } else if (g.kind === "resize") {
       setZones((zs) => zs.map((z) => (z.id === g.id
         ? resized(g.start, g.edge, dx / cam.z, dy / cam.z, g.n)
@@ -430,7 +430,8 @@ export function CanvasView({
         style={{
           backgroundImage: "radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.4px)",
           backgroundSize: `${dot}px ${dot}px`,
-          backgroundPosition: cam ? `${cam.x}px ${cam.y}px` : undefined,
+          // Half a cell back, so the dots stand on the grid lines the areas snap to.
+          backgroundPosition: cam ? `${cam.x - dot / 2}px ${cam.y - dot / 2}px` : undefined,
           cursor: panning ? "grabbing" : spaceHeld ? "grab" : undefined,
         }}>
         <div className="absolute left-0 top-0 origin-top-left will-change-transform"
@@ -598,14 +599,15 @@ const EDGES: [string, string, React.CSSProperties][] = [
  * rearrange into as many columns as the new width takes, and the frame is never shorter than that grid.
  */
 function resized(start: Frame, edge: string, dx: number, dy: number, n: number): Frame {
+  // Each border that moves lands on the canvas grid; the opposite one stays where it is.
+  const right = start.x + start.w, bottom = start.y + start.h;
   let { x, y, w, h } = start;
-  if (edge.includes("e")) w = Math.max(MIN_W, start.w + dx);
-  if (edge.includes("w")) { w = Math.max(MIN_W, start.w - dx); x = start.x + start.w - w; }
-  const least = Math.max(MIN_H, heightFor(Math.round(w), n));
-  if (edge.includes("s")) h = start.h + dy;
-  if (edge.includes("n")) h = start.h - dy;
-  h = Math.max(least, h);
-  if (edge.includes("n")) y = start.y + start.h - h;
+  if (edge.includes("e")) w = Math.max(MIN_W, snap(right + dx) - x);
+  if (edge.includes("w")) { x = Math.min(snap(start.x + dx), right - MIN_W); w = right - x; }
+  const least = snapUp(Math.max(MIN_H, heightFor(Math.round(w), n)));
+  if (edge.includes("s")) h = Math.max(least, snap(bottom + dy) - y);
+  else if (edge.includes("n")) { y = Math.min(snap(start.y + dy), bottom - least); h = bottom - y; }
+  else h = Math.max(least, h);
   return { ...start, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
 }
 
