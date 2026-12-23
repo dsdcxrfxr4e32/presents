@@ -5,6 +5,7 @@ import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
 import { loadBoard } from "@/lib/board-load";
+import { FIND_ALTERNATIVES } from "@/lib/features";
 import { Board } from "./board";
 
 export const metadata = { title: "Board · presents.design" };
@@ -47,7 +48,7 @@ export default async function BoardPage({ params, searchParams }: {
         edit: perms.zones.canEdit && !readOnly,
         createArea: perms.zones.canCreate && !readOnly,
         addProduct: perms.capture.canCreate && !readOnly,
-        findAlternatives: perms.capture.canCreate && !readOnly,
+        findAlternatives: FIND_ALTERNATIVES && perms.capture.canCreate && !readOnly,
         setAside: perms.capture.canEdit && !readOnly,
         setPrice: perms.capture.canEdit && !readOnly,
         editRow: perms.capture.canEdit && !readOnly,

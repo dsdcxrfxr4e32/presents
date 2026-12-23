@@ -65,7 +65,7 @@ export const STEP_NEXT: Record<Step, string> = {
   with_client: "Waiting for the client's answer.",
   client_yes: "The client said yes. Approve it to put it on the final list.",
   client_price: "The client likes it but is unsure about the price. Talk it through, or offer something cheaper.",
-  client_cheaper: "The client asked for something similar but cheaper. Find alternatives and show them.",
+  client_cheaper: "The client asked for something similar but cheaper. Look for alternatives and show them.",
   client_no: "The client said no. Set it aside, or offer something else.",
   approved: "Approved and on the final list. Order it when you are ready.",
   ordered: "Ordered. Waiting for the supplier to ship.",

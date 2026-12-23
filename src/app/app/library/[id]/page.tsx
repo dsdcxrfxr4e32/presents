@@ -18,6 +18,7 @@ import { LocalTime } from "@/components/local-time";
 import { acknowledgeChecks, archiveCard, restoreCard, unlinkFromProject } from "../actions";
 import { AddToProject } from "./add-to-project";
 import { findAlternatives } from "@/app/app/projects/[id]/alternatives/actions";
+import { FIND_ALTERNATIVES } from "@/lib/features";
 import { Submit } from "@/components/submit";
 
 const OK: Record<string, string> = {
@@ -163,9 +164,11 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           <p className="eyebrow">{data.group ?? "Product"}</p>
           <h1 className="page-title mt-2">{card.title}</h1>
           <p className="mt-1.5 text-[15px] text-ink-secondary">{card.brand ? <>by {card.brand}</> : <span className="text-ink-muted">Brand not set</span>}</p>
-          {card.isAiAlternative && (
+          {card.isAiAlternative && (FIND_ALTERNATIVES || data.alternativeOf) && (
             <p className="mt-2 text-[13px] text-ink-secondary" data-alternative-of>
-              Found by Find Alternatives{data.alternativeOf ? <> as an alternative to <Link href={`/app/library/${data.alternativeOf.id}`} className="underline underline-offset-4 hover:text-ink">{data.alternativeOf.title}</Link></> : null}.
+              {/* While the feature is out of the app, the line says only what the product is. */}
+              {FIND_ALTERNATIVES ? <>Found by Find Alternatives{data.alternativeOf ? " as an alternative to " : null}</> : "An alternative to "}
+              {data.alternativeOf && <Link href={`/app/library/${data.alternativeOf.id}`} className="underline underline-offset-4 hover:text-ink">{data.alternativeOf.title}</Link>}.
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
@@ -304,7 +307,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
                       )}
                     </Link>
                     <span className={STATUS_PILL[l.projectStatus]}>{STATUS_LABEL[l.projectStatus]}</span>
-                    {perms.capture.canCreate && !archived && l.projectStatus !== "completed" && (l.status === "dump" || l.status === "active" || l.status === "approved") && (
+                    {FIND_ALTERNATIVES && perms.capture.canCreate && !archived && l.projectStatus !== "completed" && (l.status === "dump" || l.status === "active" || l.status === "approved") && (
                       <form action={findAlternatives}>
                         <input type="hidden" name="projectId" value={l.projectId} /><input type="hidden" name="linkId" value={l.id} />
                         <input type="hidden" name="back" value={`/app/library/${card.id}`} />

@@ -14,6 +14,7 @@ import { formatMoney } from "@/lib/money";
 import { hostOf } from "@/lib/alternatives/search";
 import { MAX_CANDIDATES, SEARCH_STALE_MS, TIER_LABEL, type CandidateDraft, type TierKey, type TrayJson } from "@/lib/alternatives/types";
 import { requireSession } from "@/lib/session";
+import { FIND_ALTERNATIVES } from "@/lib/features";
 import { AI_PER_PERSON_HOUR } from "@/lib/ai-limits";
 import { acceptAlternative, closeTray, dismissAlternative, findAlternatives, restoreAlternative } from "../actions";
 import { EscapeToClose } from "./escape-to-close";
@@ -49,6 +50,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export default async function AlternativesTray({ params, searchParams }: {
   params: Promise<{ id: string; trayId: string }>; searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  if (!FIND_ALTERNATIVES) notFound();
   const { id, trayId } = await params;
   const q = await searchParams;
   if (!z.string().uuid().safeParse(id).success || !z.string().uuid().safeParse(trayId).success) notFound();

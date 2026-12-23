@@ -4,29 +4,64 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { SIDE_COOKIE } from "@/lib/side-cookie";
 
-const Side = createContext<{ closed: boolean; toggle: () => void }>({ closed: false, toggle: () => {} });
+type SideState = { pinned: boolean; peek: boolean; pin: () => void; show: () => void; hideSoon: () => void; togglePeek: () => void };
+const Side = createContext<SideState>({ pinned: false, peek: false, pin: () => {}, show: () => {}, hideSoon: () => {}, togglePeek: () => {} });
 
 /**
- * The workspace frame: the left panel (menu and the studio's projects) beside the page. The panel can be put away
- * to give the whole screen to the work, and brought back; the choice is remembered on this device.
+ * The workspace frame: the left panel (menu and the studio's projects) and the page. The panel hides itself by
+ * default (founder, 23 Dec 2026), so the work has the whole screen: it slides in over the page when the pointer
+ * reaches the left edge of the screen or the button at the top left, and slides away when the pointer leaves it.
+ * It can be kept open beside the page; that choice is remembered on this device.
  */
-export function Shell({ initialClosed, theme, side, children }: { initialClosed: boolean; theme: string; side: React.ReactNode; children: React.ReactNode }) {
-  const [closed, setClosed] = useState(initialClosed);
-  const now = useRef(closed);
-  const toggle = useCallback(() => {
+export function Shell({ initialPinned, theme, side, children }: { initialPinned: boolean; theme: string; side: React.ReactNode; children: React.ReactNode }) {
+  const [pinned, setPinned] = useState(initialPinned);
+  const [peek, setPeek] = useState(false);
+  const now = useRef(pinned);
+  const leaving = useRef<number | null>(null);
+  const stay = useCallback(() => { if (leaving.current != null) { window.clearTimeout(leaving.current); leaving.current = null; } }, []);
+  const show = useCallback(() => { stay(); setPeek(true); }, [stay]);
+  const hideSoon = useCallback(() => { stay(); leaving.current = window.setTimeout(() => setPeek(false), 280); }, [stay]);
+  const togglePeek = useCallback(() => { stay(); setPeek((v) => !v); }, [stay]);
+  const pin = useCallback(() => {
     now.current = !now.current;
-    document.cookie = `${SIDE_COOKIE}=${now.current ? "closed" : "open"}; path=/; max-age=31536000; samesite=lax`;
-    setClosed(now.current);
-  }, []);
+    document.cookie = `${SIDE_COOKIE}=${now.current ? "open" : "auto"}; path=/; max-age=31536000; samesite=lax`;
+    stay();
+    setPinned(now.current);
+    setPeek(false);
+  }, [stay]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); toggle(); } };
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); pin(); }
+      if (e.key === "Escape") setPeek(false);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [toggle]);
+    return () => { window.removeEventListener("keydown", onKey); stay(); };
+  }, [pin, stay]);
+  // Without a mouse nothing "leaves" the panel, so a press anywhere else puts it away.
+  const float = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!peek) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!float.current?.contains(t) && !t?.closest("[data-side-show]")) setPeek(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [peek]);
   return (
-    <Side.Provider value={{ closed, toggle }}>
-      <div className="min-h-screen md:flex" data-theme={theme} data-side={closed ? "closed" : "open"}>
-        {!closed && side}
+    <Side.Provider value={{ pinned, peek, pin, show, hideSoon, togglePeek }}>
+      <div className="min-h-screen md:flex" data-theme={theme} data-side={pinned ? "open" : peek ? "peek" : "hidden"}>
+        {pinned ? side : (
+          <>
+            {/* The left edge of the screen: resting the pointer there brings the panel in. A drag passing by does not. */}
+            <div className="hidden md:block fixed left-0 top-0 z-40 h-screen w-[6px]" data-side-edge aria-hidden
+              onPointerEnter={(e) => { if (e.buttons === 0) show(); }} />
+            <div className={`hidden md:block fixed left-0 top-0 z-50 h-screen transition-transform duration-200 ease-out motion-reduce:transition-none ${peek ? "translate-x-0 shadow-lift" : "-translate-x-full"}`}
+              ref={float} data-side-float inert={!peek} onPointerEnter={stay} onPointerLeave={hideSoon}>
+              {side}
+            </div>
+          </>
+        )}
         {children}
       </div>
     </Side.Provider>
@@ -39,21 +74,27 @@ const PanelIcon = () => (
   </svg>
 );
 
-/** Sits in the panel's top row. */
+/** Sits in the panel's top row: keeps the panel open beside the page, or lets it hide itself again. */
 export function SideHide() {
-  const { toggle } = useContext(Side);
+  const { pinned, pin } = useContext(Side);
   return (
-    <button type="button" onClick={toggle} data-side-hide title="Hide this panel" aria-label="Hide the menu and projects panel"
-      className="ml-auto -mr-1.5 h-8 w-8 shrink-0 grid place-items-center rounded-[8px] text-ink-muted hover:text-ink hover:bg-hover"><PanelIcon /></button>
+    <button type="button" onClick={pin} data-side-pin={pinned ? "on" : "off"} aria-pressed={pinned}
+      title={pinned ? "Let this panel hide itself" : "Keep this panel open"} aria-label={pinned ? "Let the menu and projects panel hide itself" : "Keep the menu and projects panel open"}
+      className={`ml-auto -mr-1.5 h-8 w-8 shrink-0 grid place-items-center rounded-[8px] hover:text-ink hover:bg-hover ${pinned ? "text-ink" : "text-ink-muted"}`}><PanelIcon /></button>
   );
 }
 
-/** Sits at the left of the top bar, and shows only while the panel is put away. */
+/** Sits at the left of the top bar while the panel hides itself: pointing at it, or pressing it, brings the panel in. */
 export function SideShow() {
-  const { closed, toggle } = useContext(Side);
-  if (!closed) return null;
+  const { pinned, peek, show, hideSoon, togglePeek } = useContext(Side);
+  const byMouse = useRef(false);
+  if (pinned) return null;
   return (
-    <button type="button" onClick={toggle} data-side-show title="Show the menu and your projects" aria-label="Show the menu and projects panel"
+    <button type="button" onPointerDown={(e) => { byMouse.current = e.pointerType === "mouse"; }}
+      // A mouse has already brought the panel in by pointing, so its click keeps it; a finger or the keyboard switches it.
+      onClick={(e) => { if (byMouse.current && e.detail > 0) show(); else togglePeek(); byMouse.current = false; }}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse" && e.buttons === 0) show(); }} onPointerLeave={hideSoon}
+      data-side-show aria-expanded={peek} title="Menu and your projects" aria-label="Show the menu and projects panel"
       className="hidden md:grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-hairline bg-surface text-ink-secondary hover:text-ink hover:bg-hover"><PanelIcon /></button>
   );
 }

@@ -12,6 +12,7 @@ import { criteriaFor, readProposal, runTray } from "@/lib/alternatives/search";
 import { SEARCHES_PER_HOUR, SEARCH_STALE_MS, emptyRun, type CandidateDraft, type TrayJson } from "@/lib/alternatives/types";
 import { LIVE_LINK } from "@/lib/project-archive";
 import { requireSession } from "@/lib/session";
+import { FIND_ALTERNATIVES } from "@/lib/features";
 import { removeStored } from "@/lib/storage";
 import { aiTurn, takeAiTurn } from "@/lib/ai-limits";
 
@@ -28,7 +29,15 @@ const trayUrl = (projectId: string, trayId: string, back: string, extra: string)
   `/app/projects/${projectId}/alternatives/${trayId}?${back ? `back=${encodeURIComponent(back)}&` : ""}${extra}`;
 const REUSE_MS = 24 * 3_600_000;
 
+/** While the feature is switched off (src/lib/features.ts) nothing here runs: the person goes back to the project. */
+function unlessOff(form: FormData) {
+  if (FIND_ALTERNATIVES) return;
+  const id = str(form, "projectId");
+  redirect(ID.safeParse(id).success ? `/app/projects/${id}/board` : "/app");
+}
+
 export async function findAlternatives(form: FormData) {
+  unlessOff(form);
   const s = await requireSession();
   const projectId = str(form, "projectId"), linkId = str(form, "linkId"), back = safeBack(str(form, "back"));
   const again = ID.safeParse(str(form, "again")).success ? str(form, "again") : null;
@@ -88,6 +97,7 @@ async function target(form: FormData): Promise<Target> {
 const at = (t: Target, extra: string) => trayUrl(t.projectId, t.trayId, t.back, extra);
 
 export async function acceptAlternative(form: FormData) {
+  unlessOff(form);
   const t = await target(form);
   if (!(await can(t.s, "capture", "canApprove"))) redirect(at(t, "error=approve"));
   const pending = await withTenantContext(t.s.firm.id, async (tx) => {
@@ -148,15 +158,18 @@ async function decide(form: FormData, from: "pending" | "dismissed", to: "pendin
 
 /** Dismiss: the proposal folds away in the tray; nothing was ever saved for it. */
 export async function dismissAlternative(form: FormData) {
+  unlessOff(form);
   await decide(form, "pending", "dismissed", "dismissed");
 }
 
 export async function restoreAlternative(form: FormData) {
+  unlessOff(form);
   await decide(form, "dismissed", "pending", "restored");
 }
 
 /** Done: the tray closes and the designer goes back to where they came from. */
 export async function closeTray(form: FormData) {
+  unlessOff(form);
   const s = await requireSession();
   const projectId = str(form, "projectId"), trayId = str(form, "trayId"), back = safeBack(str(form, "back"));
   if (!ID.safeParse(projectId).success || !ID.safeParse(trayId).success) redirect("/app");

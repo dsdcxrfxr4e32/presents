@@ -12,7 +12,7 @@ import { setTheme } from "./appearance-actions";
 import { desc, inArray, count } from "drizzle-orm";
 import { schema } from "@/db";
 import { UNNAMED_PROJECT } from "@/lib/projects";
-import { readSideClosed } from "@/lib/side";
+import { readSidePinned } from "@/lib/side";
 import { Shell, SideHide, SideProjects, SideShow } from "./shell";
 
 /** How many projects the left panel lists before it points to the full page. */
@@ -95,7 +95,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       </aside>
   );
   return (
-    <Shell initialClosed={await readSideClosed()} theme={theme} side={side}>
+    <Shell initialPinned={await readSidePinned()} theme={theme} side={side}>
       <div className="flex-1 min-w-0">
         <header className="relative h-14 border-b border-hairline bg-surface/70 backdrop-blur pl-3 md:pl-6 pr-16 md:pr-20 flex items-center gap-2">
           {/* On a phone the side menu folds into this button. */}

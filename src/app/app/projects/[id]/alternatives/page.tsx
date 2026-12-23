@@ -10,6 +10,7 @@ import { getPermissions } from "@/lib/access";
 import { SEARCHES_PER_HOUR, SEARCH_STALE_MS } from "@/lib/alternatives/types";
 import { AI_PER_PERSON_HOUR } from "@/lib/ai-limits";
 import { requireSession } from "@/lib/session";
+import { FIND_ALTERNATIVES } from "@/lib/features";
 
 export const metadata = { title: "Alternatives · presents.design" };
 
@@ -35,6 +36,7 @@ const safeBack = (v: string | undefined) => (v && /^\/app\/[A-Za-z0-9/_\-?=&.%]*
 export default async function AlternativesIndex({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  if (!FIND_ALTERNATIVES) notFound();
   const { id } = await params;
   const q = await searchParams;
   if (!z.string().uuid().safeParse(id).success) notFound();
