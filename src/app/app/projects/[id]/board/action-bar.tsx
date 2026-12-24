@@ -4,10 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "@/lib/board-geometry";
 import { clientPrice, formatMoney } from "@/lib/money";
 import type { Can } from "./board";
-import { ANSWER_SAID } from "@/lib/item-steps";
 import { UNNAMED_PROJECT } from "@/lib/projects";
 import { slugOf } from "@/lib/share-key";
-import { approve, recordAnswer, setAsideMany, setPrices, showToClient, startOrders, type SelectResult, type ShowResult } from "./select-actions";
+import { approve, recordAnswer, setAsideMany, setPrices, showToClient, type SelectResult, type ShowResult } from "./select-actions";
 
 /**
  * The bar that appears when products are chosen on the board. Every action here runs on the chosen products only,
@@ -16,7 +15,6 @@ import { approve, recordAnswer, setAsideMany, setPrices, showToClient, startOrde
 
 const MAX_IN_ADDRESS = 200;
 type How = "markup" | "retail" | "typed";
-type Pending = { text: string; run: () => Promise<SelectResult> };
 
 const plural = (n: number, one = "product", more = "products") => `${n} ${n === 1 ? one : more}`;
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -32,14 +30,13 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [pricing, setPricing] = useState(false);
-  const [answering, setAnswering] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [showing, setShowing] = useState(false);
-  const [ask, setAsk] = useState<Pending | null>(null);
   const ids = useMemo(() => chosen.map((it) => it.linkId), [chosen]);
   const n = chosen.length;
   const allApproved = n > 0 && chosen.every((it) => it.standing?.approved);
 
-  const run = async (key: string, call: () => Promise<SelectResult>, said: (done: number) => string, again?: () => Promise<SelectResult>) => {
+  const run = async (key: string, call: () => Promise<SelectResult>, said: (done: number) => string) => {
     if (busy) return;
     setBusy(key);
     try {
@@ -47,9 +44,7 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
       if (r.ok) {
         onDone(r);
         toast([r.done ? said(r.done) : null, r.note].filter(Boolean).join(" ") || "Nothing to change.");
-      } else if ("ask" in r) {
-        if (again) setAsk({ text: r.ask, run: again });
-      } else toast(r.error);
+      } else toast("error" in r ? r.error : r.ask);
     } catch {
       toast("That change couldn't be saved. Check your connection and try again.");
     } finally {
@@ -62,8 +57,17 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
     router.push(`/app/projects/${projectId}/${path}?links=${ids.join(",")}`);
   };
 
-  const order = (confirmed: boolean) => startOrders({ projectId, linkIds: ids, confirmed, today: localDay() });
-  const ordered = (d: number) => `${plural(d)} marked as ordered. Dates are kept on Tracking.`;
+  // Escape or a click elsewhere puts the "…" menu away.
+  const more = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: PointerEvent) => { if (!more.current?.contains(e.target as Node)) setMenu(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setMenu(false); } };
+    document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", key, true);
+    return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); };
+  }, [menu]);
+  const line = "text-left text-[13px] rounded-[8px] px-3 py-2 hover:bg-hover";
+  const said = (answer: "yes" | "no") => { setMenu(false); void run("answer", () => recordAnswer({ projectId, linkIds: ids, answer }), (d) => `${plural(d)} set to "Client ${answer === "yes" ? "approved" : "rejected"}".`); };
 
   if (!n) return null;
   return (
@@ -72,40 +76,29 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
         className="absolute left-1/2 -translate-x-1/2 bottom-5 z-40 max-w-[calc(100%-2rem)] rounded-[16px] bg-surface border border-strong shadow-lift px-3 py-2.5 flex flex-wrap items-center gap-1.5">
         <span className="px-2 text-[13px] font-medium whitespace-nowrap" data-chosen-count><span className="num">{n}</span> chosen</span>
         <span className="w-px h-5 bg-[var(--border-strong)] mx-1" aria-hidden />
-        {can.setPrice && <button type="button" className="btn-quiet" data-act="price" disabled={!!busy} onClick={() => setPricing(true)}>Set price</button>}
-        {can.askPrices && <button type="button" className="btn-quiet" data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask for prices</button>}
+        {/* Three buttons only (founder, 24 Dec 2026): the rest is set in the list's own columns, and for many products at once in the "…". */}
+        {can.askPrices && <button type="button" className="btn-quiet" data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask supplier for a quote</button>}
         {can.show && <button type="button" className="btn-quiet" data-act="show" disabled={!!busy} onClick={() => { if (n > 300) { toast("Choose up to 300 products for one link."); return; } setShowing(true); }}>Show to client</button>}
-        {can.recordAnswer && (
-          <span className="relative">
-            <button type="button" className="btn-quiet" data-act="answer" aria-expanded={answering} disabled={!!busy} onClick={() => setAnswering((v) => !v)}>Client said…</button>
-            {answering && (
-              <span role="menu" className="absolute bottom-[calc(100%+8px)] left-0 w-[290px] rounded-[12px] bg-surface border border-hairline shadow-lift p-1.5 flex flex-col" data-answer-menu>
-                {([["yes", "Yes, let\u2019s get this"], ["price", "Likes it, unsure about the price"], ["cheaper", "Find something similar but cheaper"], ["no", "No"], ["clear", "Clear what the studio recorded"]] as const).map(([answer, label]) => (
-                  <button key={answer} type="button" role="menuitem" data-answer={answer} className="text-left text-[13px] rounded-[8px] px-3 py-2 hover:bg-hover"
-                    onClick={() => {
-                      setAnswering(false);
-                      void run("answer", () => recordAnswer({ projectId, linkIds: ids, answer }),
-                        (d) => (answer === "clear" ? `Cleared on ${plural(d)}.` : `Recorded on ${plural(d)}: ${answer === "yes" || answer === "no" ? `the client said ${answer}` : `the client ${ANSWER_SAID[answer]}`}. Nothing else moved.`));
-                    }}>{label}</button>
-                ))}
-              </span>
-            )}
-          </span>
-        )}
         {(allApproved ? can.unapprove : can.approve) && (
           <button type="button" className="btn-quiet" data-act={allApproved ? "unapprove" : "approve"} disabled={!!busy}
             onClick={() => void run("approve", () => approve({ projectId, linkIds: ids, approved: !allApproved }),
-              (d) => (allApproved ? `Approval taken back on ${plural(d)}.` : `${plural(d)} approved and on the final list.`))}>
-            {allApproved ? "Take approval back" : "Approve"}
+              (d) => (allApproved ? `${plural(d)} no longer ready to order.` : `${plural(d)} ready to order.`))}>
+            {allApproved ? "Not ready to order" : "Ready to order"}
           </button>
         )}
-        {can.order && (
-          <button type="button" className="btn-quiet" data-act="order" disabled={!!busy}
-            onClick={() => void run("order", () => order(false), ordered, () => order(true))}>Order</button>
-        )}
-        {can.setAside && (
-          <button type="button" className="btn-quiet" data-act="aside" disabled={!!busy}
-            onClick={() => void run("aside", () => setAsideMany({ projectId, linkIds: ids }), (d) => `${plural(d)} set aside. Kept in this project's archive.`)}>Set aside</button>
+        {(can.setPrice || can.recordAnswer || can.setAside) && (
+          <span className="relative" ref={more}>
+            <button type="button" className="btn-quiet" data-act="more" aria-label="More" aria-expanded={menu} disabled={!!busy} onClick={() => setMenu((v) => !v)}>…</button>
+            {menu && (
+              <span role="menu" className="absolute bottom-[calc(100%+8px)] right-0 w-[210px] rounded-[12px] bg-surface border border-hairline shadow-lift p-1.5 flex flex-col" data-more-menu>
+                {can.setPrice && <button type="button" role="menuitem" className={line} data-act="price" onClick={() => { setMenu(false); setPricing(true); }}>Set the client price</button>}
+                {can.recordAnswer && <button type="button" role="menuitem" className={line} data-answer="yes" onClick={() => said("yes")}>The client said yes</button>}
+                {can.recordAnswer && <button type="button" role="menuitem" className={line} data-answer="no" onClick={() => said("no")}>The client said no</button>}
+                {can.setAside && <button type="button" role="menuitem" className={line} data-act="aside"
+                  onClick={() => { setMenu(false); void run("aside", () => setAsideMany({ projectId, linkIds: ids }), (d) => `${plural(d)} set aside. Kept in this project's archive.`); }}>Set aside</button>}
+              </span>
+            )}
+          </span>
         )}
         <span className="w-px h-5 bg-[var(--border-strong)] mx-1" aria-hidden />
         <button type="button" className="tile-btn" aria-label="Clear the selection" data-act="clear" onClick={onClear}>×</button>
@@ -124,22 +117,11 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
           onClose={() => setShowing(false)} onMade={(r) => onDone({ ok: true, standing: r.standing, done: r.shown })}
           onFull={() => { setShowing(false); go("presentations/new"); }} />
       )}
-
-      {ask && (
-        <Modal label="Before this goes ahead" onClose={() => setAsk(null)}>
-          <p className="text-[14px] leading-relaxed" data-ask-text>{ask.text}</p>
-          <div className="mt-5 flex justify-end gap-2">
-            <button type="button" className="btn-quiet" onClick={() => setAsk(null)}>Cancel</button>
-            <button type="button" className="btn-primary" data-ask-yes
-              onClick={() => { const again = ask.run; setAsk(null); void run("order", again, ordered); }}>Order anyway</button>
-          </div>
-        </Modal>
-      )}
     </>
   );
 }
 
-function Modal({ label, onClose, children, wide = false }: { label: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+export function Modal({ label, onClose, children, wide = false }: { label: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
   return (
@@ -241,7 +223,7 @@ function PriceDialog({ chosen, seeCost, usualPct, onClose, onSet }: {
  * From ticked products to a link the client can open (founder, 22 Dec 2026): a name, how long it stays open, and
  * the link is there to copy into WhatsApp or an email. The studio keeps talking to its client the way it does today.
  */
-function ShowDialog({ projectId, chosen, suggested, onClose, onMade, onFull }: {
+export function ShowDialog({ projectId, chosen, suggested, onClose, onMade, onFull }: {
   projectId: string; chosen: Item[]; suggested: string; onClose: () => void;
   onMade: (r: Extract<ShowResult, { ok: true }>) => void; onFull: () => void;
 }) {
@@ -282,6 +264,7 @@ function ShowDialog({ projectId, chosen, suggested, onClose, onMade, onFull }: {
           <code data-show-url className="flex-1 min-w-[260px] font-mono text-[13px] rounded-[10px] bg-subtle border border-hairline px-3 py-2 break-all select-all">{made.url}</code>
           <button type="button" className="btn-primary min-h-[36px] text-[13px] px-4" data-show-copy onClick={() => void copy(made.url)}>{copied ? "Copied" : "Copy link"}</button>
         </div>
+        {made.note && <p className="mt-3 text-[13px] text-ink-secondary" data-show-out>{made.note}</p>}
         <p className="mt-3 text-[12px] text-ink-muted">
           Anyone with this link can answer for your client, so send it only to them. Suppliers, supplier prices, web links and your notes never appear on it.
         </p>

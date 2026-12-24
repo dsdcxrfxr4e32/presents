@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/money";
 import { TILE_W, type Frame, type Item, type Placement } from "@/lib/board-geometry";
 import { TileFace } from "./canvas-view";
 import { CLIENT_STATUS, ClientStatus, OrderStatus, PRICE_STATUS, PriceStatus, QUOTE_STATUS, QuoteStatus, clientKey, orderKey, priceKey, quoteKey } from "./standing";
-import { TRACKING_LABEL } from "@/lib/tracking-labels";
+import { TRACKING_LABEL, type Tracking } from "@/lib/tracking-labels";
 import type { RowField } from "./select-actions";
 import type { ClientAnswer } from "@/lib/item-steps";
 
@@ -146,7 +146,9 @@ function useAtCell(onAway: () => void, onEscape: () => void) {
  * A small menu of our own under a pill (founder, 24 Dec 2026): a click on a line saves it, and Escape or a click
  * elsewhere puts it away and leaves things as they were. The one in force carries a check.
  */
-function PickMenu({ label, name, options, current, onPick, onClose }: {
+function PickMenu({ label, name, options, current, onPick, onClose, foot }: {
+  /** A last line that does something else than setting the value. */
+  foot?: { text: string; run: () => void };
   label: string; name: string; options: [string, string][]; current: string | null; onPick: (v: string) => void; onClose: () => void;
 }) {
   const { box, style } = useAtCell(onClose, onClose);
@@ -159,6 +161,7 @@ function PickMenu({ label, name, options, current, onPick, onClose }: {
           <span>{l}</span>{current === v && <span aria-hidden>✓</span>}
         </button>
       ))}
+      {foot && <button type="button" role="menuitem" data-menu-foot onClick={foot.run} className="mt-1 w-full border-t border-hairline px-2.5 pt-2.5 pb-1.5 text-left text-[13px] font-medium text-ink hover:underline underline-offset-4 focus:outline-none">{foot.text}</button>}
     </div>
   );
 }
@@ -288,7 +291,7 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
  * price, note and what the client said. Every column always shows (founder, 24 Dec 2026: no "Fewer columns"),
  * and the shop's page is an arrow beside the name; its address is kept on the product.
  */
-export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet }: {
+export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet, onReady, onOrderStatus, onShow }: {
   zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string; onSetAside: ((linkId: string) => void) | null;
   /** How many products wait on the canvas in no area; they are not part of this list. */
   waiting?: number;
@@ -303,6 +306,11 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   /** A line typed under an area becomes a product in that area. */
   onAddRow: ((text: string, zoneId: string) => Promise<boolean>) | null;
   suppliers: string[];
+  /** Puts a product among the ones ready to order, or takes it out again (founder, 24 Dec 2026). */
+  onReady: ((linkId: string, ready: boolean) => void) | null;
+  /** Sends one product to the client, also a second time: the new answer takes the place of the old one. */
+  onShow: ((linkId: string) => void) | null;
+  onOrderStatus: ((linkId: string, status: Tracking) => void) | null;
   /** A cell marked "Check" came from a sheet that didn't say it clearly. One click says it is right. */
   onSeen: ((linkId: string, field: string) => void) | null;
   /** Opens the file picker for a studio's own Excel sheet. */
@@ -329,6 +337,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   // And for where a product stands: its price, the client, the order (founder, 24 Dec 2026).
   const [only, setOnly] = useState<{ price: string | null; client: string | null; order: string | null; who: string | null; quote: string | null }>({ price: null, client: null, order: null, who: null, quote: null });
   const [quoteFor, setQuoteFor] = useState<string | null>(null);
+  const [orderFor, setOrderFor] = useState<string | null>(null);
   const [whoFor, setWhoFor] = useState<string | null>(null);
   const [sayFor, setSayFor] = useState<string | null>(null);
   const pick = (k: "price" | "client" | "order" | "who" | "quote", v: string | null) => setOnly((o) => ({ ...o, [k]: o[k] === v ? null : v }));
@@ -406,7 +415,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 5 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "font-medium px-3 py-2.5 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -603,6 +612,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             )}
             {onAnswer && sayFor === it.linkId && <PickMenu label={`What the client said about ${it.title}`} name="client-set" current={SAID_OF[clientKey(it)] ?? null}
               options={[["never", CLIENT_STATUS.none], ["asked", CLIENT_STATUS.sent], ["yes", CLIENT_STATUS.yes], ["price", CLIENT_STATUS.changes], ["no", CLIENT_STATUS.no]]}
+              foot={onShow ? { text: clientKey(it) === "none" ? "Send to client…" : "Send to client again…", run: () => { setSayFor(null); onShow(it.linkId); } } : undefined}
               onClose={() => setSayFor(null)} onPick={(v) => { setSayFor(null); onAnswer(it.linkId, v as ClientAnswer | "asked" | "never"); }} />}
           </span>
           {client && client.via === "link" && (client.answer === "price" || client.answer === "cheaper") && (
@@ -617,6 +627,28 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             </span>
           )}
         </>
+      ),
+      // Like putting it in the basket (founder, 24 Dec 2026): one click, and the checkout at the foot of the list counts it.
+      ready: (() => {
+        const on = Boolean(it.standing?.approved), gone = orderKey(it) !== "not_ordered";
+        if (gone) return <span className="text-ink-muted" data-ready="ordered">Already ordered</span>;
+        if (!onReady) return on ? <span className="pill pill-approved" data-ready="yes"><span aria-hidden>✓</span>Ready</span> : <span className="text-ink-muted" data-ready="no">Not yet</span>;
+        return (
+          <button type="button" role="checkbox" aria-checked={on} aria-label={`${it.title} is ready to order`} data-ready={on ? "yes" : "no"} onClick={() => onReady(it.linkId, !on)}
+            title={on ? "Ready to order. Click to take it back." : "Click when it is ready to be ordered"}
+            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[12.5px] font-medium border ${on ? "bg-[#2F7D4F] border-[#2F7D4F] text-white" : "bg-surface border-strong text-ink-secondary hover:bg-hover hover:text-ink"}`}>
+            <span aria-hidden>{on ? "✓" : "+"}</span>{on ? "Ready" : "Mark ready"}
+          </button>
+        );
+      })(),
+      order: (
+        <span className="relative inline-flex items-center gap-1.5">
+          <OrderStatus item={it} on={only.order === orderKey(it)} onPick={phone ? undefined : () => pick("order", orderKey(it))} />
+          {onOrderStatus && <button type="button" aria-label="Change the order status" title="Change the order status" onClick={() => setOrderFor(it.linkId)} data-order-edit
+            className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>}
+          {onOrderStatus && orderFor === it.linkId && <PickMenu label={`Order status of ${it.title}`} name="order-set" current={orderKey(it)} options={Object.entries(TRACKING_LABEL)}
+            onClose={() => setOrderFor(null)} onPick={(v) => { setOrderFor(null); if (v !== orderKey(it)) onOrderStatus(it.linkId, v as Tracking); }} />}
+        </span>
       ),
       type: it.groupName ?? <span className="text-ink-muted">Not set</span>,
       tools: tools && (
@@ -679,7 +711,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     const label = "text-[12px] text-ink-muted pt-1.5";
     return (
       <div className="h-full overflow-y-auto" data-list="cards">
-        <div className="px-3 py-4">
+        <div className="px-3 pt-4 pb-28">
           {top}
           {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
           {(zones.length === 0 || (items.length === 0 && waiting > 0)) && <p className="rounded-[16px] bg-surface border border-hairline px-4 py-6 mb-2.5 text-[13px] text-ink-secondary" data-list-empty>{empty}</p>}
@@ -707,7 +739,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <><dt className={label}>Quantity</dt><dd className="num" data-quantity>{c.quantity}</dd></>}
                     {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd><dt className={label}>Supplier quote</dt><dd className="py-1">{c.quote}</dd></>}
                     {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
-                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Order status</dt><dd className="py-1"><OrderStatus item={it} /></dd><dt className={label}>To be ordered by</dt><dd className="py-1">{c.orderedBy}</dd></>}
+                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Ready to order</dt><dd className="py-1">{c.ready}</dd><dt className={label}>Order status</dt><dd className="py-1">{c.order}</dd><dt className={label}>To be ordered by</dt><dd className="py-1">{c.orderedBy}</dd></>}
                   </dl>
                   {c.tools && <div className="mt-1">{c.tools}</div>}
                 </li>
@@ -730,7 +762,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
 
   return (
     <div className="h-full overflow-y-auto" data-list="table">
-      <div className={`${more ? "max-w-none" : "max-w-[1240px]"} mx-auto px-8 py-8`}>
+      <div className={`${more ? "max-w-none" : "max-w-[1240px]"} mx-auto px-8 pt-8 pb-28`}>
         {top}
         {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
         <div className="rounded-[20px] bg-surface border border-hairline shadow-card overflow-x-auto">
@@ -754,7 +786,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
-                {more && <><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>To be ordered by</ColHead></>}
+                {more && <><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Ready to order</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>To be ordered by</ColHead></>}
                 {tools && <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
@@ -790,7 +822,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
                     <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}><OrderStatus item={it} on={only.order === orderKey(it)} onPick={() => pick("order", orderKey(it))} /></td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ready")}>{c.ready}</td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap relative" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
@@ -807,7 +840,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   {more && seeCost && <td className="px-4 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
                   <td className="px-4 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>
                   {more && seeCost && <td className="px-4 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
-                  <td colSpan={2 + (more ? 2 : 0) + (tools ? 1 : 0)} />
+                  <td colSpan={2 + (more ? 3 : 0) + (tools ? 1 : 0)} />
                 </tr>
               </tfoot>
             )}

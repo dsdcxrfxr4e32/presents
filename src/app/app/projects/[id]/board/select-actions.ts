@@ -178,9 +178,27 @@ export async function recordAnswer(input: z.input<typeof AnswerInput>): Promise<
       });
       await logCard(tx, s, l.productCardId, "updated", projectId, { clientAnswer: answer });
     }
-    return { done: links.length };
+    const out = answer === "yes" || answer === "clear" || answer === "never" ? 0 : await takeOutOfReady(tx, s, projectId, links.map((l) => l.id));
+    return { done: links.length, note: outOfReady(out) };
   });
 }
+
+/**
+ * A product the client is asked about again, or no longer wants as it is, comes out of "Ready to order" (founder,
+ * 24 Dec 2026), so nobody orders it by mistake. One already ordered stays as it is.
+ */
+async function takeOutOfReady(tx: Tx, s: Session, projectId: string, linkIds: string[]): Promise<number> {
+  const L = schema.projectLinks;
+  const links = await tx.select().from(L).where(and(eq(L.projectId, projectId), inArray(L.id, linkIds), eq(L.linkStatus, "approved"), eq(L.trackingStatus, "not_ordered"))).orderBy(asc(L.id)).for("update");
+  for (const l of links) {
+    const [{ n }] = await tx.select({ n: count() }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectLinkId, l.id));
+    await tx.update(L).set({ linkStatus: n > 0 ? "active" : "dump", updatedAt: new Date() }).where(eq(L.id, l.id));
+    const v = await removeFromDraft(tx, projectId, l.id);
+    await logCard(tx, s, l.productCardId, "updated", projectId, { approvalTakenBack: true, ...(v ? { boqRemoved: v } : {}) });
+  }
+  return links.length;
+}
+const outOfReady = (n: number) => (n ? `${many(n, "product")} taken out of "Ready to order" until the client says yes.` : undefined);
 
 /* ---------- approving ---------- */
 
@@ -194,7 +212,7 @@ export async function approve(input: z.input<typeof ApproveInput>): Promise<Sele
   const d = ApproveInput.safeParse(input);
   if (!d.success) return { ok: false, error: MSG.invalid };
   const { projectId, approved } = d.data;
-  return act(d.data, (p) => (approved ? p.boq.canCreate : p.boq.canEdit), "You don't have permission to approve products. Ask your studio admin.", async (tx, s, links) => {
+  return act(d.data, (p) => (approved ? p.boq.canCreate : p.boq.canEdit), "You don't have permission to mark products ready to order. Ask your studio admin.", async (tx, s, links) => {
     const actor = { firmId: s.firm.id, userId: s.user.id, label: s.user.fullName, kind: "user" as const };
     const ordered: string[] = [];
     let done = 0;
@@ -215,7 +233,7 @@ export async function approve(input: z.input<typeof ApproveInput>): Promise<Sele
         done++;
       }
     }
-    return { done, note: ordered.length ? `${names(ordered)} ${ordered.length === 1 ? "is" : "are"} already ordered, so the approval stays. Change the order on Tracking first.` : undefined };
+    return { done, note: ordered.length ? `${names(ordered)} ${ordered.length === 1 ? "is" : "are"} already ordered, so ${ordered.length === 1 ? "it stays" : "they stay"}. Set the order status back to "Not ordered" first.` : undefined };
   });
 }
 
@@ -232,12 +250,13 @@ export async function startOrders(input: z.input<typeof OrderInput>): Promise<Se
   if (!d.success) return { ok: false, error: MSG.invalid };
   const { projectId, confirmed } = d.data;
   return act(d.data, (p) => p.tracking.canEdit, "You don't have permission to start orders. Ask your studio admin.", async (tx, s, links, project) => {
-    if (project.status !== "active") throw new Refused("Orders start once the project is active. Change its status on the Overview tab.");
+    // The first order starts the project: an upcoming one becomes active by itself.
+    if (project.status === "upcoming") await tx.update(schema.projects).set({ status: "active" }).where(eq(schema.projects.id, projectId));
     const fresh = links.filter((l) => l.trackingStatus === "not_ordered");
     if (!fresh.length) return { done: 0, note: links.length === 1 ? "It is already ordered." : "They are already ordered." };
     const open = fresh.filter((l) => l.linkStatus !== "approved");
     if (open.length && !confirmed) {
-      throw new Ask(`${names(open.map((l) => l.snapshotTitle))} ${open.length === 1 ? "is" : "are"} not approved yet. Order ${open.length === 1 ? "it" : "them"} anyway?`);
+      throw new Ask(`${names(open.map((l) => l.snapshotTitle))} ${open.length === 1 ? "is" : "are"} not marked ready to order yet. Order ${open.length === 1 ? "it" : "them"} anyway?`);
     }
     const day = d.data.today ?? utcToday();
     for (const l of fresh) {
@@ -246,11 +265,39 @@ export async function startOrders(input: z.input<typeof OrderInput>): Promise<Se
           status: "ordered", orderDate: l.orderDate ?? day, shipDate: l.shipDate, deliveryDate: l.deliveryDate, note: l.linkStatus === "approved" ? null : "Ordered before it was approved.",
         }, { anyProduct: true });
       } catch (e) {
-        if (e instanceof TrackingRefused) throw new Refused(`${l.snapshotTitle} couldn't be marked as ordered. Open it on Tracking to see why.`);
+        if (e instanceof TrackingRefused) throw new Refused(`${l.snapshotTitle} couldn't be marked as ordered. Check its dates.`);
         throw e;
       }
     }
     return { done: fresh.length };
+  });
+}
+
+const OrderStatusInput = Base.extend({ status: z.enum(["not_ordered", "ordered", "in_production", "in_transit", "delivered", "issue"]), today: OrderInput.shape.today });
+
+/** The order's status set by hand in the list. The day of the order is filled in when it is marked as ordered and cleared when that is taken back. */
+export async function setOrderStatus(input: z.input<typeof OrderStatusInput>): Promise<SelectResult> {
+  const d = OrderStatusInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, status } = d.data;
+  return act(d.data, (p) => p.tracking.canEdit, "You don't have permission to change orders. Ask your studio admin.", async (tx, s, links, project) => {
+    if (project.status === "upcoming" && status !== "not_ordered") await tx.update(schema.projects).set({ status: "active" }).where(eq(schema.projects.id, projectId));
+    else if (project.status !== "active") return { done: 0 };
+    let done = 0;
+    for (const l of links) {
+      if (l.trackingStatus === status) continue;
+      const none = status === "not_ordered";
+      try {
+        await updateTracking(tx, { firmId: s.firm.id, userId: s.user.id, label: s.user.fullName }, projectId, l.id, {
+          status, orderDate: none ? null : status === "ordered" ? l.orderDate ?? d.data.today ?? utcToday() : l.orderDate, shipDate: none ? null : l.shipDate, deliveryDate: none ? null : l.deliveryDate, note: null,
+        }, { anyProduct: true });
+      } catch (e) {
+        if (e instanceof TrackingRefused) throw new Refused("That status couldn't be saved. Check the order's dates.");
+        throw e;
+      }
+      done++;
+    }
+    return { done };
   });
 }
 
@@ -265,7 +312,7 @@ export async function setAsideMany(input: z.input<typeof Base>): Promise<SelectR
       if (r === "approved") kept.push(l.snapshotTitle);
       else if (r !== "missing") gone.push(l.id);
     }
-    return { done: gone.length, gone, note: kept.length ? `${names(kept)} ${kept.length === 1 ? "is" : "are"} approved, so ${kept.length === 1 ? "it stays" : "they stay"}. Take the approval back first.` : undefined };
+    return { done: gone.length, gone, note: kept.length ? `${names(kept)} ${kept.length === 1 ? "is" : "are"} ready to order, so ${kept.length === 1 ? "it stays" : "they stay"}. Take that back first.` : undefined };
   });
 }
 
@@ -466,7 +513,7 @@ const ShowInput = z.object({
   days: z.number().int().min(1).max(90), localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 export type ShowResult =
-  | { ok: true; url: string; page: string; shown: number; noPrice: number; standing: Record<string, Standing> }
+  | { ok: true; url: string; page: string; shown: number; noPrice: number; note?: string; standing: Record<string, Standing> }
   | { ok: false; error: string };
 
 /**
@@ -486,10 +533,11 @@ export async function showToClient(input: z.input<typeof ShowInput>): Promise<Sh
     return await withTenantContext(s.firm.id, async (tx): Promise<ShowResult> => {
       const r = await freezePresentation(tx, s, { projectId, description, linkIds, hours: days * 24, localDate });
       if ("error" in r) return { ok: false, error: r.error === "archived" ? MSG.completed : MSG.none };
+      const note = outOfReady(await takeOutOfReady(tx, s, projectId, linkIds));
       const standing = await standingOf(tx, projectId, linkIds, { seeCost: perms.quotes.canView });
       return {
         ok: true, url: presentationUrl(s.firm.slug, { shareToken: r.token, shareSlug: r.shareSlug }), page: `/app/projects/${projectId}/presentations/${r.id}`,
-        shown: r.shown, noPrice: r.noPrice, standing: Object.fromEntries(standing),
+        shown: r.shown, noPrice: r.noPrice, note, standing: Object.fromEntries(standing),
       };
     });
   } catch (e) {

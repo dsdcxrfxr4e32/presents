@@ -431,7 +431,7 @@ export async function setAside(input: z.input<typeof AsideInput>): Promise<Board
       if (!p) throw new Refused(MSG.missing);
       if (p.status === "completed") throw new Refused(MSG.archived);
       const done = await setAsideLink(tx, s, projectId, linkId);
-      if (done === "approved") throw new Refused("This one is approved, so it stays. Take the approval back first, or replace it on the BOQ.");
+      if (done === "approved") throw new Refused("This one is ready to order, so it stays. Take that back first, or replace it on the BOQ.");
       if (done === "missing") throw new Refused(MSG.missing);
       await touch(tx, projectId);
     });

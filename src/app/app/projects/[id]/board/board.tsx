@@ -1,12 +1,15 @@
 "use client";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uuidv7 } from "uuidv7";
 import { CanvasView } from "./canvas-view";
 import { GridView, ListView } from "./list-views";
 import { LibraryPanel } from "./library-panel";
-import { ActionBar } from "./action-bar";
-import { editRow, recordAnswer, type RowField, type SelectResult } from "./select-actions";
+import { ActionBar, ShowDialog } from "./action-bar";
+import { CheckoutBar } from "./checkout";
+import { approve, editRow, recordAnswer, setOrderStatus, type RowField, type SelectResult } from "./select-actions";
+import type { Tracking } from "@/lib/tracking-labels";
 import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { addNamed, copyTile, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, takeHeldArea, takeHeldDrop, type Dropped } from "./drops";
@@ -453,11 +456,25 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     recordAnswer({ projectId: project.id, linkIds: [linkId], answer }).then((r) => {
       if (!r.ok) { toast("error" in r ? r.error : OFFLINE); return; }
       onActed(r);
+      if (r.note) toast(r.note);
       // An answer she gives herself settles what the sheet left unclear.
       if (answer !== "clear" && answer !== "asked" && answer !== "never" && latest.current.items.find((it) => it.linkId === linkId)?.checks?.includes("client")) seen.current(linkId, "client");
       if ((answer === "clear" || answer === "never") && r.standing[linkId]?.client) toast("That answer came from the client on a link, so it stays.");
     }).catch(() => toast(OFFLINE));
   }, [onActed, project.id, toast]);
+
+  const settled = useCallback((r: SelectResult) => {
+    if (!r.ok) { toast("error" in r ? r.error : r.ask); return; }
+    onActed(r);
+    if (r.note) toast(r.note);
+  }, [onActed, toast]);
+  const onReady = useCallback((linkId: string, ready: boolean) => {
+    approve({ projectId: project.id, linkIds: [linkId], approved: ready }).then(settled).catch(() => toast(OFFLINE));
+  }, [project.id, settled, toast]);
+  const onOrderStatus = useCallback((linkId: string, status: Tracking) => {
+    const d = new Date();
+    setOrderStatus({ projectId: project.id, linkIds: [linkId], status, today: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }).then(settled).catch(() => toast(OFFLINE));
+  }, [project.id, settled, toast]);
 
   const onArea = useCallback((linkId: string, zoneId: string) => {
     const before = latest.current.placements.find((p) => p.linkId === linkId && p.zoneId === zoneId);
@@ -831,6 +848,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     if (!el || !cam) return;
     setCam(zoomAt(cam, el.clientWidth / 2, el.clientHeight / 2, cam.z * factor));
   };
+  const router = useRouter();
+  const [showOne, setShowOne] = useState<string | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
 
   return (
@@ -935,7 +954,11 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         {shown === "list" && <ListView zones={zones} items={inArea} waiting={waiting} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null}
           seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           onEdit={can.editRow ? onRowEdit : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers}
-          onSeen={can.editRow ? onSeen : null} onPickSheet={can.addProduct ? onPickSheet : null} />}
+          onSeen={can.editRow ? onSeen : null} onPickSheet={can.addProduct ? onPickSheet : null}
+          onReady={can.approve && can.unapprove ? onReady : null} onOrderStatus={can.order ? onOrderStatus : null} onShow={can.show ? setShowOne : null} />}
+        {showOne && items.some((it) => it.linkId === showOne) && <ShowDialog projectId={project.id} chosen={items.filter((it) => it.linkId === showOne)} suggested={unnamed ? "" : name} onClose={() => setShowOne(null)}
+          onMade={(r) => onActed({ ok: true, standing: r.standing, done: r.shown })} onFull={() => router.push(`/app/projects/${project.id}/presentations/new?links=${showOne}`)} />}
+        {shown === "list" && <CheckoutBar projectId={project.id} items={inArea} seeCost={can.seeCost} canOrder={can.order} hidden={choosing && chosen.length > 0} onDone={onActed} toast={toast} />}
         {sheet && can.addProduct && <ImportDialog projectId={project.id} file={sheet} can={{ seeCost: can.seeCost }} onClose={() => setSheet(null)} onDone={() => void onSheetIn()} />}
         {choosing && <ActionBar projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} toast={toast} />}
         {library && can.addProduct && (

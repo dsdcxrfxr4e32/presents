@@ -69,13 +69,14 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     const hasCost = Boolean(inUse) || l.tradePrice != null;
     const client = flag ? { answer: answerOfKind(flag.kind), at: flag.at.toISOString(), via: flag.via as "link" | "studio", by: flag.by } : null;
     const quote = quoteOf(latestDay(asked, l.id), l.quoteAskedOn, latestDay(came, l.id), l.quoteReceivedOn, l.quoteNotNeeded);
+    const withClient = (lastShown !== undefined && (!flag || lastShown > flag.at.getTime())) || (l.askedAt != null && (!flag || l.askedAt.getTime() > flag.at.getTime()));
     const step = stepOf({
       tracking: l.tracking as Tracking, approved: l.status === "approved", client: client?.answer ?? null,
-      withClient: (lastShown !== undefined && (!flag || lastShown > flag.at.getTime())) || (l.askedAt != null && (!flag || l.askedAt.getTime() > flag.at.getTime())),
+      withClient,
       priced: l.clientPrice != null, hasCost, asked: quote.state === "asked",
     });
     out.set(l.id, {
-      step, approved: l.status === "approved", tracking: l.tracking as Tracking, client, quote,
+      step, approved: l.status === "approved", withClient, tracking: l.tracking as Tracking, client, quote,
       supplier: inUse
         ? { name: inUse.supplier, price: opts.seeCost ? inUse.price : null, currency: inUse.currency, lead: leadText(inUse.leadText, inUse.leadDays), answers: new Set(mine.map((p) => p.supplierId)).size }
         : null,
