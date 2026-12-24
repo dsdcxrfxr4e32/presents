@@ -110,7 +110,6 @@ export function usePhone() {
 }
 
 type Move = "down" | "right" | "left" | null;
-const MORE_KEY = "presents.list.more";
 const WIDTHS_KEY = "presents.list.widths";
 const WHO_ORDERS: Record<string, string> = { studio: "Studio", client: "Client", contractor: "Contractor" };
 
@@ -183,7 +182,8 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
 
 /**
  * The project as one light list (founder, 22 Dec 2026): each line is a product's photo and name, then its area,
- * price, link, note and what the client said. Everything else sits under "More columns" or inside the product.
+ * price, note and what the client said. Every column always shows (founder, 24 Dec 2026: no "Fewer columns"),
+ * and the shop's page is an arrow beside the name; its address is kept on the product.
  */
 export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet }: {
   zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string; onSetAside: ((linkId: string) => void) | null;
@@ -244,14 +244,12 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const groups = zones.map((z) => ({ zone: z, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }))
     // While a pill narrows the list, areas with nothing to show step aside.
     .filter((g) => !narrowed || g.rows.length > 0);
-  const [more, setMore] = useState(false);
+  const more = true as boolean;
   const [editing, setEditing] = useState<{ linkId: string; field: RowField } | null>(null);
   const [areaFor, setAreaFor] = useState<string | null>(null);
   const [adding, setAdding] = useState("");
   const [addingIn, setAddingIn] = useState<string | null>(null);
   const [addBusy, setAddBusy] = useState(false);
-  useEffect(() => { try { setMore(window.localStorage.getItem(MORE_KEY) === "1"); } catch { /* private window */ } }, []);
-  const toggleMore = () => setMore((m) => { try { window.localStorage.setItem(MORE_KEY, m ? "0" : "1"); } catch { /* private window */ } return !m; });
 
   const tools = Boolean(altFor || onSetAside);
   const allChosen = items.length > 0 && items.every((it) => selected.has(it.linkId));
@@ -267,8 +265,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
 
   // The cells Tab and Enter walk through, in the order they sit on screen.
   const fields: RowField[] = more
-    ? ["title", "quantity", "supplier", ...(seeCost ? ["cost" as const] : []), "price", "link", "notes"]
-    : ["title", "price", "link", "notes"];
+    ? ["title", "quantity", "supplier", ...(seeCost ? ["cost" as const] : []), "price", "notes"]
+    : ["title", "price", "notes"];
   const move = (linkId: string, field: RowField, m: Move) => {
     if (!m) { setEditing(null); return; }
     const row = items.findIndex((it) => it.linkId === linkId), col = fields.indexOf(field);
@@ -291,7 +289,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 8 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 5 + (onToggle ? 1 : 0) + (more ? 8 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "font-medium px-3 py-2.5 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -323,6 +321,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           : <span className="pill pill-yellow" data-check={field} title={`The sheet didn't say ${what} clearly.`}>Check</span>}
       </span>
     ) : null);
+    const link = it.sourceUrl ? (
+        <a href={it.sourceUrl} target="_blank" rel="noopener noreferrer" title={`Open the page on ${hostOf(it.sourceUrl)}`} aria-label={`Open the page of ${it.title}`} data-open-link
+          className="h-7 w-7 shrink-0 grid place-items-center rounded-[8px] text-ink-muted hover:bg-hover hover:text-ink">↗</a>
+      ) : null;
     return {
       choose: onToggle && (
         <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={selected.has(it.linkId)} onChange={() => onToggle(it.linkId)} aria-label={`Choose ${it.title}`} data-choose />
@@ -339,6 +341,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
               : <span className="block py-1">{it.title}</span>}
             {mark("name", "the name")}
           </span>
+          {!phone && <>{link}{mark("link", "the link")}</>}
         </span>
       ),
       area: onArea ? (
@@ -416,19 +419,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       ),
       profit: profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}{Number(cost) > 0 && <span className="block text-[11px] text-ink-muted">{Math.round((profit / Number(cost)) * 100)}% on cost</span>}</> : "",
       linkCheck: mark("link", "the link"),
-      link: (
-        <span className="flex items-start gap-1">
-          <span className="min-w-0 flex-1 truncate">
-            {onEdit
-              ? <EditCell {...cell(it, "link")} label="Link" value={it.sourceUrl ?? ""} placeholder="Paste a link"><span className="block truncate">{it.sourceUrl ? hostOf(it.sourceUrl) : null}</span></EditCell>
-              : <span className="block py-1 truncate">{it.sourceUrl ? hostOf(it.sourceUrl) : <span className="text-ink-muted">None</span>}</span>}
-          </span>
-          {it.sourceUrl && !(editing?.linkId === it.linkId && editing.field === "link") && (
-            <a href={it.sourceUrl} target="_blank" rel="noopener noreferrer" title="Open the page" aria-label={`Open the page of ${it.title}`} data-open-link
-              className="h-8 w-8 shrink-0 grid place-items-center rounded-[8px] text-ink-secondary hover:bg-hover hover:text-ink">↗</a>
-          )}
-        </span>
-      ),
+      link,
       notes: onEdit
         ? <EditCell {...cell(it, "notes")} label="Notes" value={it.notes ?? ""} placeholder="Add a note"><span className="line-clamp-3 whitespace-normal">{it.notes}</span></EditCell>
         : <span className="block py-1 line-clamp-3">{it.notes}</span>,
@@ -517,7 +508,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
       <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
-      <button type="button" className="btn-quiet" aria-pressed={more} onClick={toggleMore} data-more-columns>{more ? "Fewer columns" : "More columns"}</button>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the canvas to make the first area, and its products show here.";
@@ -608,7 +598,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth}>Supplier&rsquo;s price</ColHead>}
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Price</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
-                <ColHead k="link" className={th} widths={widths} onWidth={setWidth}>Link</ColHead>
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
                 {more && <ColHead k="type" className={th} widths={widths} onWidth={setWidth}>Type</ColHead>}
@@ -643,7 +632,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && seeCost && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
                     <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>
                     {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
-                    <td className="px-3 py-2.5 min-w-[120px] max-w-[220px]" data-source style={wide("link")}>{c.link}{c.linkCheck}</td>
                     <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
                     {more && <td className="px-3 py-3.5" style={wide("type")}>{c.type}</td>}
