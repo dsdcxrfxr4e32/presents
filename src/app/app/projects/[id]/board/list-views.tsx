@@ -118,15 +118,10 @@ const WHO_ORDERS: Record<string, string> = { studio: "Studio", client: "Client",
 /** Which choice of the pencil's menu a client status stands for. */
 const SAID_OF: Record<string, string> = { none: "never", sent: "asked", yes: "yes", changes: "price", no: "no" };
 
-/**
- * A small menu of our own under a pill (founder, 24 Dec 2026): a click on a line saves it, and Escape or a click
- * elsewhere puts it away and leaves things as they were. The one in force carries a check.
- */
-function PickMenu({ label, name, options, current, onPick, onClose }: {
-  label: string; name: string; options: [string, string][]; current: string | null; onPick: (v: string) => void; onClose: () => void;
-}) {
+/** Holds a small window of ours to its cell: fixed to the screen, so the table's own scrolling never cuts it. Escape and a click elsewhere are told to the caller. */
+function useAtCell(onAway: () => void, onEscape: () => void) {
   const box = useRef<HTMLDivElement>(null);
-  const done = useRef(onClose); done.current = onClose;
+  const told = useRef({ onAway, onEscape }); told.current = { onAway, onEscape };
   // Fixed to the screen under its cell, so the table's own scrolling never cuts it and it follows its cell; it opens upwards near the foot of the page.
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   useEffect(() => {
@@ -138,22 +133,62 @@ function PickMenu({ label, name, options, current, onPick, onClose }: {
       setAt({ left: Math.max(8, Math.min(by.left, window.innerWidth - w - 8)), top: by.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, by.top - 4 - h) : by.bottom + 4 });
     };
     place();
-    const onClose = () => done.current();
     window.addEventListener("scroll", place, true); window.addEventListener("resize", place);
-    const away = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    const away = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) told.current.onAway(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); told.current.onEscape(); } };
     document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", key, true);
-    box.current?.querySelector<HTMLButtonElement>("[aria-checked='true'], button")?.focus({ preventScroll: true });
     return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); };
   }, []);
+  return { box, style: at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: "hidden" as const } };
+}
+
+/**
+ * A small menu of our own under a pill (founder, 24 Dec 2026): a click on a line saves it, and Escape or a click
+ * elsewhere puts it away and leaves things as they were. The one in force carries a check.
+ */
+function PickMenu({ label, name, options, current, onPick, onClose }: {
+  label: string; name: string; options: [string, string][]; current: string | null; onPick: (v: string) => void; onClose: () => void;
+}) {
+  const { box, style } = useAtCell(onClose, onClose);
+  useEffect(() => { box.current?.querySelector<HTMLButtonElement>("[aria-checked='true'], button")?.focus({ preventScroll: true }); }, [box]);
   return (
-    <div ref={box} role="menu" aria-label={label} {...{ [`data-${name}`]: "" }} style={at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: "hidden" }} className="fixed z-50 min-w-[190px] rounded-[12px] border border-hairline bg-surface shadow-lift p-1 text-left whitespace-nowrap">
+    <div ref={box} role="menu" aria-label={label} {...{ [`data-${name}`]: "" }} style={style} className="fixed z-50 min-w-[190px] rounded-[12px] border border-hairline bg-surface shadow-lift p-1 text-left whitespace-nowrap">
       {options.map(([v, l]) => (
         <button key={v} type="button" role="menuitemradio" aria-checked={current === v} data-value={v} onClick={() => onPick(v)}
           className={`w-full flex items-center justify-between gap-4 rounded-[8px] px-2.5 py-1.5 text-[13px] hover:bg-hover focus:bg-hover focus:outline-none ${current === v ? "text-ink font-medium" : "text-ink-secondary"}`}>
           <span>{l}</span>{current === v && <span aria-hidden>✓</span>}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * How many the project needs, in a small window (founder, 24 Dec 2026): − and +, or a number typed over. Done, Enter
+ * and a click elsewhere keep the number; Escape leaves it as it was. It is saved once, when the window closes.
+ */
+function QtyPop({ title, value, onSave, onClose }: { title: string; value: number; onSave: (v: string) => void; onClose: () => void }) {
+  const [text, setText] = useState(String(value));
+  const n = Number(text.trim().replace(",", ".")), ok = text.trim() !== "" && Number.isFinite(n) && n > 0;
+  const keep = () => { onClose(); if (ok && n !== value) onSave(text.trim()); };
+  const { box, style } = useAtCell(keep, onClose);
+  // Focused once it stands in its place; a hidden window can't take the cursor.
+  const placed = !("visibility" in style);
+  useEffect(() => { if (placed) box.current?.querySelector("input")?.select(); }, [placed, box]);
+  const step = (by: 1 | -1) => setText(String(Math.round(((ok ? n : 0) + by) * 100) / 100));
+  const round = "h-11 w-11 shrink-0 grid place-items-center rounded-full border border-hairline bg-surface text-[22px] leading-none text-ink hover:bg-hover hover:border-strong disabled:opacity-35";
+  return (
+    <div ref={box} role="dialog" aria-label={`Quantity of ${title}`} data-qty-pop style={style} className="fixed z-50 w-[248px] rounded-[18px] border border-hairline bg-surface shadow-lift p-4 text-left whitespace-normal">
+      <p className="text-[12px] text-ink-muted">Quantity</p>
+      <p className="font-display text-[17px] leading-tight line-clamp-2">{title}</p>
+      <form onSubmit={(e) => { e.preventDefault(); if (ok) keep(); }}>
+        <div className="mt-3 flex items-center gap-2">
+          <button type="button" data-qty-less aria-label="One fewer" disabled={!ok || n <= 1} onClick={() => step(-1)} className={round}>−</button>
+          <input value={text} onChange={(e) => setText(e.target.value)} inputMode="decimal" aria-label="Quantity" aria-invalid={!ok} className="input h-11 min-w-0 flex-1 num text-center text-[20px]" />
+          <button type="button" data-qty-more aria-label="One more" onClick={() => step(1)} className={round}>+</button>
+        </div>
+        <button type="submit" disabled={!ok} className="btn-primary mt-3 w-full justify-center">Done</button>
+      </form>
     </div>
   );
 }
@@ -464,7 +499,11 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       ) : <span className="block py-1">{areas.length ? areas.join(", ") : <span className="text-ink-muted">Not in an area yet</span>}</span>,
       areaCheck: mark("area", "the area"),
       quantity: <>{onEdit
-        ? <EditCell {...cell(it, "quantity")} label="Quantity" value={String(qty)} align={side} numeric placeholder="1">{qty}</EditCell>
+        ? <span className="relative block">
+            <button type="button" onClick={() => cell(it, "quantity").onStart()} data-cell="quantity" aria-haspopup="dialog" aria-label={`Quantity: ${qty}. Click to change`}
+              className={`block w-full min-h-[32px] rounded-[8px] px-2 -mx-2 py-1 border hover:border-hairline hover:bg-surface focus-visible:border-strong ${cell(it, "quantity").active ? "border-strong bg-surface" : "border-transparent"} ${side === "right" ? "text-right" : "text-left"}`}>{qty}</button>
+            {cell(it, "quantity").active && <QtyPop title={it.title} value={qty} onClose={() => setEditing(null)} onSave={(v) => void onEdit(it.linkId, "quantity", v)} />}
+          </span>
         : <span className="block py-1">{qty}</span>}{mark("quantity", "the quantity")}</>,
       supplier: it.supplierName && !(onEdit && cell(it, "supplier").active) ? (
         <span className="flex items-center gap-1.5 py-1">
@@ -727,7 +766,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   <td colSpan={cols} className="px-4 pt-5 pb-3">
                     <button type="button" className="group/area inline-flex items-baseline gap-3 text-left" aria-expanded={!folded.has(zone.id)} onClick={() => fold(zone.id)} data-area-fold={zone.id}
                       title={folded.has(zone.id) ? "Show these products" : "Fold these away"}>
-                      <span aria-hidden className={`self-center text-[13px] text-ink-muted transition-transform ${folded.has(zone.id) ? "-rotate-90" : ""}`}>▾</span>
+                      <span aria-hidden className={`self-center h-8 w-8 shrink-0 grid place-items-center rounded-full border border-hairline bg-surface text-ink group-hover/area:border-strong transition-transform ${folded.has(zone.id) ? "-rotate-90" : ""}`}>
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6" /></svg>
+                      </span>
                       <span className="font-display text-[32px] leading-none group-hover/area:underline underline-offset-8 decoration-[var(--border-strong)] decoration-1">{zone.name}</span>
                       <span className="text-[12px] text-ink-muted num">{rows.length}</span>
                     </button>
