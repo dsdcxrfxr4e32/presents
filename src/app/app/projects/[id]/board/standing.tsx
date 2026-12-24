@@ -21,11 +21,7 @@ export function standingTitle(it: Item): string {
   return [STEP_NEXT[stepOfItem(it)], st?.client ? clientFlagText(st.client) + "." : null, it.clientNote ? `${it.clientNote.by} wrote: "${it.clientNote.body.slice(0, 200)}"` : null, st?.supplier ? supplierFlagText(st.supplier) + "." : null].filter(Boolean).join(" ");
 }
 
-/** An approved product says who said yes (founder, 24 Dec 2026): "Client approved" when the client's yes stands behind it, "Approved" when only the studio's does. */
-export const stepLabel = (item: Item) => {
-  const step = stepOfItem(item);
-  return step === "approved" && item.standing?.client?.answer === "yes" ? STEP_LABEL.client_yes : STEP_LABEL[step];
-};
+export const stepLabel = (item: Item) => STEP_LABEL[stepOfItem(item)];
 
 export function StepPill({ item }: { item: Item }) {
   const step = stepOfItem(item);
@@ -37,8 +33,8 @@ export function StepPill({ item }: { item: Item }) {
  * the price, the client, the order. A click on one of them narrows the list to the products that stand the same.
  */
 export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier price in, no client price", priced: "Priced" } as const;
-// His words (24 Dec 2026), in the order a product moves through them; "approved" is the studio's own approval with no yes from the client behind it.
-export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval", yes: "Client approved", changes: "Wants changes", no: "Client rejected", approved: "Approved" } as const;
+// His words (24 Dec 2026), in the order a product moves through them. The studio's own yes is a column of its own, "Ready to order".
+export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval", yes: "Client approved", changes: "Wants changes", no: "Client rejected" } as const;
 /** The supplier's quote (founder, 24 Dec 2026): whether it was asked for, whether it came, and when. */
 export const QUOTE_STATUS = { none: "Not requested yet", asked: "Pending", received: "Received", unneeded: "Not needed" } as const;
 export type QuoteKey = keyof typeof QUOTE_STATUS;
@@ -47,7 +43,7 @@ export const quoteKey = (item: Item): QuoteKey => item.standing?.quote.state ?? 
 export type PriceKey = keyof typeof PRICE_STATUS;
 export type ClientKey = keyof typeof CLIENT_STATUS;
 const PRICE_TONE: Record<PriceKey, string> = { none: "pill-neutral", asked: "pill-yellow", cost_in: "pill-yellow", priced: "pill-green" };
-const CLIENT_TONE: Record<ClientKey, string> = { none: "pill-neutral", sent: "pill-waiting", yes: "pill-approved", changes: "pill-yellow", no: "pill-rejected", approved: "pill-approved" };
+const CLIENT_TONE: Record<ClientKey, string> = { none: "pill-neutral", sent: "pill-waiting", yes: "pill-approved", changes: "pill-yellow", no: "pill-rejected" };
 
 export const priceKey = (item: Item): PriceKey => {
   // The price has its own track: it does not depend on what the client or the order say.
@@ -57,7 +53,7 @@ export const priceKey = (item: Item): PriceKey => {
 };
 export const clientKey = (item: Item): ClientKey => {
   const st = item.standing, said = st?.client?.answer ?? null;
-  return st?.approved ? (said === "yes" ? "yes" : "approved") : st?.step === "with_client" ? "sent" : said === "yes" ? "yes" : said === "no" ? "no" : said ? "changes" : "none";
+  return st?.withClient ? "sent" : said === "yes" ? "yes" : said === "no" ? "no" : said ? "changes" : "none";
 };
 export const orderKey = (item: Item): Tracking => item.standing?.tracking ?? "not_ordered";
 
@@ -74,7 +70,7 @@ export function PriceStatus({ item, on, onPick }: Pick) {
 }
 export function ClientStatus({ item, on, onPick }: Pick) {
   const k = clientKey(item);
-  return <StatusPill className={`pill ${CLIENT_TONE[k]}`} text={CLIENT_STATUS[k]} check={k === "approved" || k === "yes"} on={on} onPick={onPick} attrs={{ "data-client-status": k }}
+  return <StatusPill className={`pill ${CLIENT_TONE[k]}`} text={CLIENT_STATUS[k]} check={k === "yes"} on={on} onPick={onPick} attrs={{ "data-client-status": k }}
     title={item.standing?.client ? clientFlagText(item.standing.client) : undefined} />;
 }
 export function QuoteStatus({ item, on, onPick }: Pick) {

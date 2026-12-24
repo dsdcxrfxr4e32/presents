@@ -156,7 +156,7 @@ export default async function PresentationPage({ params, searchParams }: {
               <li className="flex flex-wrap items-center gap-3" data-next="yes">
                 <span className="flex-1 min-w-[260px]">
                   <span className="num">{count("approved")}</span> with a yes.{" "}
-                  {yesOpen > 0 ? <>{yesOpen === 1 ? "It reads" : "They read"} &ldquo;Client approved&rdquo; in the list, where you put {yesOpen === 1 ? "it" : "them"} on the final list. <Link href={`/app/projects/${id}/board?view=list`} className="underline underline-offset-4 text-ink" data-to-list>Open the list</Link></> : "All approved and on the final list."}{" "}
+                  {yesOpen > 0 ? <>{yesOpen === 1 ? "It reads" : "They read"} &ldquo;Client approved&rdquo; in the list, where you mark {yesOpen === 1 ? "it" : "them"} ready to order. <Link href={`/app/projects/${id}/board?view=list`} className="underline underline-offset-4 text-ink" data-to-list>Open the list</Link></> : "All marked ready to order."}{" "}
                   {perms.boq.canView && yesOpen === 0 && <Link href={`/app/projects/${id}/boq`} className="underline underline-offset-4 text-ink" data-to-boq>Open the BOQ</Link>}
                 </span>
               </li>

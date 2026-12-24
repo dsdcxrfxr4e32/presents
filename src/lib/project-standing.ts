@@ -76,8 +76,8 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
       ].filter(Boolean) as string[];
       if (said.length) {
         const what = said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}` : said[0];
-        const then = yes ? ` Approve ${yes === 1 ? "the yes" : "the ones with a yes"} to put ${yes === 1 ? "it" : "them"} on the final list.` : "";
-        steps.push({ rank: 25, text: said.length === 1 && yes ? `The client said yes to ${n(yes, "product", "products")}. Approve ${yes === 1 ? "it" : "them"} to put ${yes === 1 ? "it" : "them"} on the final list.` : `The client ${what}.${then}`, href: `${base}/board`, action: "Open the board" });
+        const then = yes ? ` Mark ${yes === 1 ? "the yes" : "the ones with a yes"} ready to order.` : "";
+        steps.push({ rank: 25, text: said.length === 1 && yes ? `The client said yes to ${n(yes, "product", "products")}. Mark ${yes === 1 ? "it" : "them"} ready to order.` : `The client ${what}.${then}`, href: `${base}/board`, action: "Open the board" });
       }
     }
     if (!rows.length && products && open && perms.presentations.canCreate) {
@@ -111,7 +111,7 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
     stages.push({
       key: "boq", label: "BOQ", href: `${base}/boq`,
       headline: !boq ? "Not started" : `Version ${boq.versionNumber}, ${boq.status === "draft" ? "draft" : "final"}`,
-      detail: !boq ? "Fills as you approve products" : flagged ? `${n(flagged, "price", "prices")} to check` : n(boqLines.length, "line", "lines"),
+      detail: !boq ? "Fills as you mark products ready to order" : flagged ? `${n(flagged, "price", "prices")} to check` : n(boqLines.length, "line", "lines"),
       tone: !boq ? "quiet" : flagged ? "act" : boq.status === "final" ? "done" : "waiting",
     });
     if (flagged) steps.push({ rank: 30, text: `A newer quote changed ${n(flagged, "price", "prices")} on the BOQ. Choose which price each line keeps.`, href: `${base}/boq`, action: "Open the BOQ" });
@@ -129,12 +129,12 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
     stages.push({
       key: "tracking", label: "Orders", href: `${base}/tracking`,
       headline: !rows.length ? "Nothing to order yet" : late ? `${n(late, "delivery", "deliveries")} past the date` : `${delivered} of ${rows.length} delivered`,
-      detail: !rows.length ? "Approved products appear here" : waiting ? `${waiting} not ordered yet` : "Every order is placed",
+      detail: !rows.length ? "Products marked ready to order appear here" : waiting ? `${waiting} not ordered yet` : "Every order is placed",
       tone: !rows.length ? "quiet" : late ? "act" : delivered === rows.length ? "done" : "waiting",
     });
     if (late) steps.push({ rank: 15, text: `${n(late, "delivery is", "deliveries are")} past the expected date.`, href: `${base}/tracking`, action: "Open tracking" });
     if (waiting && p.status === "active" && perms.tracking.canEdit) {
-      steps.push({ rank: 70, text: `${n(waiting, "approved product is", "approved products are")} not ordered yet. Each one can be ordered by itself.`, href: `${base}/tracking`, action: "Open tracking" });
+      steps.push({ rank: 70, text: `${n(waiting, "product is", "products are")} ready to order.`, href: `${base}/board?view=list`, action: "Open the list" });
     }
     if (rows.length && delivered === rows.length && p.status === "active") {
       steps.push({ rank: 80, text: "Everything is delivered. Mark the project completed when you are ready.", href: base, action: "" });

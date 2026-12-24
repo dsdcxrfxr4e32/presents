@@ -29,7 +29,8 @@ export type SupplierFlag = { name: string; price: string | null; currency: strin
 export type QuoteFlag = { state: "none" | "asked" | "received" | "unneeded"; askedOn: string | null; receivedOn: string | null; appAsked: boolean; appReceived: boolean };
 
 export type Standing = {
-  step: Step; approved: boolean; tracking: Tracking;
+  /** `approved` is the studio's own yes, shown as "Ready to order". `withClient`: still in front of the client, with no answer yet. */
+  step: Step; approved: boolean; withClient: boolean; tracking: Tracking;
   /** The newest answer from the client, whoever recorded it. A flag only: the studio decides what follows. */
   client: ClientFlag | null;
   /** The supplier's price in use (or the newest one), with how many suppliers have answered. */
@@ -56,7 +57,7 @@ export function stepOf(x: { tracking: Tracking; approved: boolean; client: Clien
 export const STEP_LABEL: Record<Step, string> = {
   none: "No price yet", asked: "Waiting for price", cost_in: "Price in", priced: "Priced", with_client: "Waiting for approval",
   // The same words as the list's "Client feedback" pill (founder, 24 Dec 2026): one word for one thing on canvas and list.
-  client_yes: "Client approved", client_price: "Wants changes", client_cheaper: "Wants changes", client_no: "Client rejected", approved: "Approved",
+  client_yes: "Client approved", client_price: "Wants changes", client_cheaper: "Wants changes", client_no: "Client rejected", approved: "Ready to order",
   ordered: TRACKING_LABEL.ordered, in_production: TRACKING_LABEL.in_production, in_transit: TRACKING_LABEL.in_transit,
   delivered: TRACKING_LABEL.delivered, issue: TRACKING_LABEL.issue,
 };
@@ -68,11 +69,11 @@ export const STEP_NEXT: Record<Step, string> = {
   cost_in: "The supplier price is in. Set the client price.",
   priced: "It has a client price. Show it to the client when you are ready.",
   with_client: "Waiting for the client's answer.",
-  client_yes: "The client said yes. Approve it to put it on the final list.",
+  client_yes: "The client said yes. Mark it ready to order.",
   client_price: "The client likes it but is unsure about the price. Talk it through, or offer something cheaper.",
   client_cheaper: "The client asked for something similar but cheaper. Look for alternatives and show them.",
   client_no: "The client said no. Set it aside, or offer something else.",
-  approved: "Approved and on the final list. Order it when you are ready.",
+  approved: "Ready to order. Order it from the checkout in the list.",
   ordered: "Ordered. Waiting for the supplier to ship.",
   in_production: "In production at the supplier.",
   in_transit: "On its way.",
