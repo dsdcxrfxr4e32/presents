@@ -22,7 +22,6 @@ type Stage =
   | { kind: "done"; title: string; imageUrl: string | null; projectId: string | null; where: string; note: string | null };
 
 const LAST_PROJECT = "presents:clip-project";
-const LAST_AREA = "presents:clip-area:";
 const NEW_AREA = "new", NO_AREA = "none";
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
@@ -48,11 +47,9 @@ export function SidePanel() {
   const say = useCallback((m: object) => window.parent.postMessage(m, button.current || "*"), []);
   const refresh = useCallback(() => { addedToday(dayStart()).then(setAdded).catch(() => { /* the list is a courtesy */ }); }, []);
 
-  const pickProject = useCallback((id: string, read: Ready) => {
+  const pickProject = useCallback((id: string) => {
     setProjectId(id);
-    const areas = read.projects.find((p) => p.id === id)?.areas ?? [];
-    const last = recall(LAST_AREA + id);
-    setArea(areas.some((a) => a.id === last) ? last : areas[0]?.id ?? NEW_AREA);
+    setArea(NO_AREA); // always, never the last one used (founder, 24 Dec 2026)
     setNewArea("");
   }, []);
 
@@ -66,7 +63,7 @@ export function SidePanel() {
     if (mine !== turn.current) return;
     if (!read.ok) { setStage({ kind: "stopped", error: read.error, signedOut: read.signedOut }); return; }
     const last = recall(LAST_PROJECT);
-    pickProject(read.projects.some((p) => p.id === last) ? last : read.projects[0]?.id ?? "", read);
+    pickProject(read.projects.some((p) => p.id === last) ? last : read.projects[0]?.id ?? "");
     setDraft(read.draft);
     setSupplier(read.draft.supplier?.name ?? "");
     const wanted = read.known ? [] : read.draft.selectedImages.slice(0, 4);
@@ -133,7 +130,6 @@ export function SidePanel() {
     if (!res.ok) { setStage({ kind: "review", read, error: res.error }); return; }
     if (project) {
       keep(LAST_PROJECT, project.id);
-      if (area !== NEW_AREA && area !== NO_AREA) keep(LAST_AREA + project.id, area);
     }
     setStage({
       kind: "done", title: read.known?.title ?? draft.title, imageUrl: read.known?.imageUrl ?? photos[0]?.preview ?? null, projectId: res.project?.id ?? null,
@@ -237,7 +233,7 @@ export function SidePanel() {
           <div className="grid grid-cols-2 gap-3">
             <div className={project ? "" : "col-span-2"}>
               <label className="field-label" htmlFor="panel-project">Project</label>
-              <select id="panel-project" className="input" value={projectId} onChange={(e) => pickProject(e.target.value, review.read)}>
+              <select id="panel-project" className="input" value={projectId} onChange={(e) => pickProject(e.target.value)}>
                 {review.read.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 <option value="">The library only</option>
               </select>
@@ -246,9 +242,9 @@ export function SidePanel() {
               <div>
                 <label className="field-label" htmlFor="panel-area">Area</label>
                 <select id="panel-area" className="input" value={area} onChange={(e) => setArea(e.target.value)}>
+                  <option value={NO_AREA}>No area yet</option>
                   {project.areas?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   <option value={NEW_AREA}>New area…</option>
-                  <option value={NO_AREA}>No area yet</option>
                 </select>
               </div>
             )}
