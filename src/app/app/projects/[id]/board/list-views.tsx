@@ -114,6 +114,9 @@ const WIDTHS_KEY = "presents.list.widths";
 const WHO_ORDERS: Record<string, string> = { studio: "Studio", client: "Client", contractor: "Contractor" };
 
 /** A column heading whose right edge is dragged to set the column's width; a double click gives the width back to the list. */
+/** One word, "Approved", for the client's yes and the designer's own approval alike (24 Dec 2026): the filter treats them as one. */
+const saidKey = (it: Item) => { const k = clientKey(it); return k === "approved" ? "yes" : k; };
+
 /** Which choice of the pencil's menu a client status stands for. */
 const SAID_OF: Record<string, string> = { none: "never", sent: "asked", yes: "yes", approved: "yes", changes: "price", no: "no" };
 
@@ -284,7 +287,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who);
   const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null }); };
   const items = useMemo(() => unsorted.filter((it) => (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
-    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
+    && (!only.price || priceKey(it) === only.price) && (!only.client || saidKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
   // The list is grouped per area, per type or per supplier (founder, 24 Dec 2026); the choice is kept on this device.
   const [groupBy, setGroupBy] = useState<"area" | "type" | "supplier">("area");
   useEffect(() => { try { const g = localStorage.getItem("presents.list.groupby"); if (g === "type" || g === "supplier") setGroupBy(g); } catch {} }, []);
@@ -504,7 +507,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       client: (
         <>
           <span className="relative inline-flex items-center gap-1.5">
-            <ClientStatus item={it} on={only.client === clientKey(it)} onPick={phone ? undefined : () => pick("client", clientKey(it))} />
+            <ClientStatus item={it} on={only.client === saidKey(it)} onPick={phone ? undefined : () => pick("client", saidKey(it))} />
             {onAnswer && (
               <button type="button" aria-label="Set what the client said" title="Set what the client said" onClick={() => setSayFor(it.linkId)} data-client-edit
                 className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>
@@ -558,7 +561,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         </span>
       </span>
       <span className="text-[12px] font-medium text-ink-secondary">Show</span>
-      {choice("Client", only.client, (v) => setOnly((o) => ({ ...o, client: v })), Object.entries(CLIENT_STATUS), "client")}
+      {choice("Client", only.client, (v) => setOnly((o) => ({ ...o, client: v })), Object.entries(CLIENT_STATUS).filter(([k]) => k !== "approved"), "client")}
       {choice("Order", only.order, (v) => setOnly((o) => ({ ...o, order: v })), Object.entries(TRACKING_LABEL), "order")}
       {choice("Ordered by", only.who, (v) => setOnly((o) => ({ ...o, who: v })), Object.entries(WHO_ORDERS), "who")}
       {choice("Price", only.price, (v) => setOnly((o) => ({ ...o, price: v })), Object.entries(PRICE_STATUS), "price")}
