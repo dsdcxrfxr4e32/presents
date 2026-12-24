@@ -105,7 +105,7 @@ export default async function ReplyPage({ params, searchParams }: { params: Prom
             </ul>
           )}
           {m.text ? (
-            <pre className="whitespace-pre-wrap break-words font-sans text-sm text-ink-secondary leading-relaxed max-h-[70vh] overflow-auto border-t border-hairline pt-4" data-email-text>{m.text}</pre>
+            <pre className="whitespace-pre-wrap break-words font-sans text-sm text-ink-secondary leading-relaxed max-h-[calc(70vh/var(--ui,1))] overflow-auto border-t border-hairline pt-4" data-email-text>{m.text}</pre>
           ) : <p className="text-sm text-ink-muted">The email has no text.</p>}
         </section>
 

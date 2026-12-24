@@ -97,6 +97,20 @@ html, body {
 .list-table { --ink-muted: var(--ink-secondary); --color-ink-muted: var(--ink-secondary); }
 .list-table .pill { height: 26px; padding: 0 10px; font-size: 14px; }
 
+/* In each column of the list the pills share one width, with their words in the middle and the day under them (founder, 24 Dec 2026). */
+.list-table td .pill { justify-content: center; text-align: center; }
+.list-table [data-area-pill], .list-table [data-supplier-pill] { width: 156px; }
+.list-table [data-quote-status] { width: 162px; }
+.list-table [data-client-status] { width: 176px; }
+.list-table [data-who-pill], .list-table [data-who-choose] { width: 118px; }
+.list-table [data-order-status] { width: 150px; }
+.list-table [data-ready] { width: 140px; }
+.list-table [data-quote] .under-pill { width: 162px; }
+.list-table [data-client-answer] .under-pill { width: 176px; text-align: center; }
+
+/* The studio's pages at three quarters of their written size on a computer (founder, 24 Dec 2026); see src/lib/ui-scale.ts. */
+@media (min-width: 768px) { .app-scale { --ui: 0.75; zoom: var(--ui); } }
+
 /* Tactile primary button (spec 6.3). */
 .btn-primary {
   position: relative;
@@ -201,7 +215,7 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
   backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); animation: tray-fade 180ms ease-out;
 }
 .tray-panel {
-  position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(640px, 100vw);
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(640px, calc(100vw / var(--ui, 1)));
   display: flex; flex-direction: column; overflow-y: auto;
   background: var(--bg-surface); border-left: 1px solid var(--border-hairline); box-shadow: var(--shadow-lift);
   animation: tray-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);

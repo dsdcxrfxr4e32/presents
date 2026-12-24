@@ -45,7 +45,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
   }));
   const theme = await readTheme();
   const side = (
-      <aside className="hidden md:flex w-[232px] shrink-0 border-r border-hairline bg-surface flex-col md:sticky md:top-0 md:h-screen" data-side>
+      <aside className="hidden md:flex w-[232px] shrink-0 border-r border-hairline bg-surface flex-col md:sticky md:top-0 md:h-[calc(100vh/var(--ui,1))]" data-side>
         <div className="h-14 shrink-0 px-4 flex items-center gap-2.5 border-b border-hairline">
           {/* The app's own logo heads the panel (founder, 24 Dec 2026); the studio's mark sits at the foot. */}
           <Link href="/app" aria-label="presents.design" className="flex items-center" data-side-logo><Logo height={26} /></Link>

@@ -1,4 +1,5 @@
 "use client";
+import { px } from "@/lib/ui-scale";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cropped } from "@/lib/images-client";
 import { photoForCrop } from "./actions";
@@ -85,13 +86,13 @@ export function CropDialog({ src, onClose, onDone }: { src: string; onClose: () 
   function onDown(e: React.PointerEvent) {
     if (!view || e.button !== 0) return;
     const part = (e.target as HTMLElement).dataset.cropHandle ?? "picture";
-    drag.current = { part, px: e.clientX, py: e.clientY, from: view };
+    drag.current = { part, px: px(e.clientX), py: px(e.clientY), from: view };
     stage.current?.setPointerCapture(e.pointerId);
   }
   function onMove(e: React.PointerEvent) {
     const d = drag.current;
     if (!d || !pic) return;
-    const dx = e.clientX - d.px, dy = e.clientY - d.py, { from } = d;
+    const dx = px(e.clientX) - d.px, dy = px(e.clientY) - d.py, { from } = d;
     if (d.part === "picture") { setView(cover({ ...from, x: from.x + dx, y: from.y + dy }, pic)); return; }
     const st = size(), f = from.f;
     let l = f.x, t = f.y, r = f.x + f.w, b = f.y + f.h;
@@ -119,12 +120,12 @@ export function CropDialog({ src, onClose, onDone }: { src: string; onClose: () 
   const zoom = view ? view.s / base : 1;
   return (
     <dialog ref={dialog} role="dialog" aria-label="Crop photo" data-crop onClose={onClose}
-      className="m-auto w-[min(860px,calc(100vw-2rem))] rounded-[20px] bg-surface text-ink border border-hairline shadow-lift p-0 backdrop:bg-black/40">
+      className="m-auto w-[min(860px,calc(100vw/var(--ui,1)-2rem))] rounded-[20px] bg-surface text-ink border border-hairline shadow-lift p-0 backdrop:bg-black/40">
       <div className="p-5">
         <h2 className="section-title">Crop photo</h2>
         <p className="mt-1 text-[13px] text-ink-muted">Pull the corners or sides to what you want to keep. Zoom in, then drag the picture to place it.</p>
         <div ref={stage} data-crop-stage onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-          className="relative mt-4 h-[min(540px,calc(100vh-260px))] overflow-hidden rounded-[14px] bg-matte select-none touch-none cursor-grab active:cursor-grabbing">
+          className="relative mt-4 h-[min(540px,calc(100vh/var(--ui,1)-260px))] overflow-hidden rounded-[14px] bg-matte select-none touch-none cursor-grab active:cursor-grabbing">
           {pic && view && f ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}

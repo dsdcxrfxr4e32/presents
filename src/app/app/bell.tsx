@@ -53,7 +53,7 @@ export function Bell({ unread: initial }: { unread: number }) {
         )}
       </button>
       {open && (
-        <div className="absolute right-0 top-[46px] w-[min(360px,calc(100vw-24px))] space-y-2" data-bubbles role="region" aria-label="New notifications">
+        <div className="absolute right-0 top-[46px] w-[min(360px,calc(100vw/var(--ui,1)-24px))] space-y-2" data-bubbles role="region" aria-label="New notifications">
           {rows === null && <div className={`${card} px-4 py-3 text-sm text-ink-muted`}>One moment…</div>}
           {rows?.length === 0 && (
             <div className={`${card} px-4 py-3`} data-bubbles-empty>

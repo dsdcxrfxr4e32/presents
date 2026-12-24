@@ -76,7 +76,7 @@ export function Checkout({ projectId, ready, leftOut, seeCost, canOrder, onDone,
           <>
             <h2 className="font-display text-[28px] leading-tight">Checkout</h2>
             <p className="mt-1 text-[13px] text-ink-secondary">{plural(ready.length)} ready to order. Send each supplier the order, then mark it as ordered.{leftOut > 0 && <span data-checkout-left> {leftOut} more you ticked {leftOut === 1 ? "isn't" : "aren't"} marked ready and {leftOut === 1 ? "stays" : "stay"} out.</span>}</p>
-            <div className="mt-4 max-h-[52vh] overflow-y-auto space-y-3">
+            <div className="mt-4 max-h-[calc(52vh/var(--ui,1))] overflow-y-auto space-y-3">
               {bySupplier.map(([name, items]) => (
                 <section key={name} className="rounded-[14px] border border-hairline p-4" data-checkout-supplier={name}>
                   <div className="flex items-baseline justify-between gap-3">

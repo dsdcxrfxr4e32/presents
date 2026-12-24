@@ -1,4 +1,5 @@
 "use client";
+import { boxOf, px } from "@/lib/ui-scale";
 import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
@@ -122,8 +123,8 @@ function useAtCell(onAway: () => void, onEscape: () => void) {
     if (!el || !anchor) return;
     // It follows its cell when the page or the table scrolls.
     const place = () => {
-      const by = anchor.getBoundingClientRect(), h = el.offsetHeight, w = el.offsetWidth;
-      setAt({ left: Math.max(8, Math.min(by.left, window.innerWidth - w - 8)), top: by.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, by.top - 4 - h) : by.bottom + 4 });
+      const by = boxOf(anchor), h = el.offsetHeight, w = el.offsetWidth;
+      setAt({ left: Math.max(8, Math.min(by.left, px(window.innerWidth) - w - 8)), top: by.bottom + 4 + h > px(window.innerHeight) - 8 ? Math.max(8, by.top - 4 - h) : by.bottom + 4 });
     };
     place();
     window.addEventListener("scroll", place, true); window.addEventListener("resize", place);
@@ -190,7 +191,10 @@ function QtyPop({ title, value, onSave, onClose }: { title: string; value: numbe
 }
 
 /** The least a column takes, so the headings keep their places when every area is folded away. */
-const COL_MIN: Record<string, number> = { product: 390, area: 145, quantity: 95, supplier: 175, shop: 115, quote: 205, cost: 130, price: 135, profit: 105, notes: 190, client: 215, ready: 160, ostatus: 165, orderedby: 170 };
+const COL_MIN: Record<string, number> = { product: 390, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 220, cost: 130, price: 135, profit: 105, notes: 190, client: 236, orderedby: 180, ostatus: 210, ready: 215 };
+
+/** A heading stays on top while the lines scroll under it. */
+const FROZEN = "sticky top-0 z-20 bg-subtle shadow-[inset_0_-1px_0_var(--border-hairline)]";
 
 function ColHead({ k, className, right = false, widths, onWidth, children }: {
   k: string; className: string; right?: boolean; widths: Record<string, number>; onWidth: (k: string, w: number | null) => void; children: React.ReactNode;
@@ -199,14 +203,14 @@ function ColHead({ k, className, right = false, widths, onWidth, children }: {
   const w = widths[k];
   const start = (e: React.PointerEvent) => {
     e.preventDefault();
-    const from = e.clientX, was = ref.current?.getBoundingClientRect().width ?? 120;
-    const move = (m: PointerEvent) => onWidth(k, Math.min(900, Math.max(60, was + m.clientX - from)));
+    const from = px(e.clientX), was = ref.current ? boxOf(ref.current).width : 120;
+    const move = (m: PointerEvent) => onWidth(k, Math.min(900, Math.max(60, was + px(m.clientX) - from)));
     const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.body.style.cursor = ""; };
     document.body.style.cursor = "col-resize";
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
   return (
-    <th ref={ref} data-col={k} className={`${className} relative ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
+    <th ref={ref} data-col={k} className={`${className} ${FROZEN} ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
       {children}
       <span role="separator" aria-orientation="vertical" aria-label="Drag to set the column's width" title="Drag to set the width. Double click to reset." data-col-edge={k}
         onPointerDown={start} onDoubleClick={() => onWidth(k, null)}
@@ -550,7 +554,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" || v === "unneeded" ? v : `${v}:${todayHere()}`); }} />}
             </span>
             {when && (
-              <span className="flex items-center gap-1 mt-1 text-[12.5px] text-ink-muted num" data-quote-when>
+              <span className="under-pill flex flex-wrap items-center justify-center gap-x-1 mt-1 text-[12.5px] text-ink-muted num" data-quote-when>
                 {onEdit && byHand ? <DayCell value={when} label={k === "received" ? "The day the quote came" : "The day the supplier was asked"} onSave={(d) => set(`${k}:${d}`)} /> : day(when)}
                 {k === "received" && q!.askedOn && <span>· asked {day(q!.askedOn)}</span>}
               </span>
@@ -581,7 +585,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {mark("price", "the price")}
         </>
       ),
-      profit: profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}{Number(cost) > 0 && <span className="block text-[12.5px] text-ink-muted">{Math.round((profit / Number(cost)) * 100)}% on cost</span>}</> : "",
+      profit: profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}</> : "",
       linkCheck: mark("link", "the link"),
       link,
       notes: onEdit
@@ -623,7 +627,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {client && client.via === "link" && (client.answer === "price" || client.answer === "cheaper") && (
             <span className="block mt-1 text-[12px] text-ink-secondary" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span>
           )}
-          {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[12.5px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
+          {client && <span className="under-pill block max-md:inline max-md:ml-2 mt-1 text-[12.5px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
           {mark("client", "what the client said")}
           {it.clientNote && (
             <span className="block mt-1.5 max-w-[240px] whitespace-normal text-[12px] leading-snug text-ink-secondary" data-client-note title={`${it.clientNote.by}, ${day(it.clientNote.at)}`}>
@@ -636,12 +640,12 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       // Like putting it in the basket (founder, 24 Dec 2026): one click, and the checkout at the foot of the list counts it.
       ready: (() => {
         const on = Boolean(it.standing?.approved), gone = orderKey(it) !== "not_ordered";
-        if (gone) return <span className="text-ink-muted" data-ready="ordered">Already ordered</span>;
+        if (gone) return <span className="inline-block text-center text-ink-muted" data-ready="ordered">Already ordered</span>;
         if (!onReady) return on ? <span className="pill pill-approved" data-ready="yes"><span aria-hidden>✓</span>Ready</span> : <span className="text-ink-muted" data-ready="no">Not yet</span>;
         return (
           <button type="button" role="checkbox" aria-checked={on} aria-label={`${it.title} is ready to order`} data-ready={on ? "yes" : "no"} onClick={() => onReady(it.linkId, !on)}
             title={on ? "Ready to order. Click to take it back." : "Click when it is ready to be ordered"}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[14px] font-medium border ${on ? "bg-[#2F7D4F] border-[#2F7D4F] text-white" : "bg-surface border-strong text-ink-secondary hover:bg-hover hover:text-ink"}`}>
+            className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-full text-[14px] font-medium border ${on ? "bg-[#2F7D4F] border-[#2F7D4F] text-white" : "bg-surface border-strong text-ink-secondary hover:bg-hover hover:text-ink"}`}>
             <span aria-hidden>{on ? "✓" : "+"}</span>{on ? "Ready" : "Mark ready"}
           </button>
         );
@@ -700,7 +704,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", TRACKING_LABEL[only.order as keyof typeof TRACKING_LABEL])}{only.who && chip("who", `ordered by ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", TRACKING_LABEL[only.order as keyof typeof TRACKING_LABEL])}{only.who && chip("who", `order responsible: ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the canvas to make the first area, and its products show here.";
@@ -749,7 +753,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <><dt className={label}>Quantity</dt><dd className="num" data-quantity>{c.quantity}</dd></>}
                     {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd><dt className={label}>Supplier quote</dt><dd className="py-1">{c.quote}</dd></>}
                     {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
-                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Ready to order</dt><dd className="py-1">{c.ready}</dd><dt className={label}>Order status</dt><dd className="py-1">{c.order}</dd><dt className={label}>To be ordered by</dt><dd className="py-1">{c.orderedBy}</dd></>}
+                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Order Responsible</dt><dd className="py-1">{c.orderedBy}</dd><dt className={label}>Order status</dt><dd className="py-1">{c.order}</dd><dt className={label}>Proceed to Checkout</dt><dd className="py-1">{c.ready}</dd></>}
                   </dl>
                   {c.tools && <div className="mt-1">{c.tools}</div>}
                 </li>
@@ -771,16 +775,17 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   }
 
   return (
-    <div className="h-full overflow-y-auto" data-list="table">
-      <div className={`${more ? "max-w-none" : "max-w-[1240px]"} mx-auto px-8 pt-8 pb-28`}>
+    // Only the lines scroll, so the headings stay on top and the side scroll stays in reach (founder, 24 Dec 2026).
+    <div className="h-full" data-list="table">
+      <div className={`${more ? "max-w-none" : "max-w-[1240px]"} mx-auto h-full flex flex-col px-8 pt-6 pb-4`}>
         {top}
         {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
-        <div className="rounded-[20px] bg-surface border border-hairline shadow-card overflow-x-auto">
+        <div className="rounded-[20px] bg-surface border border-hairline shadow-card min-h-0 overflow-auto overscroll-x-contain" data-list-scroll>
           <table className="list-table w-full text-[15px]">
             <thead className="text-left text-[14px] text-ink bg-subtle">
               <tr>
                 {onToggle && (
-                  <th className="pl-4 py-2.5 w-8">
+                  <th className={`pl-4 py-2.5 w-8 ${FROZEN}`}>
                     <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={allChosen} disabled={!items.length} aria-label="Choose every product" data-choose-all="list"
                       onChange={() => onChooseMany?.(items.map((it) => it.linkId))} />
                   </th>
@@ -796,8 +801,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
-                {more && <><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Ready to order</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>To be ordered by</ColHead></>}
-                {tools && <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
+                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Order Responsible</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Proceed to Checkout</ColHead></>}
+                {tools && <th className={`px-4 py-2.5 ${FROZEN}`}><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
@@ -832,9 +837,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
                     <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ready")}>{c.ready}</td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap relative" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ready")}>{c.ready}</td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
                 );
@@ -855,6 +860,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
               </tfoot>
             )}
           </table>
+          {/* Room under the last line for the bar of ticked products. */}
+          {selected.size > 0 && <div aria-hidden className="h-[84px]" />}
         </div>
       </div>
     </div>

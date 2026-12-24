@@ -121,8 +121,8 @@ export function CommandBar() {
       <dialog ref={dialog} aria-label="Search" data-search
         onClose={() => { setQ(""); setAnswer(null); setActive(0); }}
         onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}
-        className="mx-auto mb-auto mt-[12vh] w-[min(640px,calc(100vw-32px))] max-h-[76vh] overflow-hidden rounded-[18px] border border-hairline bg-surface p-0 text-ink shadow-card backdrop:bg-[rgba(45,37,31,0.32)]">
-        <div className="flex flex-col max-h-[76vh]" data-answer={shown?.status === "done" ? shown.q : undefined}>
+        className="mx-auto mb-auto mt-[calc(12vh/var(--ui,1))] w-[min(640px,calc(100vw/var(--ui,1)-32px))] max-h-[calc(76vh/var(--ui,1))] overflow-hidden rounded-[18px] border border-hairline bg-surface p-0 text-ink shadow-card backdrop:bg-[rgba(45,37,31,0.32)]">
+        <div className="flex flex-col max-h-[calc(76vh/var(--ui,1))]" data-answer={shown?.status === "done" ? shown.q : undefined}>
           <div className="flex items-center gap-3 px-4 border-b border-hairline">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden className="shrink-0 text-ink-muted">
               <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />

@@ -50,13 +50,13 @@ export function Shell({ initialPinned, theme, side, children }: { initialPinned:
   }, [peek]);
   return (
     <Side.Provider value={{ pinned, peek, pin, show, hideSoon, togglePeek }}>
-      <div className="min-h-screen md:flex" data-theme={theme} data-side={pinned ? "open" : peek ? "peek" : "hidden"}>
+      <div className="app-scale min-h-[calc(100vh/var(--ui,1))] md:flex" data-theme={theme} data-side={pinned ? "open" : peek ? "peek" : "hidden"}>
         {pinned ? side : (
           <>
             {/* The left edge of the screen: resting the pointer there brings the panel in. A drag passing by does not. */}
-            <div className="hidden md:block fixed left-0 top-0 z-40 h-screen w-[6px]" data-side-edge aria-hidden
+            <div className="hidden md:block fixed left-0 top-0 z-40 h-[calc(100vh/var(--ui,1))] w-[6px]" data-side-edge aria-hidden
               onPointerEnter={(e) => { if (e.buttons === 0) show(); }} />
-            <div className={`hidden md:block fixed left-0 top-0 z-50 h-screen transition-transform duration-200 ease-out motion-reduce:transition-none ${peek ? "translate-x-0 shadow-lift" : "-translate-x-full"}`}
+            <div className={`hidden md:block fixed left-0 top-0 z-50 h-[calc(100vh/var(--ui,1))] transition-transform duration-200 ease-out motion-reduce:transition-none ${peek ? "translate-x-0 shadow-lift" : "-translate-x-full"}`}
               ref={float} data-side-float inert={!peek} onPointerEnter={stay} onPointerLeave={hideSoon}>
               {side}
             </div>
