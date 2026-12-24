@@ -242,9 +242,21 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null }); };
   const items = useMemo(() => unsorted.filter((it) => (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
     && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
-  const groups = zones.map((z) => ({ zone: z, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }))
-    // While a pill narrows the list, areas with nothing to show step aside.
-    .filter((g) => !narrowed || g.rows.length > 0);
+  // The list is grouped per area, per type or per supplier (founder, 24 Dec 2026); the choice is kept on this device.
+  const [groupBy, setGroupBy] = useState<"area" | "type" | "supplier">("area");
+  useEffect(() => { try { const g = localStorage.getItem("presents.list.groupby"); if (g === "type" || g === "supplier") setGroupBy(g); } catch {} }, []);
+  const groupTo = (g: "area" | "type" | "supplier") => { setGroupBy(g); try { localStorage.setItem("presents.list.groupby", g); } catch {} };
+  const named = (pick: (it: Item) => string | null, none: string, tag: string) => {
+    const m = new Map<string, Item[]>();
+    for (const it of items) { const n = pick(it) ?? none; m.set(n, [...(m.get(n) ?? []), it]); }
+    return [...m.entries()].sort(([a], [b]) => Number(a === none) - Number(b === none) || a.localeCompare(b))
+      .map(([name, rows]) => ({ zone: { id: `${tag}:${name}`, name }, home: null as Frame | null, rows }));
+  };
+  const groups = groupBy === "type" ? named((it) => (it.groupName && it.groupName !== "Unsorted" ? it.groupName : null), "No type yet", "type")
+    : groupBy === "supplier" ? named((it) => it.supplierName, "No supplier yet", "supplier")
+    : zones.map((z) => ({ zone: { id: z.id, name: z.name }, home: z as Frame | null, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }))
+      // While a pill narrows the list, areas with nothing to show step aside.
+      .filter((g) => !narrowed || g.rows.length > 0);
   const more = true as boolean;
   const [editing, setEditing] = useState<{ linkId: string; field: RowField } | null>(null);
   const [areaFor, setAreaFor] = useState<string | null>(null);
@@ -504,6 +516,14 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   // One row that filters the whole list (founder, 24 Dec 2026): what the client approved, what waits on something, and so on.
   const filters = (
     <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-list-filters>
+      <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted" data-group-by={groupBy}>Group
+        <span className="inline-flex rounded-[10px] border border-hairline bg-surface p-0.5">
+          {(["area", "type", "supplier"] as const).map((g) => (
+            <button key={g} type="button" aria-pressed={groupBy === g} onClick={() => groupTo(g)} data-group={g}
+              className={`h-7 px-2.5 rounded-[8px] text-[12.5px] ${groupBy === g ? "bg-ink text-surface font-medium" : "text-ink-secondary hover:bg-hover"}`}>{g === "area" ? "Per area" : g === "type" ? "Per type" : "Per supplier"}</button>
+          ))}
+        </span>
+      </span>
       <span className="text-[12px] font-medium text-ink-secondary">Show</span>
       {choice("Client", only.client, (v) => setOnly((o) => ({ ...o, client: v })), Object.entries(CLIENT_STATUS), "client")}
       {choice("Order", only.order, (v) => setOnly((o) => ({ ...o, order: v })), Object.entries(TRACKING_LABEL), "order")}
@@ -542,7 +562,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
           {(zones.length === 0 || (items.length === 0 && waiting > 0)) && <p className="rounded-[16px] bg-surface border border-hairline px-4 py-6 mb-2.5 text-[13px] text-ink-secondary" data-list-empty>{empty}</p>}
           <ul className="space-y-2.5">
-            {groups.map(({ zone, rows }, gi) => (
+            {groups.map(({ zone, home, rows }, gi) => (
               <Fragment key={zone.id}>
               <li className="pt-3 first:pt-0 px-1 font-display text-[19px]" data-list-area={zone.id}>{zone.name} <span className="font-sans text-[12px] text-ink-muted num">{rows.length}</span></li>
               {rows.map((it) => {
@@ -570,7 +590,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 </li>
               );
             })}
-              {onAddRow && <li className="rounded-[16px] bg-surface border border-hairline p-3" data-add-row>{newLine(zone, gi === groups.length - 1)}</li>}
+              {onAddRow && home && <li className="rounded-[16px] bg-surface border border-hairline p-3" data-add-row>{newLine(home, gi === groups.length - 1)}</li>}
               </Fragment>
             ))}
           </ul>
@@ -618,12 +638,12 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
               {(zones.length === 0 || (items.length === 0 && waiting > 0)) && <tr><td colSpan={cols} className="px-4 py-8 text-ink-secondary" data-list-empty>{empty}</td></tr>}
-              {groups.map(({ zone, rows }, gi) => (
+              {groups.map(({ zone, home, rows }, gi) => (
                 <Fragment key={zone.id}>
                 <tr className="bg-subtle/60" data-list-area={zone.id} data-zone={zone.id}>
                   <td colSpan={cols} className="px-4 pt-5 pb-3">
                     <button type="button" className="group/area inline-flex items-baseline gap-3 text-left" aria-expanded={!folded.has(zone.id)} onClick={() => fold(zone.id)} data-area-fold={zone.id}
-                      title={folded.has(zone.id) ? "Show this area's products" : "Fold this area away"}>
+                      title={folded.has(zone.id) ? "Show these products" : "Fold these away"}>
                       <span aria-hidden className={`self-center text-[13px] text-ink-muted transition-transform ${folded.has(zone.id) ? "-rotate-90" : ""}`}>▾</span>
                       <span className="font-display text-[32px] leading-none group-hover/area:underline underline-offset-8 decoration-[var(--border-strong)] decoration-1">{zone.name}</span>
                       <span className="text-[12px] text-ink-muted num">{rows.length}</span>
@@ -654,7 +674,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   </tr>
                 );
               })}
-                {onAddRow && !folded.has(zone.id) && <tr data-add-row data-zone={zone.id}><td colSpan={cols} className="px-4 py-1">{newLine(zone, gi === groups.length - 1)}</td></tr>}
+                {onAddRow && home && !folded.has(zone.id) && <tr data-add-row data-zone={zone.id}><td colSpan={cols} className="px-4 py-1">{newLine(home, gi === groups.length - 1)}</td></tr>}
                 </Fragment>
               ))}
             </tbody>
