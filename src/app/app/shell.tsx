@@ -80,7 +80,7 @@ export function SideHide() {
   return (
     <button type="button" onClick={pin} data-side-pin={pinned ? "on" : "off"} aria-pressed={pinned}
       title={pinned ? "Let this panel hide itself" : "Keep this panel open"} aria-label={pinned ? "Let the menu and projects panel hide itself" : "Keep the menu and projects panel open"}
-      className={`ml-auto -mr-1.5 h-8 w-8 shrink-0 grid place-items-center rounded-[8px] hover:text-ink hover:bg-hover ${pinned ? "text-ink" : "text-ink-muted"}`}><PanelIcon /></button>
+      className={`h-9 w-9 shrink-0 grid place-items-center rounded-[10px] border border-hairline bg-surface hover:text-ink hover:bg-hover ${pinned ? "text-ink" : "text-ink-muted"}`}><PanelIcon /></button>
   );
 }
 

@@ -45,11 +45,12 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
   }));
   const theme = await readTheme();
   const side = (
-      <aside className="hidden md:flex w-[232px] shrink-0 border-r border-hairline bg-surface flex-col md:sticky md:top-0 md:h-[calc(100vh/var(--ui,1))]" data-side>
-        <div className="h-14 shrink-0 px-4 flex items-center gap-2.5 border-b border-hairline">
-          {/* The app's own logo heads the panel (founder, 24 Dec 2026); the studio's mark sits at the foot. */}
-          <Link href="/app" aria-label="presents.design" className="flex items-center" data-side-logo><Logo height={26} /></Link>
+      <aside className="hidden md:flex w-[336px] shrink-0 border-r border-hairline bg-surface flex-col md:sticky md:top-0 md:h-[calc(100vh/var(--ui,1))]" data-side>
+        <div className="h-[var(--bar)] shrink-0 pl-6 pr-4 flex items-center gap-2 border-b border-hairline">
+          {/* The button and the logo stand exactly where the top bar shows them, so nothing moves when the panel opens. */}
           <SideHide />
+          {/* The app's own logo heads the panel (founder, 24 Dec 2026); the studio's mark sits at the foot. */}
+          <Link href="/app" aria-label="presents.design" className="flex items-center ml-2" data-side-logo><Logo height={48} /></Link>
         </div>
         <nav className="p-2 shrink-0 space-y-0.5">
           {NAV.map((n) => (
@@ -103,7 +104,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
   return (
     <Shell initialPinned={await readSidePinned()} theme={theme} side={side}>
       <div className="flex-1 min-w-0">
-        <header className="relative z-30 h-14 border-b border-hairline bg-surface/70 backdrop-blur pl-3 md:pl-6 pr-16 md:pr-20 flex items-center gap-2">
+        <header className="relative z-30 h-[var(--bar)] border-b border-hairline bg-surface/70 backdrop-blur pl-3 md:pl-6 pr-16 md:pr-20 flex items-center gap-2">
           {/* On a phone the side menu folds into this button. */}
           <details className="md:hidden relative z-40" data-phone-menu>
             <summary className="list-none h-9 px-3 grid place-items-center rounded-[10px] border border-hairline bg-surface text-[13px] font-medium cursor-pointer [&::-webkit-details-marker]:hidden">Menu</summary>
@@ -114,7 +115,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
             </nav>
           </details>
           <SideShow />
-          <TopLogo><Link href="/app" aria-label="presents.design" className="hidden md:flex items-center ml-2 shrink-0" data-top-logo><Logo height={24} /></Link></TopLogo>
+          <TopLogo><Link href="/app" aria-label="presents.design" className="hidden md:flex items-center ml-2 shrink-0" data-top-logo><Logo height={48} /></Link></TopLogo>
           <CommandBar />
           <Bell unread={unread} />
         </header>

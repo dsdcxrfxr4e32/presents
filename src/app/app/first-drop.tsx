@@ -68,7 +68,7 @@ export function FirstDrop() {
 
   return (
     <div ref={stage} data-first-drop data-dragging-over={over || undefined}
-      className="-m-4 md:-m-8 min-h-[calc(100dvh/var(--ui,1)-3.5rem)] relative bg-canvas grid place-items-center p-6"
+      className="-m-4 md:-m-8 min-h-[calc(100dvh/var(--ui,1)-var(--bar))] relative bg-canvas grid place-items-center p-6"
       style={{ backgroundImage: "radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.4px)", backgroundSize: "22px 22px" }}
       onPointerDownCapture={() => { openAtPress.current = spotRef.current != null; }}
       onClick={(e) => {
