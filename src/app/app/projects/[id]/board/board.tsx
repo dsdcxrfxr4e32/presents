@@ -7,7 +7,6 @@ import { CanvasView } from "./canvas-view";
 import { GridView, ListView } from "./list-views";
 import { LibraryPanel } from "./library-panel";
 import { ActionBar, ShowDialog } from "./action-bar";
-import { CheckoutBar } from "./checkout";
 import { approve, editRow, recordAnswer, setOrderStatus, type RowField, type SelectResult } from "./select-actions";
 import type { Tracking } from "@/lib/tracking-labels";
 import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
@@ -951,16 +950,15 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             canAdd={can.addProduct} onSetAside={can.setAside ? onSetAside : null}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null} />
         )}
-        {shown === "list" && <ListView zones={zones} items={inArea} waiting={waiting} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id} onSetAside={can.setAside ? onSetAside : null}
+        {shown === "list" && <ListView zones={zones} items={inArea} waiting={waiting} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id}
           seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           onEdit={can.editRow ? onRowEdit : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers}
           onSeen={can.editRow ? onSeen : null} onPickSheet={can.addProduct ? onPickSheet : null}
           onReady={can.approve && can.unapprove ? onReady : null} onOrderStatus={can.order ? onOrderStatus : null} onShow={can.show ? setShowOne : null} />}
         {showOne && items.some((it) => it.linkId === showOne) && <ShowDialog projectId={project.id} chosen={items.filter((it) => it.linkId === showOne)} suggested={unnamed ? "" : name} onClose={() => setShowOne(null)}
           onMade={(r) => onActed({ ok: true, standing: r.standing, done: r.shown })} onFull={() => router.push(`/app/projects/${project.id}/presentations/new?links=${showOne}`)} />}
-        {shown === "list" && <CheckoutBar projectId={project.id} items={inArea} seeCost={can.seeCost} canOrder={can.order} hidden={choosing && chosen.length > 0} onDone={onActed} toast={toast} />}
         {sheet && can.addProduct && <ImportDialog projectId={project.id} file={sheet} can={{ seeCost: can.seeCost }} onClose={() => setSheet(null)} onDone={() => void onSheetIn()} />}
-        {choosing && <ActionBar projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} toast={toast} />}
+        {choosing && <ActionBar right={shown === "list"} projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} toast={toast} />}
         {library && can.addProduct && (
           <LibraryPanel projectId={project.id} added={fromLibrary} onClose={() => setLibrary(false)}
             onAdd={(cardId) => void takeIn({ files: [], urls: [], cardId }, null)} />
@@ -991,7 +989,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         </p>
       )}
 
-      <div aria-live="polite" className="fixed right-5 bottom-5 z-50 flex flex-col items-end gap-2">
+      <div aria-live="polite" className={`fixed right-5 z-50 flex flex-col items-end gap-2 ${choosing && chosen.length > 0 ? "bottom-[92px]" : "bottom-5"}`}>
         {toasts.map((t) => (
           <div key={t.id} className="max-w-[360px] rounded-[12px] bg-ink text-[13px] text-surface px-4 py-3 shadow-lift">{t.text}</div>
         ))}
