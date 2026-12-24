@@ -7,7 +7,8 @@ import { AltButton } from "./alt-button";
 import { formatMoney } from "@/lib/money";
 import { TILE_W, type Frame, type Item, type Placement } from "@/lib/board-geometry";
 import { TileFace } from "./canvas-view";
-import { ClientStatus, Flags, OrderStatus, PriceStatus } from "./standing";
+import { CLIENT_STATUS, ClientStatus, Flags, OrderStatus, PRICE_STATUS, PriceStatus, clientKey, orderKey, priceKey } from "./standing";
+import { TRACKING_LABEL } from "@/lib/tracking-labels";
 import type { RowField } from "./select-actions";
 import type { ClientAnswer } from "@/lib/item-steps";
 
@@ -221,10 +222,26 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   // The same for an area's pill (founder, 24 Dec 2026).
   const [onlyArea, setOnlyArea] = useState<string | null>(null);
   const areaShown = onlyArea && zones.some((z) => z.id === onlyArea) ? onlyArea : null;
-  const items = useMemo(() => unsorted.filter((it) => (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements]);
+  // And for where a product stands: its price, the client, the order (founder, 24 Dec 2026).
+  const [only, setOnly] = useState<{ price: string | null; client: string | null; order: string | null }>({ price: null, client: null, order: null });
+  const pick = (k: "price" | "client" | "order", v: string | null) => setOnly((o) => ({ ...o, [k]: o[k] === v ? null : v }));
+  // An area folds away on a click on its name (founder, 24 Dec 2026); kept on this device per project.
+  const FOLD_KEY = `presents.list.folded.${projectId}`;
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  useEffect(() => { try { const f = JSON.parse(localStorage.getItem(FOLD_KEY) ?? "[]"); if (Array.isArray(f)) setFolded(new Set(f)); } catch {} }, [FOLD_KEY]);
+  const fold = (zoneId: string) => setFolded((old) => {
+    const next = new Set(old);
+    if (!next.delete(zoneId)) next.add(zoneId);
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify([...next])); } catch {}
+    return next;
+  });
+  const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order);
+  const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null }); };
+  const items = useMemo(() => unsorted.filter((it) => (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
+    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
   const groups = zones.map((z) => ({ zone: z, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }))
     // While a pill narrows the list, areas with nothing to show step aside.
-    .filter((g) => (!supplierShown && !areaShown) || g.rows.length > 0);
+    .filter((g) => !narrowed || g.rows.length > 0);
   const [more, setMore] = useState(false);
   const [editing, setEditing] = useState<{ linkId: string; field: RowField } | null>(null);
   const [areaFor, setAreaFor] = useState<string | null>(null);
@@ -452,11 +469,33 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     };
   };
 
+  const supplierNames = [...new Set(unsorted.map((it) => it.supplierName).filter((n): n is string => !!n))].sort((x, y) => x.localeCompare(y));
+  const sel = "h-8 rounded-[8px] border border-hairline bg-surface px-2 text-[12.5px] text-ink max-w-[190px]";
+  const choice = (label: string, value: string | null, set: (v: string | null) => void, options: [string, string][], name: string) => (
+    <label className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted">{label}
+      <select className={`${sel} ${value ? "border-strong font-medium" : ""}`} value={value ?? ""} onChange={(e) => set(e.target.value || null)} data-filter={name}>
+        <option value="">All</option>
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </label>
+  );
+  // One row that filters the whole list (founder, 24 Dec 2026): what the client approved, what waits on something, and so on.
+  const filters = (
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-list-filters>
+      <span className="text-[12px] font-medium text-ink-secondary">Show</span>
+      {choice("Client", only.client, (v) => setOnly((o) => ({ ...o, client: v })), Object.entries(CLIENT_STATUS), "client")}
+      {choice("Order", only.order, (v) => setOnly((o) => ({ ...o, order: v })), Object.entries(TRACKING_LABEL), "order")}
+      {choice("Price", only.price, (v) => setOnly((o) => ({ ...o, price: v })), Object.entries(PRICE_STATUS), "price")}
+      {choice("Area", areaShown, setOnlyArea, zones.map((z) => [z.id, z.name]), "area")}
+      {supplierNames.length > 0 && choice("Supplier", supplierShown, setOnlySupplier, supplierNames.map((n) => [n, n]), "supplier")}
+      {narrowed && <button type="button" className="text-[12.5px] underline underline-offset-4 text-ink" onClick={showAll} data-filter-clear>Show all</button>}
+    </div>
+  );
   const top = (
-    <div className="mb-3 flex items-center justify-between gap-3">
+    <><div className="mb-3 flex items-center justify-between gap-3">
       <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
       <button type="button" className="btn-quiet" aria-pressed={more} onClick={toggleMore} data-more-columns>{more ? "Fewer columns" : "More columns"}</button>
-    </div>
+    </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the canvas to make the first area, and its products show here.";
   const empty = zones.length === 0 && waiting === 0 ? noAreas : waiting > 0 ? "No product is in an area yet. On the canvas, drag the products into an area and they show here." : "Nothing here yet. Drop screenshots, photos or links anywhere on this page, and each one becomes a line.";
@@ -560,9 +599,16 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
               {groups.map(({ zone, rows }, gi) => (
                 <Fragment key={zone.id}>
                 <tr className="bg-subtle/60" data-list-area={zone.id} data-zone={zone.id}>
-                  <td colSpan={cols} className="px-4 pt-4 pb-2"><span className="font-display text-[19px] leading-none">{zone.name}</span> <span className="ml-1.5 text-[12px] text-ink-muted num">{rows.length}</span></td>
+                  <td colSpan={cols} className="px-4 pt-5 pb-3">
+                    <button type="button" className="group/area inline-flex items-baseline gap-3 text-left" aria-expanded={!folded.has(zone.id)} onClick={() => fold(zone.id)} data-area-fold={zone.id}
+                      title={folded.has(zone.id) ? "Show this area's products" : "Fold this area away"}>
+                      <span aria-hidden className={`self-center text-[13px] text-ink-muted transition-transform ${folded.has(zone.id) ? "-rotate-90" : ""}`}>▾</span>
+                      <span className="font-display text-[32px] leading-none group-hover/area:underline underline-offset-8 decoration-[var(--border-strong)] decoration-1">{zone.name}</span>
+                      <span className="text-[12px] text-ink-muted num">{rows.length}</span>
+                    </button>
+                  </td>
                 </tr>
-                {rows.map((it) => {
+                {!folded.has(zone.id) && rows.map((it) => {
                 const c = cellsOf(it);
                 return (
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
@@ -578,15 +624,15 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
                     {more && <td className="px-3 py-3.5" style={wide("type")}>{c.type}</td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("pstatus")}><PriceStatus item={it} /></td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("cstatus")}><ClientStatus item={it} /></td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}><OrderStatus item={it} /></td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("pstatus")}><PriceStatus item={it} on={only.price === priceKey(it)} onPick={() => pick("price", priceKey(it))} /></td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("cstatus")}><ClientStatus item={it} on={only.client === clientKey(it)} onPick={() => pick("client", clientKey(it))} /></td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}><OrderStatus item={it} on={only.order === orderKey(it)} onPick={() => pick("order", orderKey(it))} /></td>}
                     {more && <td className="px-3 py-3.5 text-[12px] leading-snug min-w-[150px] max-w-[260px]" style={wide("flags")}><Flags item={it} /></td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
                 );
               })}
-                {onAddRow && <tr data-add-row data-zone={zone.id}><td colSpan={cols} className="px-4 py-1">{newLine(zone, gi === groups.length - 1)}</td></tr>}
+                {onAddRow && !folded.has(zone.id) && <tr data-add-row data-zone={zone.id}><td colSpan={cols} className="px-4 py-1">{newLine(zone, gi === groups.length - 1)}</td></tr>}
                 </Fragment>
               ))}
             </tbody>

@@ -1,7 +1,7 @@
 "use client";
 import type { Item } from "@/lib/board-geometry";
 import { ANSWER_SAID, ANSWER_TONE, STEP_LABEL, STEP_NEXT, STEP_PILL, type ClientFlag, type Step, type SupplierFlag } from "@/lib/item-steps";
-import { TRACKING_LABEL, TRACKING_PILL } from "@/lib/tracking-labels";
+import { TRACKING_LABEL, TRACKING_PILL, type Tracking } from "@/lib/tracking-labels";
 import { formatMoney } from "@/lib/money";
 
 /** A product added a moment ago has no standing from the server yet: it is priced when it brought a price, new otherwise. */
@@ -34,26 +34,44 @@ export function StepPill({ item }: { item: Item }) {
 
 /**
  * The list tells where a product stands in three columns, each with its own few words (founder, 24 Dec 2026):
- * the price, the client, the order.
+ * the price, the client, the order. A click on one of them narrows the list to the products that stand the same.
  */
-export function PriceStatus({ item }: { item: Item }) {
+export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier's price in", priced: "Priced" } as const;
+export const CLIENT_STATUS = { none: "Not seen yet", sent: "Sent, not seen yet", yes: "Approved by the client", changes: "Wants changes", no: "Declined", approved: "Approved, on the final list" } as const;
+export type PriceKey = keyof typeof PRICE_STATUS;
+export type ClientKey = keyof typeof CLIENT_STATUS;
+const PRICE_TONE: Record<PriceKey, string> = { none: "pill-neutral", asked: "pill-yellow", cost_in: "pill-yellow", priced: "pill-green" };
+const CLIENT_TONE: Record<ClientKey, string> = { none: "pill-neutral", sent: "pill-yellow", yes: "pill-green", changes: "pill-yellow", no: "pill-red", approved: "pill-approved" };
+
+export const priceKey = (item: Item): PriceKey => {
   const step = stepOfItem(item);
-  const [text, tone] = step === "asked" ? ["Waiting for supplier", "pill-yellow"] : step === "cost_in" ? ["Supplier's price in", "pill-yellow"]
-    : item.clientPrice ? ["Priced", "pill-green"] : ["No price yet", "pill-neutral"];
-  return <span className={`pill ${tone}`} data-price-status>{text}</span>;
-}
-
-export function ClientStatus({ item }: { item: Item }) {
+  return step === "asked" ? "asked" : step === "cost_in" ? "cost_in" : item.clientPrice ? "priced" : "none";
+};
+export const clientKey = (item: Item): ClientKey => {
   const st = item.standing, said = st?.client?.answer ?? null;
-  if (st?.approved) return <span className="pill pill-approved" data-client-status="approved" title="Approved and on the final list"><span aria-hidden>✓</span>Approved</span>;
-  const [key, text, tone] = said === "yes" ? ["yes", "Approved", "pill-green"] : said === "no" ? ["no", "Declined", "pill-red"]
-    : said ? ["changes", "Wants changes", "pill-yellow"] : st?.step === "with_client" ? ["sent", "Sent, not seen yet", "pill-yellow"] : ["none", "Not seen yet", "pill-neutral"];
-  return <span className={`pill ${tone}`} data-client-status={key} title={st?.client ? clientFlagText(st.client) : undefined}>{text}</span>;
-}
+  return st?.approved ? "approved" : said === "yes" ? "yes" : said === "no" ? "no" : said ? "changes" : st?.step === "with_client" ? "sent" : "none";
+};
+export const orderKey = (item: Item): Tracking => item.standing?.tracking ?? "not_ordered";
 
-export function OrderStatus({ item }: { item: Item }) {
-  const t = item.standing?.tracking ?? "not_ordered";
-  return <span className={TRACKING_PILL[t]} data-order-status={t}>{TRACKING_LABEL[t]}</span>;
+type Pick = { item: Item; on?: boolean; onPick?: () => void };
+function StatusPill({ className, text, check, on, onPick, attrs, title }: { className: string; text: string; check?: boolean; on?: boolean; onPick?: () => void; attrs: Record<string, string>; title?: string }) {
+  const body = <>{check && <span aria-hidden>✓</span>}{text}</>;
+  if (!onPick) return <span className={className} title={title} {...attrs}>{body}</span>;
+  return <button type="button" className={`${className} hover:brightness-95 ${on ? "ring-2 ring-[var(--ink-primary)]" : ""}`} aria-pressed={!!on} onClick={onPick}
+    title={on ? "Show every product again" : `Show only: ${text}`} {...attrs}>{body}</button>;
+}
+export function PriceStatus({ item, on, onPick }: Pick) {
+  const k = priceKey(item);
+  return <StatusPill className={`pill ${PRICE_TONE[k]}`} text={PRICE_STATUS[k]} on={on} onPick={onPick} attrs={{ "data-price-status": k }} />;
+}
+export function ClientStatus({ item, on, onPick }: Pick) {
+  const k = clientKey(item);
+  return <StatusPill className={`pill ${CLIENT_TONE[k]}`} text={k === "approved" ? "Approved" : k === "yes" ? "Approved" : CLIENT_STATUS[k]} check={k === "approved"} on={on} onPick={onPick} attrs={{ "data-client-status": k }}
+    title={item.standing?.client ? clientFlagText(item.standing.client) : undefined} />;
+}
+export function OrderStatus({ item, on, onPick }: Pick) {
+  const t = orderKey(item);
+  return <StatusPill className={TRACKING_PILL[t]} text={TRACKING_LABEL[t]} on={on} onPick={onPick} attrs={{ "data-order-status": t }} />;
 }
 
 /** The step as plain words, for tight rows. */
