@@ -5,8 +5,8 @@ import Link from "next/link";
 import { AltButton } from "./alt-button";
 import { carriesSomething, type Dropped } from "./drops";
 import { EmptyHints } from "./empty-hints";
-import { STEP_LABEL, STEP_PILL } from "@/lib/item-steps";
-import { standingTitle, stepOfItem } from "./standing";
+import { STEP_PILL } from "@/lib/item-steps";
+import { standingTitle, stepLabel, stepOfItem } from "./standing";
 import { useRouter } from "next/navigation";
 import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
@@ -712,7 +712,7 @@ function QtyStepper({ title, quantity, onStep }: { title: string; quantity: numb
 /** The photo-print look of a product on the board (design reference 03): warm mat, soft shadow, quiet caption. */
 export function TileFace({ item, count, highlighted = false, lifted = false, chosen = false, loose = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean }) {
   const qty = Number(item.quantity);
-  const step = stepOfItem(item);
+  const step = stepOfItem(item), label = stepLabel(item);
   return (
     <>
       <div className={`relative rounded-[12px] bg-matte overflow-hidden ${lifted ? "shadow-lift" : "shadow-card"} ${chosen ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
@@ -730,16 +730,16 @@ export function TileFace({ item, count, highlighted = false, lifted = false, cho
         )}
         {!loose && (
           <span className="absolute left-2 bottom-2 rounded-full bg-surface" title={standingTitle(item)}>
-            <span className={`pill whitespace-nowrap ${STEP_LABEL[step].length > 12 ? "!text-[11.5px] !px-2 !gap-1" : ""} ${STEP_PILL[step]}`} data-step={step}>{STEP_LABEL[step]}</span>
+            <span className={`pill whitespace-nowrap ${label.length > 12 ? "!text-[11.5px] !px-2 !gap-1" : ""} ${STEP_PILL[step]}`} data-step={step}>{(step === "approved" || step === "client_yes") && <span aria-hidden>✓</span>}{label}</span>
           </span>
         )}
         {/* Approved stands out at a glance: a green check at the top right of the photo (founder, 24 Dec 2026). */}
         {!loose && (step === "approved" || step === "client_yes") && (
-          <span className="absolute right-2 top-2 h-7 w-7 rounded-full bg-[#2F7D4F] text-white grid place-items-center text-[15px] font-semibold leading-none shadow-card ring-2 ring-surface" data-approved-check title="Approved" aria-label="Approved">✓</span>
+          <span className="absolute right-2 top-2 h-7 w-7 rounded-full bg-[#2F7D4F] text-white grid place-items-center text-[15px] font-semibold leading-none shadow-card ring-2 ring-surface" data-approved-check title={label} aria-label={label}>✓</span>
         )}
         {/* How many the project needs, always in sight on the photo (founder, 24 Dec 2026). The stepper covers it under the pointer. */}
         {/* A long status keeps its one line: the number of pieces then sits just above it. */}
-        {qty > 1 && <span className={`absolute right-2 ${!loose && STEP_LABEL[step].length > 12 ? "bottom-9" : "bottom-2"} h-6 min-w-[30px] px-2 rounded-full bg-ink text-surface inline-flex items-center justify-center text-[12px] font-semibold num`} data-qty-badge aria-label={`${qty} pieces`}>× {qty}</span>}
+        {qty > 1 && <span className={`absolute right-2 ${!loose && label.length > 12 ? "bottom-9" : "bottom-2"} h-6 min-w-[30px] px-2 rounded-full bg-ink text-surface inline-flex items-center justify-center text-[12px] font-semibold num`} data-qty-badge aria-label={`${qty} pieces`}>× {qty}</span>}
         {chosen && <span className={`absolute right-2 ${qty > 1 ? "bottom-10" : "bottom-2"} h-5 w-5 rounded-full bg-ink text-surface grid place-items-center text-[11px] leading-none`} aria-hidden data-chosen-mark>✓</span>}
       </div>
       <p className="mt-2 text-[12.5px] leading-snug text-ink truncate">{item.title}</p>

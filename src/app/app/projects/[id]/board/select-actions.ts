@@ -160,7 +160,7 @@ export async function recordAnswer(input: z.input<typeof AnswerInput>): Promise<
   return act(d.data, (p) => p.presentations.canEdit, "You don't have permission to record the client's answers. Ask your studio admin.", async (tx, s, links) => {
     const F = schema.itemFlags;
     for (const l of links) {
-      // By hand (founder, 24 Dec 2026): "asked" reads Waiting for feedback until an answer comes; "never" takes back what the studio noted.
+      // By hand (founder, 24 Dec 2026): "asked" reads "Waiting for approval" until an answer comes; "never" takes back what the studio noted.
       if (answer === "asked" || answer === "never") {
         if (answer === "never") await tx.delete(F).where(and(eq(F.projectLinkId, l.id), eq(F.via, "studio")));
         await tx.update(schema.projectLinks).set({ clientAskedAt: answer === "asked" ? new Date() : null }).where(eq(schema.projectLinks.id, l.id));
