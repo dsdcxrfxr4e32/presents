@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AltButton } from "./alt-button";
 import { carriesSomething, type Dropped } from "./drops";
 import { EmptyHints } from "./empty-hints";
-import { STEP_PILL } from "@/lib/item-steps";
+import { STEP_PILL, type Step } from "@/lib/item-steps";
 import { standingTitle, stepLabel, stepOfItem } from "./standing";
 import { useRouter } from "next/navigation";
 import {
@@ -553,7 +553,7 @@ const FrameView = memo(function FrameView({
             style={{ left: at.x, top: at.y, width: TILE_W }}
             onPointerEnter={() => setHoverLink(p.linkId)} onPointerLeave={() => setHoverLink(null)}
             onDoubleClick={() => onOpen(item.cardId)}>
-            <TileFace item={item} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} chosen={selected.has(p.linkId)} />
+            <TileFace item={item} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} chosen={selected.has(p.linkId)} steps={!!onQty} />
             {onQty && <QtyStepper title={item.title} quantity={Number(item.quantity) || 1} onStep={(by) => onQty(p.linkId, by, Number(item.quantity) || 1)} />}
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
@@ -709,43 +709,49 @@ function QtyStepper({ title, quantity, onStep }: { title: string; quantity: numb
   );
 }
 
-/** The photo-print look of a product on the board (design reference 03): warm mat, soft shadow, quiet caption. */
-export function TileFace({ item, count, highlighted = false, lifted = false, chosen = false, loose = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean }) {
+/** The mark before a product's status: one small sign in the status's colour, never on the photo. */
+function StepMark({ step }: { step: Step }) {
+  const pill = STEP_PILL[step];
+  const [tone, sign] = pill === "pill-approved" || pill === "pill-green" ? ["bg-[#2F7D4F] text-white", "✓"]
+    : pill === "pill-rejected" || pill === "pill-red" ? ["bg-[#C23A2B] text-white", "×"]
+    : pill === "pill-waiting" ? ["bg-[#F5C63C]", ""] : pill === "pill-yellow" ? ["border-2 border-[#F5C63C]", ""] : ["border border-current opacity-50", ""];
+  return <span aria-hidden data-step-mark className={`shrink-0 h-3.5 w-3.5 rounded-full grid place-items-center text-[9px] font-bold leading-none ${tone}`}>{sign}</span>;
+}
+
+/**
+ * A product on the board. The photo stays clean (founder, 24 Dec 2026: tiles with labels on the photo "look like shit"):
+ * only the number of pieces sits on it. Where the product stands is one line under its name.
+ */
+export function TileFace({ item, count, highlighted = false, lifted = false, chosen = false, loose = false, steps = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean; /** Under the pointer a "− n +" takes the badge's place. */ steps?: boolean }) {
   const qty = Number(item.quantity);
-  const step = stepOfItem(item), label = stepLabel(item);
+  const step = stepOfItem(item);
   return (
     <>
-      <div className={`relative rounded-[12px] bg-matte overflow-hidden ${lifted ? "shadow-lift" : "shadow-card"} ${chosen ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
+      <div className={`relative rounded-[12px] bg-white overflow-hidden ${lifted ? "shadow-lift" : "shadow-card"} ${chosen ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
         style={{ height: TILE_IMG_H }}>
         {item.imageUrl ? (
-          <Image src={item.imageUrl} alt="" fill sizes="296px" draggable={false} className="object-contain p-3 mix-blend-multiply pointer-events-none" />
+          <Image src={item.imageUrl} alt="" fill sizes="296px" draggable={false} className="object-contain scale-[1.06] pointer-events-none" />
         ) : (
-          <span className="absolute inset-0 grid place-items-center p-4 text-center font-display italic text-[15px] leading-snug text-ink-muted">{item.title}</span>
+          <span className="absolute inset-0 grid place-items-center p-4 text-center font-display italic text-[15px] leading-snug text-[#6B645A]">{item.title}</span>
         )}
-        {(count > 1 || item.isAlternative) && (
-          <span className="absolute left-2 top-2 flex gap-1">
-            {item.isAlternative && <span className="rounded-full bg-surface/90 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary" data-alt-mark>Alternative</span>}
-            {count > 1 && <span className="rounded-full bg-surface/90 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary num">{count} areas</span>}
+        {(count > 1 || item.isAlternative) && !chosen && (
+          <span className="absolute left-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100">
+            {item.isAlternative && <span className="rounded-full bg-surface/95 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary shadow-card" data-alt-mark>Alternative</span>}
+            {count > 1 && <span className="rounded-full bg-surface/95 px-2 h-5 inline-flex items-center text-[11px] font-medium text-ink-secondary num shadow-card">{count} areas</span>}
           </span>
         )}
-        {!loose && (
-          <span className="absolute left-2 bottom-2 rounded-full bg-surface" title={standingTitle(item)}>
-            <span className={`pill whitespace-nowrap ${label.length > 12 ? "!text-[11.5px] !px-2 !gap-1" : ""} ${STEP_PILL[step]}`} data-step={step}>{(step === "approved" || step === "client_yes") && <span aria-hidden>✓</span>}{label}</span>
-          </span>
-        )}
-        {/* Approved stands out at a glance: a green check at the top right of the photo (founder, 24 Dec 2026). */}
-        {!loose && (step === "approved" || step === "client_yes") && (
-          <span className="absolute right-2 top-2 h-7 w-7 rounded-full bg-[#2F7D4F] text-white grid place-items-center text-[15px] font-semibold leading-none shadow-card ring-2 ring-surface" data-approved-check title={label} aria-label={label}>✓</span>
-        )}
-        {/* How many the project needs, always in sight on the photo (founder, 24 Dec 2026). The stepper covers it under the pointer. */}
-        {/* A long status keeps its one line: the number of pieces then sits just above it. */}
-        {qty > 1 && <span className={`absolute right-2 ${!loose && label.length > 12 ? "bottom-9" : "bottom-2"} h-6 min-w-[30px] px-2 rounded-full bg-ink text-surface inline-flex items-center justify-center text-[12px] font-semibold num`} data-qty-badge aria-label={`${qty} pieces`}>× {qty}</span>}
-        {chosen && <span className={`absolute right-2 ${qty > 1 ? "bottom-10" : "bottom-2"} h-5 w-5 rounded-full bg-ink text-surface grid place-items-center text-[11px] leading-none`} aria-hidden data-chosen-mark>✓</span>}
+        {/* How many the project needs, always in sight on the photo (founder, 24 Dec 2026). Under the pointer the stepper takes its place. */}
+        {qty > 1 && <span className={`absolute right-1.5 bottom-1.5 h-[18px] px-1.5 rounded-full bg-ink text-surface inline-flex items-center justify-center text-[10.5px] font-medium num ${steps ? "group-hover:opacity-0 group-focus-within:opacity-0" : ""}`} data-qty-badge aria-label={`${qty} pieces`}>× {qty}</span>}
+        {chosen && <span className="absolute left-1.5 top-1.5 h-5 w-5 rounded-full bg-ink text-surface grid place-items-center text-[11px] leading-none" aria-hidden data-chosen-mark>✓</span>}
       </div>
-      <p className="mt-2 text-[12.5px] leading-snug text-ink truncate">{item.title}</p>
-      <p className="text-[11.5px] leading-snug text-ink-muted truncate">
-        {item.brand ?? ""}
-      </p>
+      <p className="mt-2 text-[12.5px] leading-snug text-ink truncate" title={[item.title, item.brand].filter(Boolean).join(", ")}>{item.title}</p>
+      {loose ? (
+        <p className="text-[11.5px] leading-snug text-ink-muted truncate">{item.brand ?? ""}</p>
+      ) : (
+        <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] leading-snug text-ink-secondary" title={standingTitle(item)} data-step={step}>
+          <StepMark step={step} /><span className="truncate">{stepLabel(item)}</span>
+        </p>
+      )}
     </>
   );
 }
