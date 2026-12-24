@@ -34,7 +34,7 @@ const mayChoose = (c: Can) => c.setPrice || c.askPrices || c.show || c.recordAns
 type Toast = { id: number; text: string };
 
 const VIEWS: { key: View; label: string }[] = [
-  { key: "canvas", label: "Canvas" }, { key: "areas", label: "Areas" }, { key: "types", label: "Types" }, { key: "list", label: "List" },
+  { key: "canvas", label: "Canvas" }, { key: "list", label: "List" },
 ];
 const OFFLINE = "That change couldn't be saved. Check your connection and try again.";
 const PICTURES_PER_READING = 8;

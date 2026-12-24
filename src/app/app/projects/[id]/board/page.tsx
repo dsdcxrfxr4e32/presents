@@ -41,7 +41,7 @@ export default async function BoardPage({ params, searchParams }: {
       initialPlacements={data.placements}
       suppliers={data.suppliers}
       hasLibrary={hasLibrary}
-      initialView={view === "areas" || view === "types" || view === "list" ? view : "canvas"}
+      initialView={view === "list" ? "list" : "canvas"}
       can={{
         rename: !readOnly,
         seeProducts: perms.capture.canView,

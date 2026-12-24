@@ -7,7 +7,7 @@ import { AltButton } from "./alt-button";
 import { formatMoney } from "@/lib/money";
 import { TILE_W, type Frame, type Item, type Placement } from "@/lib/board-geometry";
 import { TileFace } from "./canvas-view";
-import { CLIENT_STATUS, ClientStatus, Flags, OrderStatus, PRICE_STATUS, PriceStatus, clientKey, orderKey, priceKey } from "./standing";
+import { CLIENT_STATUS, ClientStatus, OrderStatus, PRICE_STATUS, PriceStatus, clientKey, orderKey, priceKey } from "./standing";
 import { TRACKING_LABEL } from "@/lib/tracking-labels";
 import type { RowField } from "./select-actions";
 import type { ClientAnswer } from "@/lib/item-steps";
@@ -348,7 +348,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 7 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 4 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "font-medium px-3 py-2.5 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -666,9 +666,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
-                {more && <ColHead k="type" className={th} widths={widths} onWidth={setWidth}>Type</ColHead>}
-                {more && <><ColHead k="pstatus" className={th} widths={widths} onWidth={setWidth}>Price status</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>To be ordered by</ColHead></>}
-                {more && <ColHead k="flags" className={th} widths={widths} onWidth={setWidth}>Flags</ColHead>}
+                {more && <><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>To be ordered by</ColHead></>}
                 {tools && <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
@@ -701,11 +699,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
                     <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
-                    {more && <td className="px-3 py-3.5" style={wide("type")}>{c.type}</td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("pstatus")}><PriceStatus item={it} on={only.price === priceKey(it)} onPick={() => pick("price", priceKey(it))} /></td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}><OrderStatus item={it} on={only.order === orderKey(it)} onPick={() => pick("order", orderKey(it))} /></td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap relative" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
-                    {more && <td className="px-3 py-3.5 text-[12px] leading-snug min-w-[150px] max-w-[260px]" style={wide("flags")}><Flags item={it} /></td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
                 );
@@ -722,7 +717,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   <td />
                   <td className="px-4 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>
                   {more && seeCost && <td className="px-4 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
-                  <td colSpan={2 + (more ? 5 : 0) + (tools ? 1 : 0)} />
+                  <td colSpan={2 + (more ? 2 : 0) + (tools ? 1 : 0)} />
                 </tr>
               </tfoot>
             )}
