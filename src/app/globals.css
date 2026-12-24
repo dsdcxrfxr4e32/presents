@@ -97,20 +97,21 @@ html, body {
 .list-table { --ink-muted: var(--ink-secondary); --color-ink-muted: var(--ink-secondary); }
 .list-table .pill { height: 26px; padding: 0 10px; font-size: 14px; }
 
-/* In each column of the list the pills share one width, with their words in the middle and the day under them (founder, 24 Dec 2026). */
-.list-table td .pill { justify-content: center; text-align: center; height: 30px; border-radius: 7px; }
-/* Soft rectangles without dots or checks: his pick of three (24 Dec 2026). */
-.list-table td .pill::before, .list-table td .pill > [aria-hidden], .list-table td [data-ready="yes"] > [aria-hidden] { display: none; }
-.list-table td [data-ready], .list-table td [data-who-choose] { height: 30px; border-radius: 7px; }
-.list-table td [data-ready="ordered"] { height: auto; }
-.list-table [data-area-pill], .list-table [data-supplier-pill] { width: 156px; }
-.list-table [data-quote-status] { width: 162px; }
-.list-table [data-client-status] { width: 176px; }
-.list-table [data-who-pill], .list-table [data-who-choose] { width: 118px; }
-.list-table [data-order-status] { width: 150px; }
-.list-table [data-ready] { width: 140px; }
-.list-table [data-quote] .under-pill { width: 162px; }
-.list-table [data-client-answer] .under-pill { width: 176px; text-align: center; }
+/*
+ * One shape for everything that looks like a pill in the list (founder, 24 Dec 2026): the same height, width and corners in
+ * every column, soft rectangles with no dot and no check, words in the middle, all on the middle line of their row.
+ * What belongs under a pill or a price (the day, the client's note, "€500 for 5") hangs below without lifting it.
+ */
+.list-table { --cell-h: 32px; --cell-w: 160px; }
+.list-table td :is(.pill:not([data-check]), [data-ready], [data-who-choose]) {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none;
+  width: var(--cell-w); height: var(--cell-h); padding: 0 8px; border-radius: 8px; font-size: 14px; text-align: center; white-space: nowrap;
+}
+.list-table td .pill::before, .list-table td .pill > [aria-hidden], .list-table td [data-ready] > [aria-hidden] { display: none; }
+.list-table .pill-cell { display: grid; grid-template-rows: 1fr auto 1fr; }
+.list-table .pill-cell > :first-child { grid-row: 2; }
+.list-table .pill-cell > :nth-child(2) { grid-row: 3; }
+.list-table .under-pill { width: var(--cell-w); text-align: center; }
 
 /* The studio's pages at three quarters of their written size on a computer (founder, 24 Dec 2026); see src/lib/ui-scale.ts. */
 @media (min-width: 768px) { .app-scale { --ui: 0.75; zoom: var(--ui); } }
