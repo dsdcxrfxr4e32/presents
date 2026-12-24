@@ -15,6 +15,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import { readSidePinned } from "@/lib/side";
 import { Bell } from "./bell";
 import { Logo } from "@/components/logo";
+import { LATER_STEPS } from "@/lib/features";
 import { Shell, SideHide, SideProjects, SideShow, TopLogo } from "./shell";
 
 /** How many projects the left panel lists before it points to the full page. */
@@ -26,8 +27,7 @@ const NAV = [
   { href: "/app", label: "Projects" },
   { href: "/app/library", label: "Library & Archive" },
   { href: "/app/suppliers", label: "Suppliers" },
-  { href: "/app/tracking", label: "Tracking" },
-  { href: "/app/inbox", label: "Inbox Triage" },
+  ...(LATER_STEPS ? [{ href: "/app/tracking", label: "Tracking" }, { href: "/app/inbox", label: "Inbox Triage" }] : []),
 ];
 
 export default async function WorkspaceLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {

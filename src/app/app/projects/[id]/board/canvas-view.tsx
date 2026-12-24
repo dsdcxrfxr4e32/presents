@@ -734,7 +734,7 @@ export function TileFace({ item, count, highlighted = false, lifted = false, cho
           </span>
         )}
         {/* Approved stands out at a glance: a green check at the top right of the photo (founder, 24 Dec 2026). */}
-        {!loose && step === "approved" && (
+        {!loose && (step === "approved" || step === "client_yes") && (
           <span className="absolute right-2 top-2 h-7 w-7 rounded-full bg-[#2F7D4F] text-white grid place-items-center text-[15px] font-semibold leading-none shadow-card ring-2 ring-surface" data-approved-check title="Approved" aria-label="Approved">✓</span>
         )}
         {/* How many the project needs, always in sight on the photo (founder, 24 Dec 2026). The stepper covers it under the pointer. */}

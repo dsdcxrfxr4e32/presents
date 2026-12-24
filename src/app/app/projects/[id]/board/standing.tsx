@@ -24,7 +24,7 @@ export function standingTitle(it: Item): string {
 /** An approved product says who said yes (founder, 24 Dec 2026): "Approved by the client" when the client's yes stands behind it. */
 export const stepLabel = (item: Item) => {
   const step = stepOfItem(item);
-  return step === "approved" && item.standing?.client?.answer === "yes" ? "Approved by the client" : STEP_LABEL[step];
+  return STEP_LABEL[step];
 };
 
 export function StepPill({ item }: { item: Item }) {

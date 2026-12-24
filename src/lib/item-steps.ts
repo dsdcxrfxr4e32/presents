@@ -50,8 +50,9 @@ export function stepOf(x: { tracking: Tracking; approved: boolean; client: Clien
 
 /** The few words on a product's tile. */
 export const STEP_LABEL: Record<Step, string> = {
-  none: "No price yet", asked: "Waiting for price", cost_in: "Price in", priced: "Priced", with_client: "With the client",
-  client_yes: "Client: yes", client_price: "Client: unsure of price", client_cheaper: "Client: wants cheaper", client_no: "Client: no", approved: "Approved",
+  none: "No price yet", asked: "Waiting for price", cost_in: "Price in", priced: "Priced", with_client: "Waiting for feedback",
+  // The same words as the list's "Client feedback" pill (founder, 24 Dec 2026): one word for one thing on canvas and list.
+  client_yes: "Approved", client_price: "Wants changes", client_cheaper: "Wants changes", client_no: "Rejected", approved: "Approved",
   ordered: TRACKING_LABEL.ordered, in_production: TRACKING_LABEL.in_production, in_transit: TRACKING_LABEL.in_transit,
   delivered: TRACKING_LABEL.delivered, issue: TRACKING_LABEL.issue,
 };

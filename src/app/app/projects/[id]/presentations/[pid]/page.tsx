@@ -12,7 +12,7 @@ import { linkState, presentationUrl } from "@/lib/presentations";
 import { formatMoney } from "@/lib/money";
 import { Notice } from "@/components/auth-card";
 import { LocalTime } from "@/components/local-time";
-import { actOnAnswers, revokeLink } from "../actions";
+import { revokeLink } from "../actions";
 import { StateLine, StatePill } from "../state";
 import { CopyLink } from "./copy-link";
 
@@ -150,36 +150,24 @@ export default async function PresentationPage({ params, searchParams }: {
       {(count("approved") > 0 || count("rejected") > 0) && (
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-5" data-what-next>
           <h2 className="section-title">What to do with the answers</h2>
-          <p className="text-xs text-ink-muted mt-1">An answer is a flag on the product. Nothing moves until you decide.</p>
+          <p className="text-xs text-ink-muted mt-1">An answer is a flag on the product. Nothing moves until you decide, and you decide in the list.</p>
           <ul className="mt-3 space-y-3 text-sm text-ink-secondary">
             {count("approved") > 0 && (
               <li className="flex flex-wrap items-center gap-3" data-next="yes">
                 <span className="flex-1 min-w-[260px]">
                   <span className="num">{count("approved")}</span> with a yes.{" "}
-                  {yesOpen > 0 ? <>Approve {yesOpen === 1 ? "it" : "them"} to put {yesOpen === 1 ? "it" : "them"} on the final list, ready to order.</> : "All approved and on the final list."}{" "}
+                  {yesOpen > 0 ? <>{yesOpen === 1 ? "It reads" : "They read"} &ldquo;Approved&rdquo; in the list, where you put {yesOpen === 1 ? "it" : "them"} on the final list. <Link href={`/app/projects/${id}/board?view=list`} className="underline underline-offset-4 text-ink" data-to-list>Open the list</Link></> : "All approved and on the final list."}{" "}
                   {perms.boq.canView && yesOpen === 0 && <Link href={`/app/projects/${id}/boq`} className="underline underline-offset-4 text-ink" data-to-boq>Open the BOQ</Link>}
                 </span>
-                {yesOpen > 0 && perms.boq.canCreate && (
-                  <form action={actOnAnswers}>
-                    <input type="hidden" name="projectId" value={id} /><input type="hidden" name="presentationId" value={pres.id} /><input type="hidden" name="what" value="approve" />
-                    <button className="btn-primary min-h-[36px] text-[13px] px-4" data-approve-yes><span>Approve the <span className="num">{yesOpen}</span> with a yes</span></button>
-                  </form>
-                )}
               </li>
             )}
             {count("rejected") > 0 && (
               <li className="flex flex-wrap items-center gap-3" data-next="no">
                 <span className="flex-1 min-w-[260px]">
                   <span className="num">{count("rejected")}</span> with a no.{" "}
-                  {noOpen > 0 ? <>{noOpen === 1 ? "It stays" : "They stay"} on the board until you set {noOpen === 1 ? "it" : "them"} aside or offer something else.</>
+                  {noOpen > 0 ? <>{noOpen === 1 ? "It stays" : "They stay"} in the project and {noOpen === 1 ? "reads" : "read"} &ldquo;Rejected&rdquo; in the list. What happens next is yours to decide there.</>
                     : <>Off the board and kept in the project&apos;s archive. <Link href={`/app/projects/${id}/archive`} className="underline underline-offset-4 text-ink" data-to-archive>Open the archive</Link></>}
                 </span>
-                {noOpen > 0 && perms.capture.canEdit && (
-                  <form action={actOnAnswers}>
-                    <input type="hidden" name="projectId" value={id} /><input type="hidden" name="presentationId" value={pres.id} /><input type="hidden" name="what" value="aside" />
-                    <button className="btn-quiet border border-hairline" data-aside-no><span>Set aside the <span className="num">{noOpen}</span> with a no</span></button>
-                  </form>
-                )}
               </li>
             )}
           </ul>
