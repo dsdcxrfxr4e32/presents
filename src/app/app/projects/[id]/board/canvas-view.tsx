@@ -730,7 +730,7 @@ export function TileFace({ item, count, highlighted = false, lifted = false, cho
         )}
         {!loose && (
           <span className="absolute left-2 bottom-2 rounded-full bg-surface" title={standingTitle(item)}>
-            <span className={`pill ${STEP_PILL[step]}`} data-step={step}>{STEP_LABEL[step]}</span>
+            <span className={`pill whitespace-nowrap ${STEP_LABEL[step].length > 12 ? "!text-[11.5px] !px-2 !gap-1" : ""} ${STEP_PILL[step]}`} data-step={step}>{STEP_LABEL[step]}</span>
           </span>
         )}
         {/* Approved stands out at a glance: a green check at the top right of the photo (founder, 24 Dec 2026). */}
@@ -738,7 +738,8 @@ export function TileFace({ item, count, highlighted = false, lifted = false, cho
           <span className="absolute right-2 top-2 h-7 w-7 rounded-full bg-[#2F7D4F] text-white grid place-items-center text-[15px] font-semibold leading-none shadow-card ring-2 ring-surface" data-approved-check title="Approved" aria-label="Approved">✓</span>
         )}
         {/* How many the project needs, always in sight on the photo (founder, 24 Dec 2026). The stepper covers it under the pointer. */}
-        {qty > 1 && <span className="absolute right-2 bottom-2 h-6 min-w-[30px] px-2 rounded-full bg-ink text-surface inline-flex items-center justify-center text-[12px] font-semibold num" data-qty-badge aria-label={`${qty} pieces`}>× {qty}</span>}
+        {/* A long status keeps its one line: the number of pieces then sits just above it. */}
+        {qty > 1 && <span className={`absolute right-2 ${!loose && STEP_LABEL[step].length > 12 ? "bottom-9" : "bottom-2"} h-6 min-w-[30px] px-2 rounded-full bg-ink text-surface inline-flex items-center justify-center text-[12px] font-semibold num`} data-qty-badge aria-label={`${qty} pieces`}>× {qty}</span>}
         {chosen && <span className={`absolute right-2 ${qty > 1 ? "bottom-10" : "bottom-2"} h-5 w-5 rounded-full bg-ink text-surface grid place-items-center text-[11px] leading-none`} aria-hidden data-chosen-mark>✓</span>}
       </div>
       <p className="mt-2 text-[12.5px] leading-snug text-ink truncate">{item.title}</p>
