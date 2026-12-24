@@ -300,7 +300,7 @@ export async function updateCard(_: SaveState, form: FormData): Promise<SaveStat
     await tx.update(schema.productCards).set({ ...next, updatedAt: new Date() }).where(eq(schema.productCards.id, cardId));
     if (changed.length) await logCard(tx, s, cardId, "updated", null, { fields: changed });
     // A card edited from inside a project (founder, 24 Dec 2026): that project's own lines of it follow, so the list
-    // shows what the card says. Other projects keep the copy they were given, and so does a line the studio already approved.
+    // shows what the card says. Other projects keep the copy they were given.
     if (r.from) {
       const L = schema.projectLinks;
       await tx.update(L).set({
@@ -311,6 +311,9 @@ export async function updateCard(_: SaveState, form: FormData): Promise<SaveStat
         pricingFormulaType: next.pricingFormulaType, pricingFormulaValue: next.pricingFormulaValue, isCustomPrice: next.isCustomPrice,
         updatedAt: new Date(),
       }).where(and(eq(L.productCardId, cardId), eq(L.projectId, r.from), inArray(L.linkStatus, ["dump", "active"])));
+      // An approved line keeps its prices and details, but its name follows (founder, 24 Dec 2026): one product, one name.
+      await tx.update(L).set({ snapshotTitle: next.title, updatedAt: new Date() })
+        .where(and(eq(L.productCardId, cardId), eq(L.projectId, r.from), eq(L.linkStatus, "approved")));
     }
     return { ok: true as const };
   });
