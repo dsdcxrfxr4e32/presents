@@ -683,9 +683,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <tr>
                   <td colSpan={(onToggle ? 1 : 0) + 2 + (more ? 2 : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
                   {more && seeCost && <td className="px-4 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
+                  <td />
                   <td className="px-4 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>
                   {more && seeCost && <td className="px-4 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
-                  <td colSpan={3 + (more ? 3 : 0) + (tools ? 1 : 0)} />
+                  <td colSpan={2 + (more ? 5 : 0) + (tools ? 1 : 0)} />
                 </tr>
               </tfoot>
             )}

@@ -15,7 +15,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import { readSidePinned } from "@/lib/side";
 import { Bell } from "./bell";
 import { Logo } from "@/components/logo";
-import { Shell, SideHide, SideProjects, SideShow } from "./shell";
+import { Shell, SideHide, SideProjects, SideShow, TopLogo } from "./shell";
 
 /** How many projects the left panel lists before it points to the full page. */
 const SIDE_PROJECTS = 30;
@@ -114,6 +114,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
             </nav>
           </details>
           <SideShow />
+          <TopLogo><Link href="/app" aria-label="presents.design" className="hidden md:flex items-center ml-2 shrink-0" data-top-logo><Logo height={24} /></Link></TopLogo>
           <CommandBar />
           <Bell unread={unread} />
         </header>

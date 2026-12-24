@@ -99,6 +99,12 @@ export function SideShow() {
   );
 }
 
+/** The logo stays at the top left of every page (founder, 24 Dec 2026): in the top bar while the panel hides itself, at the panel's head while it is kept open. */
+export function TopLogo({ children }: { children: React.ReactNode }) {
+  const { pinned } = useContext(Side);
+  return pinned ? null : <>{children}</>;
+}
+
 /** The studio's projects in the panel, the one being worked on marked. A click opens its board. */
 export function SideProjects({ projects, more, unnamed }: { projects: { id: string; name: string }[]; more: number; unnamed: string }) {
   const path = usePathname();
