@@ -20,7 +20,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
   const links = await tx.select({
     id: L.id, status: L.linkStatus, tracking: L.trackingStatus, clientPrice: L.snapshotClientPrice, tradePrice: L.snapshotTradePrice,
     currency: L.currency, leadText: L.leadTimeText, leadDays: L.leadTimeDays, activeLine: L.activeQuoteLineId,
-    formula: L.pricingFormulaType, formulaValue: L.pricingFormulaValue,
+    formula: L.pricingFormulaType, formulaValue: L.pricingFormulaValue, askedAt: L.clientAskedAt,
   }).from(L).where(and(eq(L.projectId, projectId), inArray(L.id, linkIds)));
 
   // Confirmed prices from suppliers, newest first. The one in use is the product's active quote line.
@@ -53,7 +53,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     const client = flag ? { answer: answerOfKind(flag.kind), at: flag.at.toISOString(), via: flag.via as "link" | "studio", by: flag.by } : null;
     const step = stepOf({
       tracking: l.tracking as Tracking, approved: l.status === "approved", client: client?.answer ?? null,
-      withClient: lastShown !== undefined && (!flag || lastShown > flag.at.getTime()),
+      withClient: (lastShown !== undefined && (!flag || lastShown > flag.at.getTime())) || (l.askedAt != null && (!flag || l.askedAt.getTime() > flag.at.getTime())),
       priced: l.clientPrice != null, hasCost, asked: asked.some((a) => a.linkId === l.id),
     });
     out.set(l.id, {

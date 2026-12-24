@@ -147,7 +147,7 @@ export async function setPrices(input: z.input<typeof PriceInput>): Promise<Sele
 
 /* ---------- what the client said ---------- */
 
-const AnswerInput = Base.extend({ answer: z.enum(["yes", "price", "cheaper", "no", "clear"]) });
+const AnswerInput = Base.extend({ answer: z.enum(["yes", "price", "cheaper", "no", "clear", "asked", "never"]) });
 
 /**
  * The studio records what the client said about products, in a meeting or on the phone. It is a flag on each
@@ -160,6 +160,13 @@ export async function recordAnswer(input: z.input<typeof AnswerInput>): Promise<
   return act(d.data, (p) => p.presentations.canEdit, "You don't have permission to record the client's answers. Ask your studio admin.", async (tx, s, links) => {
     const F = schema.itemFlags;
     for (const l of links) {
+      // By hand (founder, 24 Dec 2026): "asked" reads Waiting for feedback until an answer comes; "never" takes back what the studio noted.
+      if (answer === "asked" || answer === "never") {
+        if (answer === "never") await tx.delete(F).where(and(eq(F.projectLinkId, l.id), eq(F.via, "studio")));
+        await tx.update(schema.projectLinks).set({ clientAskedAt: answer === "asked" ? new Date() : null }).where(eq(schema.projectLinks.id, l.id));
+        await logCard(tx, s, l.productCardId, "updated", projectId, { clientAnswer: answer === "asked" ? "asked" : "cleared" });
+        continue;
+      }
       if (answer === "clear") {
         const gone = await tx.delete(F).where(and(eq(F.projectLinkId, l.id), eq(F.via, "studio"))).returning({ id: F.id });
         if (gone.length) await logCard(tx, s, l.productCardId, "updated", projectId, { clientAnswer: "cleared" });

@@ -449,13 +449,13 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
 
   const seen = useRef<(linkId: string, field: string) => void>(() => {});
   /** One tap for what the client said. Taking back an answer the client gave on a link is theirs to do, so it stays. */
-  const onAnswer = useCallback((linkId: string, answer: ClientAnswer | "clear") => {
+  const onAnswer = useCallback((linkId: string, answer: ClientAnswer | "clear" | "asked" | "never") => {
     recordAnswer({ projectId: project.id, linkIds: [linkId], answer }).then((r) => {
       if (!r.ok) { toast("error" in r ? r.error : OFFLINE); return; }
       onActed(r);
       // An answer she gives herself settles what the sheet left unclear.
-      if (answer !== "clear" && latest.current.items.find((it) => it.linkId === linkId)?.checks?.includes("client")) seen.current(linkId, "client");
-      if (answer === "clear" && r.standing[linkId]?.client) toast("That answer came from the client on a link, so it stays.");
+      if (answer !== "clear" && answer !== "asked" && answer !== "never" && latest.current.items.find((it) => it.linkId === linkId)?.checks?.includes("client")) seen.current(linkId, "client");
+      if ((answer === "clear" || answer === "never") && r.standing[linkId]?.client) toast("That answer came from the client on a link, so it stays.");
     }).catch(() => toast(OFFLINE));
   }, [onActed, project.id, toast]);
 

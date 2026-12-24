@@ -195,7 +195,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   /** Saves one typed cell. Null when the person may not change products. */
   onEdit: ((linkId: string, field: RowField, value: string) => Promise<boolean>) | null;
   /** One tap for what the client said; the date is kept by itself. */
-  onAnswer: ((linkId: string, answer: ClientAnswer | "clear") => void) | null;
+  onAnswer: ((linkId: string, answer: ClientAnswer | "clear" | "asked" | "never") => void) | null;
   onArea: ((linkId: string, zoneId: string) => void) | null;
   /** A line typed under an area becomes a product in that area. */
   onAddRow: ((text: string, zoneId: string) => Promise<boolean>) | null;
@@ -407,13 +407,13 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {onEdit
             ? <EditCell {...cell(it, "price")} label="Client price" value={it.clientPrice ? String(Number(it.clientPrice)) : ""} align={side} numeric placeholder="Add">{it.clientPrice ? `${rough ? "≈ " : ""}${formatMoney(it.clientPrice, it.currency)}` : null}</EditCell>
             : <span className="block py-1">{it.clientPrice ? formatMoney(it.clientPrice, it.currency) : <span className="text-ink-muted">Not set</span>}</span>}
-          {it.clientPrice && qty !== 1 && <span className="block text-[11px] text-ink-muted">each, for {qty}</span>}
+          {it.clientPrice && qty !== 1 && <span className="block text-[11px] text-ink-muted" data-line-total>{formatMoney(String(Number(it.clientPrice) * qty), it.currency)} for {qty}</span>}
           {it.clientPrice && onEdit && (
             // One tap: a real price, a rough one give or take 10%, then 20%. Another margin is typed with the price, as in "900 ±15".
             <button type="button" data-rough={rough ?? "real"} onClick={() => void onEdit(it.linkId, "rough", !rough ? "10" : rough === 10 ? "20" : "")}
               title={rough ? `A rough estimate, give or take ${rough}%. The client sees it as rough too. Tap to change.` : "Tap if this price is a rough estimate. For another margin, type it with the price, such as 900 ±15."}
-              className={`mt-0.5 inline-flex items-center h-[22px] max-md:h-7 px-2 rounded-full text-[11px] ${rough ? "pill-yellow font-medium" : "text-ink-muted hover:text-ink hover:bg-hover"}`}>
-              {rough ? `rough, ±${rough}%` : "real price"}
+              className={`mt-0.5 inline-flex items-center h-[22px] max-md:h-7 px-2 rounded-full text-[11px] ${rough ? "pill-yellow font-medium" : "whitespace-nowrap text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:text-ink hover:bg-hover"}`}>
+              {rough ? `rough, ±${rough}%` : "Mark as a rough estimate"}
             </button>
           )}
           {it.clientPrice && !onEdit && rough && <span className="block text-[11px] text-ink-muted">rough, ±{rough}%</span>}
@@ -455,20 +455,20 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             {sayFor !== it.linkId && <ClientStatus item={it} on={only.client === clientKey(it)} onPick={phone ? undefined : () => pick("client", clientKey(it))} />}
             {onAnswer && (sayFor === it.linkId ? (
               <select autoFocus className="h-7 rounded-[8px] border border-hairline bg-surface px-1.5 text-[12.5px] text-ink-secondary" value="" aria-label={`What the client said about ${it.title}`} data-client-set
-                onBlur={() => setSayFor(null)} onChange={(e) => { setSayFor(null); if (e.target.value) onAnswer(it.linkId, e.target.value as ClientAnswer | "clear"); }}>
-                <option value="">The client…</option>
-                <option value="yes">Client approved</option>
-                <option value="price">Wants changes: unsure about the price</option>
-                <option value="cheaper">Wants changes: something cheaper</option>
-                <option value="no">Client declined</option>
-                {client?.via === "studio" && <option value="clear">Take back what we noted</option>}
+                onBlur={() => setSayFor(null)} onChange={(e) => { setSayFor(null); if (e.target.value) onAnswer(it.linkId, e.target.value as ClientAnswer | "clear" | "asked" | "never"); }}>
+                <option value="">Set to…</option>
+                <option value="never">Never asked the client</option>
+                <option value="asked">Waiting for feedback</option>
+                <option value="yes">Approved</option>
+                <option value="price">Wants changes</option>
+                <option value="no">Rejected</option>
               </select>
             ) : (
               <button type="button" aria-label="Set what the client said" title="Set what the client said" onClick={() => setSayFor(it.linkId)} data-client-edit
                 className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>
             ))}
           </span>
-          {client && (client.answer === "price" || client.answer === "cheaper") && (
+          {client && client.via === "link" && (client.answer === "price" || client.answer === "cheaper") && (
             <span className="block mt-1 text-[12px] text-ink-secondary" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span>
           )}
           {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[11px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}

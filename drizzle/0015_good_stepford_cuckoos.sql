@@ -1,0 +1,1 @@
+ALTER TABLE "project_links" ADD COLUMN "client_asked_at" timestamp with time zone;
