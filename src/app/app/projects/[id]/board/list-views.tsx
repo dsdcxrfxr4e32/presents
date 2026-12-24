@@ -327,7 +327,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {inZones.length ? (
             <span className="flex flex-wrap items-center gap-1.5 py-1">
               {zones.filter((z) => inZones.includes(z.id)).map((z) => (
-                <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "bg-ink text-surface" : "pill-neutral hover:bg-hover"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
+                <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "pill-on" : "pill-neutral hover:bg-hover"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
                   title={areaShown === z.id ? "Show every area again" : `Show only ${z.name}`} onClick={() => setOnlyArea(areaShown === z.id ? null : z.id)}>
                   <span className="truncate">{z.name}</span>
                 </button>
@@ -363,7 +363,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         : <span className="block py-1">{qty}</span>}{mark("quantity", "the quantity")}</>,
       supplier: it.supplierName && !(onEdit && cell(it, "supplier").active) ? (
         <span className="flex items-center gap-1.5 py-1">
-          <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "bg-ink text-surface" : "pill-neutral hover:bg-hover"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
+          <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "pill-on" : "pill-neutral hover:bg-hover"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
             title={supplierShown === it.supplierName ? "Show every supplier again" : `Show only ${it.supplierName}`} onClick={() => setOnlySupplier(supplierShown === it.supplierName ? null : it.supplierName)}>
             <span className="truncate">{it.supplierName}</span>
           </button>
@@ -430,7 +430,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             <span className="block mt-1.5"><span className="pill pill-yellow whitespace-nowrap" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span></span>
           )}
           {it.standing?.approved && (
-            <span className="block mt-1.5"><span className="pill whitespace-nowrap bg-[#2F7D4F] text-white" data-approved><span aria-hidden>✓</span>{client?.answer === "yes" ? "Approved by the client" : "Approved"}</span></span>
+            <span className="block mt-1.5"><span className="pill pill-approved whitespace-nowrap" data-approved><span aria-hidden>✓</span>{client?.answer === "yes" ? "Approved by the client" : "Approved"}</span></span>
           )}
           {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[11px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
           {mark("client", "what the client said")}
@@ -454,7 +454,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
 
   const top = (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill bg-ink text-surface align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill bg-ink text-surface align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
       <button type="button" className="btn-quiet" aria-pressed={more} onClick={toggleMore} data-more-columns>{more ? "Fewer columns" : "More columns"}</button>
     </div>
   );

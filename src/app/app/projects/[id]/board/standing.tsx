@@ -45,7 +45,7 @@ export function PriceStatus({ item }: { item: Item }) {
 
 export function ClientStatus({ item }: { item: Item }) {
   const st = item.standing, said = st?.client?.answer ?? null;
-  if (st?.approved) return <span className="pill bg-[#2F7D4F] text-white" data-client-status="approved" title="Approved and on the final list"><span aria-hidden>✓</span>Approved</span>;
+  if (st?.approved) return <span className="pill pill-approved" data-client-status="approved" title="Approved and on the final list"><span aria-hidden>✓</span>Approved</span>;
   const [key, text, tone] = said === "yes" ? ["yes", "Approved", "pill-green"] : said === "no" ? ["no", "Declined", "pill-red"]
     : said ? ["changes", "Wants changes", "pill-yellow"] : st?.step === "with_client" ? ["sent", "Sent, not seen yet", "pill-yellow"] : ["none", "Not seen yet", "pill-neutral"];
   return <span className={`pill ${tone}`} data-client-status={key} title={st?.client ? clientFlagText(st.client) : undefined}>{text}</span>;
