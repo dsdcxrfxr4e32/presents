@@ -315,7 +315,8 @@ function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, on
 
       <div className="mt-auto px-2 sm:px-5 pt-6">
         <div className="grid grid-cols-2 gap-2.5" role="group" aria-label={`What do you think of ${item.title}?`} data-answers>
-          {CLIENT_ANSWERS.map((d) => {
+          {/* Two answers and a note (founder, 24 Dec 2026): a ready-made "cheaper" button is one everyone would press. An older remark still shows where it was given. */}
+          {CLIENT_ANSWERS.filter((d) => d === "yes" || d === "no" || d === decision).map((d) => {
             const on = decision === d;
             return (
               <button key={d} type="button" disabled={locked} aria-pressed={on} onClick={() => onAnswer(item.id, d)}
@@ -326,7 +327,7 @@ function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, on
             );
           })}
         </div>
-        <p className="mt-2 h-4 text-center text-[12px] text-ink-muted">{decision !== "none" ? "Tap it again to take your answer back." : ""}</p>
+        <p className="mt-2 h-4 text-center text-[12px] text-ink-muted">{decision === "no" ? "Add a note below to say why, if you like." : decision !== "none" ? "Tap it again to take your answer back." : ""}</p>
         <Notes btn={btn} notes={notes} onNote={onNote} name={name} onName={onName} onLoadName={onLoadName} locked={locked} />
       </div>
     </article>

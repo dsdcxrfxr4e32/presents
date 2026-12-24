@@ -226,6 +226,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   // And for where a product stands: its price, the client, the order (founder, 24 Dec 2026).
   const [only, setOnly] = useState<{ price: string | null; client: string | null; order: string | null; who: string | null }>({ price: null, client: null, order: null, who: null });
   const [whoFor, setWhoFor] = useState<string | null>(null);
+  const [sayFor, setSayFor] = useState<string | null>(null);
   const pick = (k: "price" | "client" | "order" | "who", v: string | null) => setOnly((o) => ({ ...o, [k]: o[k] === v ? null : v }));
   // An area folds away on a click on its name (founder, 24 Dec 2026); kept on this device per project.
   const FOLD_KEY = `presents.list.folded.${projectId}`;
@@ -289,7 +290,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 8 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 7 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "font-medium px-3 py-2.5 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -446,23 +447,29 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         </span>
       ),
       answer: client?.answer ?? "none",
+      // One pill with one of his five statuses (card pick, 24 Dec 2026). A click shows only those; the pencil sets by hand
+      // what the client said on the phone or in a meeting. "Waiting for feedback" comes by itself when a link is sent.
       client: (
         <>
-          {onAnswer ? (
-            <span className="inline-flex rounded-[10px] border border-hairline bg-surface p-0.5" role="group" aria-label={`What the client said about ${it.title}`}>
-              {(["yes", "no"] as const).map((a) => (
-                <button key={a} type="button" aria-pressed={client?.answer === a} data-client={a} onClick={() => onAnswer(it.linkId, client?.answer === a ? "clear" : a)}
-                  className={`h-8 max-md:h-10 min-w-[44px] max-md:min-w-[64px] px-3 rounded-[8px] text-[13px] font-medium ${client?.answer === a ? (a === "yes" ? "pill-green" : "pill-red") : "text-ink-secondary hover:bg-hover hover:text-ink"}`}>
-                  {a === "yes" ? "Yes" : "No"}
-                </button>
-              ))}
-            </span>
-          ) : client && (client.answer === "yes" || client.answer === "no") ? <span className={`pill ${client.answer === "yes" ? "pill-green" : "pill-red"}`}>{client.answer === "yes" ? "Yes" : "No"}</span> : null}
+          <span className="inline-flex items-center gap-1.5">
+            {sayFor !== it.linkId && <ClientStatus item={it} on={only.client === clientKey(it)} onPick={phone ? undefined : () => pick("client", clientKey(it))} />}
+            {onAnswer && (sayFor === it.linkId ? (
+              <select autoFocus className="h-7 rounded-[8px] border border-hairline bg-surface px-1.5 text-[12.5px] text-ink-secondary" value="" aria-label={`What the client said about ${it.title}`} data-client-set
+                onBlur={() => setSayFor(null)} onChange={(e) => { setSayFor(null); if (e.target.value) onAnswer(it.linkId, e.target.value as ClientAnswer | "clear"); }}>
+                <option value="">The client…</option>
+                <option value="yes">Client approved</option>
+                <option value="price">Wants changes: unsure about the price</option>
+                <option value="cheaper">Wants changes: something cheaper</option>
+                <option value="no">Client declined</option>
+                {client?.via === "studio" && <option value="clear">Take back what we noted</option>}
+              </select>
+            ) : (
+              <button type="button" aria-label="Set what the client said" title="Set what the client said" onClick={() => setSayFor(it.linkId)} data-client-edit
+                className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>
+            ))}
+          </span>
           {client && (client.answer === "price" || client.answer === "cheaper") && (
-            <span className="block mt-1.5"><span className="pill pill-yellow whitespace-nowrap" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span></span>
-          )}
-          {it.standing?.approved && (
-            <span className="block mt-1.5"><span className="pill pill-approved whitespace-nowrap" data-approved><span aria-hidden>✓</span>{client?.answer === "yes" ? "Approved by the client" : "Approved"}</span></span>
+            <span className="block mt-1 text-[12px] text-ink-secondary" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span>
           )}
           {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[11px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
           {mark("client", "what the client said")}
@@ -557,7 +564,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd></>}
                     {more && seeCost && <><dt className={label}>Their price</dt><dd className="num" data-cost>{c.cost}</dd></>}
                     {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
-                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Client status</dt><dd className="py-1"><ClientStatus item={it} /></dd><dt className={label}>Order status</dt><dd className="py-1"><OrderStatus item={it} /></dd><dt className={label}>To be ordered by</dt><dd className="py-1">{c.orderedBy}</dd></>}
+                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Order status</dt><dd className="py-1"><OrderStatus item={it} /></dd><dt className={label}>To be ordered by</dt><dd className="py-1">{c.orderedBy}</dd></>}
                   </dl>
                   {c.tools && <div className="mt-1">{c.tools}</div>}
                 </li>
@@ -604,7 +611,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
                 {more && <ColHead k="type" className={th} widths={widths} onWidth={setWidth}>Type</ColHead>}
-                {more && <><ColHead k="pstatus" className={th} widths={widths} onWidth={setWidth}>Price status</ColHead><ColHead k="cstatus" className={th} widths={widths} onWidth={setWidth}>Client status</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>To be ordered by</ColHead></>}
+                {more && <><ColHead k="pstatus" className={th} widths={widths} onWidth={setWidth}>Price status</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>To be ordered by</ColHead></>}
                 {more && <ColHead k="flags" className={th} widths={widths} onWidth={setWidth}>Flags</ColHead>}
                 {tools && <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
               </tr>
@@ -640,7 +647,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
                     {more && <td className="px-3 py-3.5" style={wide("type")}>{c.type}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("pstatus")}><PriceStatus item={it} on={only.price === priceKey(it)} onPick={() => pick("price", priceKey(it))} /></td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("cstatus")}><ClientStatus item={it} on={only.client === clientKey(it)} onPick={() => pick("client", clientKey(it))} /></td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}><OrderStatus item={it} on={only.order === orderKey(it)} onPick={() => pick("order", orderKey(it))} /></td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap relative" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
                     {more && <td className="px-3 py-3.5 text-[12px] leading-snug min-w-[150px] max-w-[260px]" style={wide("flags")}><Flags item={it} /></td>}

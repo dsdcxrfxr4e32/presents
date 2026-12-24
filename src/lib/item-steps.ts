@@ -19,7 +19,7 @@ export const answerOfKind = (kind: string): ClientAnswer => (kind === "client_ye
 /** As the studio reads it on a product. */
 export const ANSWER_SAID: Record<ClientAnswer, string> = { yes: "yes", price: "likes it, unsure about the price", cheaper: "wants something similar but cheaper", no: "no" };
 /** As the client taps it on their page. */
-export const ANSWER_TAP: Record<ClientAnswer, string> = { yes: "Let\u2019s get this", price: "I like it, but the price", cheaper: "Something similar, cheaper", no: "Not this one" };
+export const ANSWER_TAP: Record<ClientAnswer, string> = { yes: "Yes", price: "I like it, but the price", cheaper: "Something similar, cheaper", no: "No" };
 export const ANSWER_TONE: Record<ClientAnswer, "green" | "yellow" | "red"> = { yes: "green", price: "yellow", cheaper: "yellow", no: "red" };
 
 export type ClientFlag = { answer: ClientAnswer; at: string; via: "link" | "studio"; by: string };

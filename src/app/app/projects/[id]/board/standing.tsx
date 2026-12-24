@@ -37,7 +37,8 @@ export function StepPill({ item }: { item: Item }) {
  * the price, the client, the order. A click on one of them narrows the list to the products that stand the same.
  */
 export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier's price in, no client price", priced: "Priced" } as const;
-export const CLIENT_STATUS = { none: "Not seen yet", sent: "Sent, not seen yet", yes: "Approved by the client", changes: "Wants changes", no: "Declined", approved: "Approved, on the final list" } as const;
+// His five (card pick, 24 Dec 2026), in the order a product moves through them; "approved" is the studio's own step after a yes.
+export const CLIENT_STATUS = { none: "Never asked the client", sent: "Waiting for feedback", yes: "Client approved", changes: "Client wants changes", no: "Client declined", approved: "Approved, on the final list" } as const;
 export type PriceKey = keyof typeof PRICE_STATUS;
 export type ClientKey = keyof typeof CLIENT_STATUS;
 const PRICE_TONE: Record<PriceKey, string> = { none: "pill-neutral", asked: "pill-yellow", cost_in: "pill-yellow", priced: "pill-green" };
@@ -51,7 +52,7 @@ export const priceKey = (item: Item): PriceKey => {
 };
 export const clientKey = (item: Item): ClientKey => {
   const st = item.standing, said = st?.client?.answer ?? null;
-  return st?.approved ? "approved" : said === "yes" ? "yes" : said === "no" ? "no" : said ? "changes" : st?.step === "with_client" ? "sent" : "none";
+  return st?.approved ? "approved" : said === "yes" ? "yes" : said === "no" ? (item.clientNote ? "changes" : "no") : said ? "changes" : st?.step === "with_client" ? "sent" : "none";
 };
 export const orderKey = (item: Item): Tracking => item.standing?.tracking ?? "not_ordered";
 
@@ -68,7 +69,7 @@ export function PriceStatus({ item, on, onPick }: Pick) {
 }
 export function ClientStatus({ item, on, onPick }: Pick) {
   const k = clientKey(item);
-  return <StatusPill className={`pill ${CLIENT_TONE[k]}`} text={k === "approved" ? "Approved" : k === "yes" ? "Approved" : CLIENT_STATUS[k]} check={k === "approved"} on={on} onPick={onPick} attrs={{ "data-client-status": k }}
+  return <StatusPill className={`pill ${CLIENT_TONE[k]}`} text={k === "approved" ? (item.standing?.client?.answer === "yes" ? "Client approved" : "Approved") : CLIENT_STATUS[k]} check={k === "approved"} on={on} onPick={onPick} attrs={{ "data-client-status": k }}
     title={item.standing?.client ? clientFlagText(item.standing.client) : undefined} />;
 }
 export function OrderStatus({ item, on, onPick }: Pick) {
