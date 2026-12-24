@@ -1,4 +1,5 @@
 "use client";
+import { boxOf, px } from "@/lib/ui-scale";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -67,15 +68,15 @@ export function FirstDrop() {
 
   return (
     <div ref={stage} data-first-drop data-dragging-over={over || undefined}
-      className="-m-4 md:-m-8 min-h-[calc(100dvh-3.5rem)] relative bg-canvas grid place-items-center p-6"
+      className="-m-4 md:-m-8 min-h-[calc(100dvh/var(--ui,1)-3.5rem)] relative bg-canvas grid place-items-center p-6"
       style={{ backgroundImage: "radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.4px)", backgroundSize: "22px 22px" }}
       onPointerDownCapture={() => { openAtPress.current = spotRef.current != null; }}
       onClick={(e) => {
         // The click that puts the question away doesn't ask it again somewhere else.
         if (openAtPress.current) { openAtPress.current = false; return; }
         if (starting || (e.target as HTMLElement).closest("button, a, input, form, [data-hint]")) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        setSpot({ x: Math.max(12, Math.min(e.clientX - r.left - 20, r.width - 352)), y: Math.max(12, Math.min(e.clientY - r.top - 22, r.height - 128)) });
+        const r = boxOf(e.currentTarget);
+        setSpot({ x: Math.max(12, Math.min(px(e.clientX) - r.left - 20, r.width - 352)), y: Math.max(12, Math.min(px(e.clientY) - r.top - 22, r.height - 128)) });
       }}
       onDragOver={(e) => { if (carriesSomething(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}

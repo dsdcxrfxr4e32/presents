@@ -1,4 +1,5 @@
 "use client";
+import { boxOf, px } from "@/lib/ui-scale";
 import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
@@ -167,7 +168,7 @@ export function CanvasView({
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       if (e.deltaY === 0) return;
-      const r = el.getBoundingClientRect();
+      const r = boxOf(el);
       const k = e.deltaMode === 1 ? 16 : 1;
       const pinch = e.ctrlKey || e.metaKey;
       if (!pinch) {
@@ -180,7 +181,7 @@ export function CanvasView({
       const by = pinch ? Math.max(-40, Math.min(40, e.deltaY * k)) * 0.006
         : device === "wheel" ? Math.sign(e.deltaY) * WHEEL_STEP
         : Math.max(-80, Math.min(80, e.deltaY * k)) * 0.0025;
-      setCam((c) => (c ? zoomAt(c, e.clientX - r.left, e.clientY - r.top, c.z * Math.exp(-by)) : c));
+      setCam((c) => (c ? zoomAt(c, px(e.clientX) - r.left, px(e.clientY) - r.top, c.z * Math.exp(-by)) : c));
     };
     // Safari reports trackpad pinches as gesture events rather than ctrl + wheel.
     let pinchFrom: Camera | null = null;
@@ -188,8 +189,8 @@ export function CanvasView({
     const onGestureChange = (e: Event) => {
       e.preventDefault();
       const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
-      const r = el.getBoundingClientRect();
-      if (pinchFrom && g.scale) setCam(zoomAt(pinchFrom, (g.clientX ?? r.left + r.width / 2) - r.left, (g.clientY ?? r.top + r.height / 2) - r.top, pinchFrom.z * g.scale));
+      const r = boxOf(el);
+      if (pinchFrom && g.scale) setCam(zoomAt(pinchFrom, (g.clientX != null ? px(g.clientX) : r.left + r.width / 2) - r.left, (g.clientY != null ? px(g.clientY) : r.top + r.height / 2) - r.top, pinchFrom.z * g.scale));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     el.addEventListener("gesturestart", onGestureStart);
@@ -229,7 +230,7 @@ export function CanvasView({
   const hitTarget = (clientX: number, clientY: number): Target => {
     const el = viewport.current;
     if (!el || !cam) return null;
-    const r = el.getBoundingClientRect();
+    const r = boxOf(el);
     if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
     const w = toWorld(cam, clientX - r.left, clientY - r.top);
     for (let i = zones.length - 1; i >= 0; i--) {
@@ -254,7 +255,7 @@ export function CanvasView({
     const el = viewport.current;
     if (!el) return;
     const inViewport = el.contains(t);
-    const r = el.getBoundingClientRect();
+    const r = boxOf(el);
     const tile = t.closest<HTMLElement>("[data-tile]");
     const looseEl = t.closest<HTMLElement>("[data-loose]");
     const resize = t.closest<HTMLElement>("[data-resize]");
@@ -264,28 +265,28 @@ export function CanvasView({
     let g: Gesture | null = null;
 
     if (e.button === 1 || space.current) {
-      if (inViewport) g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam };
+      if (inViewport) g = { kind: "pan", sx: px(e.clientX), sy: px(e.clientY), cam };
     } else if (can.edit && resize && frame) {
       const rect = frameRect(frame);
-      g = { kind: "resize", id: frame.id, sx: e.clientX, sy: e.clientY, start: { ...frame, w: rect.w, h: rect.h }, n: rect.pos.size, edge: resize.dataset.resize || "se" };
+      g = { kind: "resize", id: frame.id, sx: px(e.clientX), sy: px(e.clientY), start: { ...frame, w: rect.w, h: rect.h }, n: rect.pos.size, edge: resize.dataset.resize || "se" };
       setZones((zs) => zs.map((z) => (z.id === frame.id ? { ...z, w: rect.w, h: rect.h } : z)));
     } else if (can.edit && looseEl) {
       const at = loosePos.get(looseEl.dataset.link ?? "");
-      const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
-      if (at) g = { kind: "card", linkId: looseEl.dataset.link ?? "", from: null, sx: e.clientX, sy: e.clientY, grab: { x: w.x - at.x, y: w.y - at.y }, active: false, lastX: e.clientX, tilt: 0 };
+      const w = toWorld(cam, px(e.clientX) - r.left, px(e.clientY) - r.top);
+      if (at) g = { kind: "card", linkId: looseEl.dataset.link ?? "", from: null, sx: px(e.clientX), sy: px(e.clientY), grab: { x: w.x - at.x, y: w.y - at.y }, active: false, lastX: px(e.clientX), tilt: 0 };
     } else if ((can.edit || onToggle) && tile && frame) {
       const at = frameRect(frame).pos.get(tile.dataset.placement ?? "");
       if (at) {
-        const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
+        const w = toWorld(cam, px(e.clientX) - r.left, px(e.clientY) - r.top);
         g = {
           kind: "card", linkId: tile.dataset.link ?? "", from: { zoneId: frame.id, placementId: tile.dataset.placement ?? "" },
-          sx: e.clientX, sy: e.clientY, grab: { x: w.x - frame.x - at.x, y: w.y - frame.y - at.y }, active: false, lastX: e.clientX, tilt: 0,
+          sx: px(e.clientX), sy: px(e.clientY), grab: { x: w.x - frame.x - at.x, y: w.y - frame.y - at.y }, active: false, lastX: px(e.clientX), tilt: 0,
         };
       }
     } else if (can.edit && header && frame) {
-      g = { kind: "frame", id: frame.id, sx: e.clientX, sy: e.clientY, start: frame, moved: false, onName: Boolean(t.closest("[data-area-title]")) };
+      g = { kind: "frame", id: frame.id, sx: px(e.clientX), sy: px(e.clientY), start: frame, moved: false, onName: Boolean(t.closest("[data-area-title]")) };
     } else if (inViewport && !tile && !looseEl) {
-      g = { kind: "pan", sx: e.clientX, sy: e.clientY, cam, spot: e.button === 0 && !header && !resize ? { zoneId: frame?.id ?? null } : undefined };
+      g = { kind: "pan", sx: px(e.clientX), sy: px(e.clientY), cam, spot: e.button === 0 && !header && !resize ? { zoneId: frame?.id ?? null } : undefined };
     }
     if (!g) return;
     gesture.current = g;
@@ -299,7 +300,7 @@ export function CanvasView({
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
     if (!g || !cam) return;
-    const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
+    const dx = px(e.clientX) - g.sx, dy = px(e.clientY) - g.sy;
     if (g.kind === "pan") {
       setCam({ ...g.cam, x: g.cam.x + dx, y: g.cam.y + dy });
     } else if (g.kind === "frame") {
@@ -333,10 +334,10 @@ export function CanvasView({
         if (!can.edit || Math.hypot(dx, dy) < 4) return;
         g.active = true;
         e.currentTarget.setPointerCapture(e.pointerId);
-        setDragging({ linkId: g.linkId, placementId: g.from?.placementId ?? null, zoneId: g.from?.zoneId ?? null, grab: g.grab, start: { x: e.clientX, y: e.clientY } });
+        setDragging({ linkId: g.linkId, placementId: g.from?.placementId ?? null, zoneId: g.from?.zoneId ?? null, grab: g.grab, start: { x: px(e.clientX), y: px(e.clientY) } });
       }
-      moveGhost(e.clientX, e.clientY, g);
-      const target = hitTarget(e.clientX, e.clientY);
+      moveGhost(px(e.clientX), px(e.clientY), g);
+      const target = hitTarget(px(e.clientX), px(e.clientY));
       if (!sameTarget(target, dropRef.current)) { dropRef.current = target; setDrop(target); }
       const copy = e.altKey && g.from != null;
       setCopyHint((was) => (was === copy ? was : copy));
@@ -356,17 +357,17 @@ export function CanvasView({
       return;
     }
     if (g.kind === "pan") {
-      if (g.spot && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 4) onBackgroundClick?.(e.clientX, e.clientY, g.spot.zoneId);
+      if (g.spot && Math.hypot(px(e.clientX) - g.sx, px(e.clientY) - g.sy) < 4) onBackgroundClick?.(px(e.clientX), px(e.clientY), g.spot.zoneId);
       return;
     }
     // A click that never became a drag chooses the product, or lets it go. One in no area takes no part in that.
     if (!g.active) { if (e.button === 0 && g.from) onToggle?.(g.linkId); return; }
-    const target = hitTarget(e.clientX, e.clientY);
+    const target = hitTarget(px(e.clientX), px(e.clientY));
     setDragging(null); setDrop(null); dropRef.current = null; setCopyHint(false);
     const el = viewport.current;
     if (!target || !el) return; // let go outside the canvas: it goes back where it was
-    const r = el.getBoundingClientRect();
-    const w = toWorld(cam, e.clientX - r.left, e.clientY - r.top);
+    const r = boxOf(el);
+    const w = toWorld(cam, px(e.clientX) - r.left, px(e.clientY) - r.top);
     if (target.kind === "canvas") {
       // On the bare canvas it sits alone, where it was dropped, on the dotted grid.
       const at = { x: snap(w.x - g.grab.x), y: snap(w.y - g.grab.y) };
@@ -395,7 +396,7 @@ export function CanvasView({
       onDragOver={(e) => {
         if (!can.addProduct || !carriesSomething(e.dataTransfer)) return;
         e.preventDefault();
-        const t = can.edit ? hitTarget(e.clientX, e.clientY) : null;
+        const t = can.edit ? hitTarget(px(e.clientX), px(e.clientY)) : null;
         const next = t?.kind === "frame" ? t : null;
         if (next?.id !== (drop?.kind === "frame" ? drop.id : undefined)) setDrop(next);
       }}
@@ -404,7 +405,7 @@ export function CanvasView({
         if (!can.addProduct || !carriesSomething(e.dataTransfer)) return;
         e.preventDefault();
         e.stopPropagation();
-        const t = can.edit ? hitTarget(e.clientX, e.clientY) : null;
+        const t = can.edit ? hitTarget(px(e.clientX), px(e.clientY)) : null;
         setDrop(null);
         onExternalDrop(e.dataTransfer, t?.kind === "frame" ? t.id : null);
       }}>

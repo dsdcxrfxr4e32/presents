@@ -135,7 +135,7 @@ export function Modal({ label, onClose, children, wide = false }: { label: strin
   return (
     <dialog ref={ref} aria-label={label} data-no-gesture onClose={onClose} onCancel={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className={`m-auto rounded-[20px] bg-surface text-ink border border-hairline shadow-lift p-0 backdrop:bg-black/30 ${wide ? "w-[min(680px,calc(100vw-2rem))]" : "w-[min(440px,calc(100vw-2rem))]"}`}>
+      className={`m-auto rounded-[20px] bg-surface text-ink border border-hairline shadow-lift p-0 backdrop:bg-black/30 ${wide ? "w-[min(680px,calc(100vw/var(--ui,1)-2rem))]" : "w-[min(440px,calc(100vw/var(--ui,1)-2rem))]"}`}>
       <div className="p-6">{children}</div>
     </dialog>
   );

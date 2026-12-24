@@ -1,4 +1,5 @@
 "use client";
+import { boxOf } from "@/lib/ui-scale";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -751,8 +752,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const onBackgroundClick = useCallback((x: number, y: number, zoneId: string | null) => {
     // The click that puts the question away doesn't ask it again somewhere else.
     if (openAtPress.current) { openAtPress.current = false; return; }
-    const r = stage.current?.getBoundingClientRect();
-    const v = viewport.current?.getBoundingClientRect();
+    const r = stage.current ? boxOf(stage.current) : null;
+    const v = viewport.current ? boxOf(viewport.current) : null;
     const c = camRef.current;
     if (!r) return;
     setSpot({
@@ -852,7 +853,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const [fitSignal, setFitSignal] = useState(0);
 
   return (
-    <div className="-m-4 md:-m-8 h-[calc(100dvh-3.5rem)] flex flex-col bg-canvas" data-board data-dragging-over={over || undefined}
+    <div className="-m-4 md:-m-8 h-[calc(100dvh/var(--ui,1)-3.5rem)] flex flex-col bg-canvas" data-board data-dragging-over={over || undefined}
       onDragOver={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); onExternalDrop(e.dataTransfer, (e.target as HTMLElement).closest?.("[data-zone]")?.getAttribute("data-zone") ?? null); } }}>

@@ -121,7 +121,7 @@ export function ImportDialog({ projectId, file, can, onClose, onDone }: {
 
   return (
     <dialog ref={ref} aria-label="Bring in a sheet" data-no-gesture data-import onClose={close} onCancel={(e) => { if (busy) e.preventDefault(); else close(); }}
-      className="m-auto outline-none rounded-[20px] bg-surface text-ink border border-hairline shadow-lift p-0 backdrop:bg-black/30 w-[min(980px,calc(100vw-2rem))] max-h-[calc(100vh-2rem)]">
+      className="m-auto outline-none rounded-[20px] bg-surface text-ink border border-hairline shadow-lift p-0 backdrop:bg-black/30 w-[min(980px,calc(100vw/var(--ui,1)-2rem))] max-h-[calc(100vh/var(--ui,1)-2rem)]">
       <div className="p-6">
         {outcome ? (
           <div data-import-done>
@@ -165,7 +165,7 @@ export function ImportDialog({ projectId, file, can, onClose, onDone }: {
               </div>
             )}
             <p className="mt-4 text-[12px] text-ink-muted">This is what each column of your sheet becomes. Change any that is wrong; a column you leave out stays in your file.</p>
-            <div className="mt-2 overflow-auto rounded-[12px] border border-hairline max-h-[46vh]">
+            <div className="mt-2 overflow-auto rounded-[12px] border border-hairline max-h-[calc(46vh/var(--ui,1))]">
               <table className="text-[13px] border-collapse" data-import-columns>
                 <thead className="bg-subtle sticky top-0 z-10">
                   <tr>
