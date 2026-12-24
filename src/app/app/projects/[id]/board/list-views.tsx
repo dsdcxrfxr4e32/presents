@@ -516,12 +516,12 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             ? <EditCell {...cell(it, "price")} label="Client price" value={it.clientPrice ? String(Number(it.clientPrice)) : ""} align={side} numeric placeholder="Add">{it.clientPrice ? `${rough ? "≈ " : ""}${formatMoney(it.clientPrice, it.currency)}` : null}</EditCell>
             : <span className="block py-1">{it.clientPrice ? formatMoney(it.clientPrice, it.currency) : <span className="text-ink-muted">Not set</span>}</span>}
           {it.clientPrice && qty !== 1 && <span className="block text-[11px] text-ink-muted" data-line-total>{formatMoney(String(Number(it.clientPrice) * qty), it.currency)} for {qty}</span>}
-          {it.clientPrice && onEdit && (
-            // One tap: a real price, a rough one give or take 10%, then 20%. Another margin is typed with the price, as in "900 ±15".
-            <button type="button" data-rough={rough ?? "real"} onClick={() => void onEdit(it.linkId, "rough", !rough ? "10" : rough === 10 ? "20" : "")}
-              title={rough ? `A rough estimate, give or take ${rough}%. The client sees it as rough too. Tap to change.` : "Tap if this price is a rough estimate. For another margin, type it with the price, such as 900 ±15."}
-              className={`mt-0.5 inline-flex items-center h-[22px] max-md:h-7 px-2 rounded-full text-[11px] ${rough ? "pill-yellow font-medium" : "whitespace-nowrap text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:text-ink hover:bg-hover"}`}>
-              {rough ? `rough, ±${rough}%` : "Mark as a rough estimate"}
+          {it.clientPrice && rough && onEdit && (
+            // A rough price is typed, as in "900 ±15" (founder, 24 Dec 2026: no button to mark one). A tap here makes it a real price.
+            <button type="button" data-rough={rough} onClick={() => void onEdit(it.linkId, "rough", "")}
+              title={`A rough estimate, give or take ${rough}%. The client sees it as rough too. Click when it is the real price.`}
+              className="mt-0.5 inline-flex items-center h-[22px] max-md:h-7 px-2 rounded-full text-[11px] pill-yellow font-medium">
+              rough, ±{rough}%
             </button>
           )}
           {it.clientPrice && !onEdit && rough && <span className="block text-[11px] text-ink-muted">rough, ±{rough}%</span>}
