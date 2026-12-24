@@ -114,6 +114,45 @@ const WIDTHS_KEY = "presents.list.widths";
 const WHO_ORDERS: Record<string, string> = { studio: "Studio", client: "Client", contractor: "Contractor" };
 
 /** A column heading whose right edge is dragged to set the column's width; a double click gives the width back to the list. */
+/** Which choice of the pencil's menu a client status stands for. */
+const SAID_OF: Record<string, string> = { none: "never", sent: "asked", yes: "yes", approved: "yes", changes: "price", no: "no" };
+
+/**
+ * A small menu of our own under a pill (founder, 24 Dec 2026): a click on a line saves it, and Escape or a click
+ * elsewhere puts it away and leaves things as they were. The one in force carries a check.
+ */
+function PickMenu({ label, name, options, current, onPick, onClose }: {
+  label: string; name: string; options: [string, string][]; current: string | null; onPick: (v: string) => void; onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const done = useRef(onClose); done.current = onClose;
+  // Fixed to the screen under its cell, so the table's own scrolling never cuts it; it opens upwards near the foot of the page.
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  useEffect(() => {
+    const el = box.current, by = el?.parentElement?.getBoundingClientRect();
+    if (!el || !by) return;
+    const h = el.offsetHeight, w = el.offsetWidth;
+    setAt({ left: Math.max(8, Math.min(by.left, window.innerWidth - w - 8)), top: by.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, by.top - 4 - h) : by.bottom + 4 });
+    const onClose = () => done.current();
+    window.addEventListener("scroll", onClose, true);
+    const away = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", key, true);
+    box.current?.querySelector<HTMLButtonElement>("[aria-checked='true'], button")?.focus({ preventScroll: true });
+    return () => { window.removeEventListener("scroll", onClose, true); document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); };
+  }, []);
+  return (
+    <div ref={box} role="menu" aria-label={label} {...{ [`data-${name}`]: "" }} style={at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: "hidden" }} className="fixed z-50 min-w-[190px] rounded-[12px] border border-hairline bg-surface shadow-lift p-1 text-left whitespace-nowrap">
+      {options.map(([v, l]) => (
+        <button key={v} type="button" role="menuitemradio" aria-checked={current === v} data-value={v} onClick={() => onPick(v)}
+          className={`w-full flex items-center justify-between gap-4 rounded-[8px] px-2.5 py-1.5 text-[13px] hover:bg-hover focus:bg-hover focus:outline-none ${current === v ? "text-ink font-medium" : "text-ink-secondary"}`}>
+          <span>{l}</span>{current === v && <span aria-hidden>✓</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ColHead({ k, className, right = false, widths, onWidth, children }: {
   k: string; className: string; right?: boolean; widths: Record<string, number>; onWidth: (k: string, w: number | null) => void; children: React.ReactNode;
 }) {
@@ -441,20 +480,17 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       // Who places the order (founder, 24 Dec 2026): a click on the pill shows only those; the pencil, or the empty cell, sets it.
       orderedBy: (
         <span className="inline-flex items-center gap-1.5">
-          {it.orderedBy && WHO_ORDERS[it.orderedBy] && whoFor !== it.linkId && (
+          {it.orderedBy && WHO_ORDERS[it.orderedBy] && (
             <button type="button" className={`pill ${only.who === it.orderedBy ? "pill-on" : "pill-neutral hover:bg-hover"}`} aria-pressed={only.who === it.orderedBy} data-who-pill={it.orderedBy}
               title={only.who === it.orderedBy ? "Show every product again" : `Show only: ${WHO_ORDERS[it.orderedBy]}`} onClick={() => pick("who", it.orderedBy!)}>{WHO_ORDERS[it.orderedBy]}</button>
           )}
-          {onEdit && (whoFor === it.linkId || !it.orderedBy ? (
-            <select autoFocus={whoFor === it.linkId} className="h-7 rounded-[8px] border border-hairline bg-surface px-1.5 text-[12.5px] text-ink-secondary" value={it.orderedBy ?? ""} aria-label={`Who orders ${it.title}`} data-who-select
-              onBlur={() => setWhoFor(null)} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setWhoFor(null); } }} onChange={(e) => { setWhoFor(null); void onEdit(it.linkId, "orderedBy", e.target.value); }}>
-              <option value="">Choose</option>
-              {Object.entries(WHO_ORDERS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          ) : (
+          {onEdit && !it.orderedBy && <button type="button" className="h-7 px-2 rounded-[8px] border border-hairline bg-surface text-[12.5px] text-ink-secondary hover:bg-hover" onClick={() => setWhoFor(it.linkId)} data-who-choose>Choose</button>}
+          {onEdit && it.orderedBy && (
             <button type="button" aria-label="Change who orders" title="Change who orders" onClick={() => setWhoFor(it.linkId)} data-who-edit
               className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink">✎</button>
-          ))}
+          )}
+          {onEdit && whoFor === it.linkId && <PickMenu label={`Who orders ${it.title}`} name="who-select" current={it.orderedBy ?? null} options={Object.entries(WHO_ORDERS)}
+            onClose={() => setWhoFor(null)} onPick={(v) => { setWhoFor(null); void onEdit(it.linkId, "orderedBy", v); }} />}
           {!onEdit && !it.orderedBy && <span className="text-ink-muted">Not set</span>}
         </span>
       ),
@@ -463,22 +499,15 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       // what the client said on the phone or in a meeting. "Waiting for feedback" comes by itself when a link is sent.
       client: (
         <>
-          <span className="inline-flex items-center gap-1.5">
-            {sayFor !== it.linkId && <ClientStatus item={it} on={only.client === clientKey(it)} onPick={phone ? undefined : () => pick("client", clientKey(it))} />}
-            {onAnswer && (sayFor === it.linkId ? (
-              <select autoFocus className="h-7 rounded-[8px] border border-hairline bg-surface px-1.5 text-[12.5px] text-ink-secondary" value="" aria-label={`What the client said about ${it.title}`} data-client-set
-                onBlur={() => setSayFor(null)} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setSayFor(null); } }} onChange={(e) => { setSayFor(null); if (e.target.value) onAnswer(it.linkId, e.target.value as ClientAnswer | "clear" | "asked" | "never"); }}>
-                <option value="">Set to…</option>
-                <option value="never">Never asked the client</option>
-                <option value="asked">Waiting for feedback</option>
-                <option value="yes">Approved</option>
-                <option value="price">Wants changes</option>
-                <option value="no">Rejected</option>
-              </select>
-            ) : (
+          <span className="relative inline-flex items-center gap-1.5">
+            <ClientStatus item={it} on={only.client === clientKey(it)} onPick={phone ? undefined : () => pick("client", clientKey(it))} />
+            {onAnswer && (
               <button type="button" aria-label="Set what the client said" title="Set what the client said" onClick={() => setSayFor(it.linkId)} data-client-edit
                 className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>
-            ))}
+            )}
+            {onAnswer && sayFor === it.linkId && <PickMenu label={`What the client said about ${it.title}`} name="client-set" current={SAID_OF[clientKey(it)] ?? null}
+              options={[["never", "Never asked the client"], ["asked", "Waiting for feedback"], ["yes", "Approved"], ["price", "Wants changes"], ["no", "Rejected"]]}
+              onClose={() => setSayFor(null)} onPick={(v) => { setSayFor(null); onAnswer(it.linkId, v as ClientAnswer | "asked" | "never"); }} />}
           </span>
           {client && client.via === "link" && (client.answer === "price" || client.answer === "cheaper") && (
             <span className="block mt-1 text-[12px] text-ink-secondary" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span>
