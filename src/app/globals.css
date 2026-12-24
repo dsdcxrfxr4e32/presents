@@ -93,6 +93,10 @@ html, body {
 .pill-on { background: var(--ink-primary); color: var(--bg-surface); }
 .pill-approved::before, .pill-waiting::before, .pill-rejected::before, .pill-on::before { display: none; }
 
+/* The project's list is read at arm's length on a big screen (founder, 24 Dec 2026: "barely legible"): larger pills and no pale grey text. */
+.list-table { --ink-muted: var(--ink-secondary); --color-ink-muted: var(--ink-secondary); }
+.list-table .pill { height: 26px; padding: 0 10px; font-size: 14px; }
+
 /* Tactile primary button (spec 6.3). */
 .btn-primary {
   position: relative;
