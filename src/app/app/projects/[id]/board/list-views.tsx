@@ -447,7 +447,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           )}
           {onEdit && (whoFor === it.linkId || !it.orderedBy ? (
             <select autoFocus={whoFor === it.linkId} className="h-7 rounded-[8px] border border-hairline bg-surface px-1.5 text-[12.5px] text-ink-secondary" value={it.orderedBy ?? ""} aria-label={`Who orders ${it.title}`} data-who-select
-              onBlur={() => setWhoFor(null)} onChange={(e) => { setWhoFor(null); void onEdit(it.linkId, "orderedBy", e.target.value); }}>
+              onBlur={() => setWhoFor(null)} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setWhoFor(null); } }} onChange={(e) => { setWhoFor(null); void onEdit(it.linkId, "orderedBy", e.target.value); }}>
               <option value="">Choose</option>
               {Object.entries(WHO_ORDERS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
@@ -467,7 +467,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             {sayFor !== it.linkId && <ClientStatus item={it} on={only.client === clientKey(it)} onPick={phone ? undefined : () => pick("client", clientKey(it))} />}
             {onAnswer && (sayFor === it.linkId ? (
               <select autoFocus className="h-7 rounded-[8px] border border-hairline bg-surface px-1.5 text-[12.5px] text-ink-secondary" value="" aria-label={`What the client said about ${it.title}`} data-client-set
-                onBlur={() => setSayFor(null)} onChange={(e) => { setSayFor(null); if (e.target.value) onAnswer(it.linkId, e.target.value as ClientAnswer | "clear" | "asked" | "never"); }}>
+                onBlur={() => setSayFor(null)} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setSayFor(null); } }} onChange={(e) => { setSayFor(null); if (e.target.value) onAnswer(it.linkId, e.target.value as ClientAnswer | "clear" | "asked" | "never"); }}>
                 <option value="">Set to…</option>
                 <option value="never">Never asked the client</option>
                 <option value="asked">Waiting for feedback</option>
