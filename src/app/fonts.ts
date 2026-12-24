@@ -10,6 +10,8 @@ export const displaySerif = localFont({
   ],
   variable: "--font-display",
   display: "swap",
+  // No stand-in font of the system between the two: it has Greek letters of its own and would take them all.
+  adjustFontFallback: false,
 });
 
 /** Greek glyphs for the same headings: the browser falls back to this for Greek text. SIL OFL. */
@@ -17,4 +19,5 @@ export const displayGreek = localFont({
   src: [{ path: "./fonts/gfs-didot-greek-400-normal.woff2", weight: "400", style: "normal" }],
   variable: "--font-display-greek",
   display: "swap",
+  adjustFontFallback: false,
 });

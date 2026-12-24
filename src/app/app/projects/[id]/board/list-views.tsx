@@ -197,7 +197,7 @@ function QtyPop({ title, value, onSave, onClose }: { title: string; value: numbe
 }
 
 /** The least a column takes, so the headings keep their places when every area is folded away. */
-const COL_MIN: Record<string, number> = { product: 390, area: 145, quantity: 95, supplier: 175, shop: 115, quote: 205, cost: 130, price: 135, profit: 105, notes: 170, client: 215, ready: 155, ostatus: 165, orderedby: 145 };
+const COL_MIN: Record<string, number> = { product: 390, area: 145, quantity: 95, supplier: 175, shop: 115, quote: 205, cost: 130, price: 135, profit: 105, notes: 190, client: 215, ready: 160, ostatus: 165, orderedby: 170 };
 
 function ColHead({ k, className, right = false, widths, onWidth, children }: {
   k: string; className: string; right?: boolean; widths: Record<string, number>; onWidth: (k: string, w: number | null) => void; children: React.ReactNode;
@@ -427,7 +427,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     setAddBusy(false);
   };
   const cols = 6 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
-  const th = "font-semibold px-3 py-3.5 whitespace-nowrap";
+  const th = "font-display text-[21px] leading-[1.1] tracking-normal font-semibold px-3 py-3 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
   useEffect(() => { try { const w = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "{}"); if (w && typeof w === "object") setWidths(w); } catch {} }, []);
