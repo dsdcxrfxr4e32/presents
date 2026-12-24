@@ -1,11 +1,23 @@
 import "server-only";
-import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { leadText } from "./boq";
 import type { Tracking } from "./tracking";
-import { answerOfKind, stepOf, type Standing } from "./item-steps";
+import { answerOfKind, stepOf, type QuoteFlag, type Standing } from "./item-steps";
 
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
+
+const latestDay = (rows: { linkId: string; at: Date | null }[], linkId: string) =>
+  rows.filter((r) => r.linkId === linkId && r.at).map((r) => r.at!.toISOString().slice(0, 10)).sort().at(-1) ?? null;
+const later = (a: string | null, b: string | null) => (a && b ? (a > b ? a : b) : a ?? b);
+/** What presents recorded and what the studio noted by hand, whichever is newer. Asking again after a quote came reads "Asked" again. */
+function quoteOf(appAsked: string | null, handAsked: string | null, appReceived: string | null, handReceived: string | null): QuoteFlag {
+  const askedOn = later(appAsked, handAsked), receivedOn = later(appReceived, handReceived);
+  return {
+    state: receivedOn && (!askedOn || receivedOn >= askedOn) ? "received" : askedOn ? "asked" : "none",
+    askedOn, receivedOn, appAsked: !!askedOn && askedOn === appAsked, appReceived: !!receivedOn && receivedOn === appReceived,
+  };
+}
 
 /**
  * Where each product of a project stands by itself (founder, 22 Dec 2026: everything moves product by product).
@@ -21,6 +33,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     id: L.id, status: L.linkStatus, tracking: L.trackingStatus, clientPrice: L.snapshotClientPrice, tradePrice: L.snapshotTradePrice,
     currency: L.currency, leadText: L.leadTimeText, leadDays: L.leadTimeDays, activeLine: L.activeQuoteLineId,
     formula: L.pricingFormulaType, formulaValue: L.pricingFormulaValue, askedAt: L.clientAskedAt,
+    quoteAskedOn: L.quoteAskedOn, quoteReceivedOn: L.quoteReceivedOn,
   }).from(L).where(and(eq(L.projectId, projectId), inArray(L.id, linkIds)));
 
   // Confirmed prices from suppliers, newest first. The one in use is the product's active quote line.
@@ -33,6 +46,10 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
   const R = schema.rfqs, ri = schema.rfqItems;
   const asked = await tx.select({ linkId: ri.projectLinkId, at: R.sentAt }).from(ri).innerJoin(R, eq(R.id, ri.rfqId))
     .where(and(eq(R.projectId, projectId), inArray(R.status, ["sent", "replied"]), inArray(ri.projectLinkId, linkIds)));
+
+  // Every quote that came in through presents, also one still being checked: the day it arrived is what counts here.
+  const came = await tx.select({ linkId: ql.projectLinkId, at: q.createdAt }).from(ql).innerJoin(q, eq(q.id, ql.quoteId))
+    .where(and(eq(q.projectId, projectId), ne(q.status, "rejected"), inArray(ql.projectLinkId, linkIds)));
 
   const F = schema.itemFlags;
   const flags = await tx.select({ linkId: F.projectLinkId, kind: F.kind, via: F.via, by: F.actorLabel, at: F.createdAt })
@@ -51,13 +68,14 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     const lastShown = shown.filter((x) => x.linkId === l.id).map((x) => x.at.getTime()).sort((a, b) => b - a)[0];
     const hasCost = Boolean(inUse) || l.tradePrice != null;
     const client = flag ? { answer: answerOfKind(flag.kind), at: flag.at.toISOString(), via: flag.via as "link" | "studio", by: flag.by } : null;
+    const quote = quoteOf(latestDay(asked, l.id), l.quoteAskedOn, latestDay(came, l.id), l.quoteReceivedOn);
     const step = stepOf({
       tracking: l.tracking as Tracking, approved: l.status === "approved", client: client?.answer ?? null,
       withClient: (lastShown !== undefined && (!flag || lastShown > flag.at.getTime())) || (l.askedAt != null && (!flag || l.askedAt.getTime() > flag.at.getTime())),
-      priced: l.clientPrice != null, hasCost, asked: asked.some((a) => a.linkId === l.id),
+      priced: l.clientPrice != null, hasCost, asked: quote.state === "asked",
     });
     out.set(l.id, {
-      step, approved: l.status === "approved", tracking: l.tracking as Tracking, client,
+      step, approved: l.status === "approved", tracking: l.tracking as Tracking, client, quote,
       supplier: inUse
         ? { name: inUse.supplier, price: opts.seeCost ? inUse.price : null, currency: inUse.currency, lead: leadText(inUse.leadText, inUse.leadDays), answers: new Set(mine.map((p) => p.supplierId)).size }
         : null,

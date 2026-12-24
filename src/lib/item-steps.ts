@@ -25,12 +25,16 @@ export const ANSWER_TONE: Record<ClientAnswer, "green" | "yellow" | "red"> = { y
 export type ClientFlag = { answer: ClientAnswer; at: string; via: "link" | "studio"; by: string };
 export type SupplierFlag = { name: string; price: string | null; currency: string; lead: string | null; answers: number };
 
+/** The supplier's quote for a product: asked for or not, in or not, and the day of each. `appAsked` and `appReceived`: that day was recorded by presents itself, so it is not changed by hand. */
+export type QuoteFlag = { state: "none" | "asked" | "received"; askedOn: string | null; receivedOn: string | null; appAsked: boolean; appReceived: boolean };
+
 export type Standing = {
   step: Step; approved: boolean; tracking: Tracking;
   /** The newest answer from the client, whoever recorded it. A flag only: the studio decides what follows. */
   client: ClientFlag | null;
   /** The supplier's price in use (or the newest one), with how many suppliers have answered. */
   supplier: SupplierFlag | null;
+  quote: QuoteFlag;
   /** What the studio pays per unit, when the person may see supplier prices. */
   cost: string | null;
   clientPrice: string | null; currency: string;

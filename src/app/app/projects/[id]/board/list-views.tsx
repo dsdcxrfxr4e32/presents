@@ -7,7 +7,7 @@ import { AltButton } from "./alt-button";
 import { formatMoney } from "@/lib/money";
 import { TILE_W, type Frame, type Item, type Placement } from "@/lib/board-geometry";
 import { TileFace } from "./canvas-view";
-import { CLIENT_STATUS, ClientStatus, OrderStatus, PRICE_STATUS, PriceStatus, clientKey, orderKey, priceKey } from "./standing";
+import { CLIENT_STATUS, ClientStatus, OrderStatus, PRICE_STATUS, PriceStatus, QUOTE_STATUS, QuoteStatus, clientKey, orderKey, priceKey, quoteKey } from "./standing";
 import { TRACKING_LABEL } from "@/lib/tracking-labels";
 import type { RowField } from "./select-actions";
 import type { ClientAnswer } from "@/lib/item-steps";
@@ -183,6 +183,30 @@ function ColHead({ k, className, right = false, widths, onWidth, children }: {
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(iso));
 
+/** Today where she is, not in UTC. */
+const todayHere = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
+
+/** A day under a pill: a click opens the calendar to set another. A picked day saves by itself, Escape leaves it. */
+function DayCell({ value, label, onSave }: { value: string; label: string; onSave: (d: string) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const open = text != null;
+  useEffect(() => { if (open) { box.current?.focus(); try { box.current?.showPicker(); } catch { /* typed instead */ } } }, [open]);
+  // A day picked in the calendar saves by itself a moment later; typing the parts one by one has time to finish.
+  const later = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (text == null || text === value || !/^20\d{2}-\d{2}-\d{2}$/.test(text)) return;
+    const t = window.setTimeout(() => later.current(), 900);
+    return () => window.clearTimeout(t);
+  }, [text, value]);
+  const save = () => { setText(null); if (text && /^20\d{2}-\d{2}-\d{2}$/.test(text) && text !== value) onSave(text); };
+  later.current = save;
+  if (text == null) return <button type="button" className="underline decoration-dotted underline-offset-2 hover:text-ink" title="Change the day" aria-label={`${label}: ${day(value)}. Click to change`} onClick={() => setText(value)} data-day>{day(value)}</button>;
+  return <input ref={box} type="date" value={text} max={todayHere()} aria-label={label} onChange={(e) => setText(e.target.value)} onBlur={save} data-day-input
+    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setText(null); } }}
+    className="h-7 rounded-[8px] border border-strong bg-surface px-1.5 text-[12px] text-ink" />;
+}
+
 /**
  * One cell of the list, typed over like a cell in a sheet: click, type, Enter. Enter goes down, Tab goes across,
  * Escape leaves it as it was. The row shows what was typed while it is being saved.
@@ -268,10 +292,11 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const [onlyArea, setOnlyArea] = useState<string | null>(null);
   const areaShown = onlyArea && zones.some((z) => z.id === onlyArea) ? onlyArea : null;
   // And for where a product stands: its price, the client, the order (founder, 24 Dec 2026).
-  const [only, setOnly] = useState<{ price: string | null; client: string | null; order: string | null; who: string | null }>({ price: null, client: null, order: null, who: null });
+  const [only, setOnly] = useState<{ price: string | null; client: string | null; order: string | null; who: string | null; quote: string | null }>({ price: null, client: null, order: null, who: null, quote: null });
+  const [quoteFor, setQuoteFor] = useState<string | null>(null);
   const [whoFor, setWhoFor] = useState<string | null>(null);
   const [sayFor, setSayFor] = useState<string | null>(null);
-  const pick = (k: "price" | "client" | "order" | "who", v: string | null) => setOnly((o) => ({ ...o, [k]: o[k] === v ? null : v }));
+  const pick = (k: "price" | "client" | "order" | "who" | "quote", v: string | null) => setOnly((o) => ({ ...o, [k]: o[k] === v ? null : v }));
   // An area folds away on a click on its name (founder, 24 Dec 2026); kept on this device per project.
   const FOLD_KEY = `presents.list.folded.${projectId}`;
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
@@ -282,10 +307,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     try { localStorage.setItem(FOLD_KEY, JSON.stringify([...next])); } catch {}
     return next;
   });
-  const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who);
-  const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null }); };
+  const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who || only.quote);
+  const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null, quote: null }); };
   const items = useMemo(() => unsorted.filter((it) => (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
-    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
+    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who) && (!only.quote || quoteKey(it) === only.quote)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
   // The list is grouped per area, per type or per supplier (founder, 24 Dec 2026); the choice is kept on this device.
   const [groupBy, setGroupBy] = useState<"area" | "type" | "supplier">("area");
   useEffect(() => { try { const g = localStorage.getItem("presents.list.groupby"); if (g === "type" || g === "supplier") setGroupBy(g); } catch {} }, []);
@@ -346,7 +371,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 4 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 5 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "font-medium px-3 py-2.5 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -453,6 +478,33 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       ) : onEdit
         ? <EditCell {...cell(it, "supplier")} label="Supplier" value={it.supplierName ?? ""} listId="list-suppliers" placeholder="Add">{it.supplierName}</EditCell>
         : <span className="block py-1">{it.supplierName ?? <span className="text-ink-muted">Not set</span>}</span>,
+      // Whether the supplier was asked for a quote, whether it came, and the day (founder, 24 Dec 2026). A request sent from
+      // presents and a quote that came through it fill this by themselves; the pencil notes the ones that went by email or phone.
+      quote: (() => {
+        const k = quoteKey(it), q = it.standing?.quote, set = (v: string) => void onEdit?.(it.linkId, "quote", v);
+        const when = k === "received" ? q!.receivedOn : k === "asked" ? q!.askedOn : null;
+        const byHand = k === "received" ? !q!.appReceived : !q?.appAsked;
+        return (
+          <>
+            <span className="relative inline-flex items-center gap-1.5">
+              <QuoteStatus item={it} on={only.quote === k} onPick={phone ? undefined : () => pick("quote", k)} />
+              {onEdit && (
+                <button type="button" aria-label="Set the supplier quote" title="Set the supplier quote" onClick={() => setQuoteFor(it.linkId)} data-quote-edit
+                  className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>
+              )}
+              {onEdit && quoteFor === it.linkId && <PickMenu label={`The supplier's quote for ${it.title}`} name="quote-set" current={k}
+                options={(Object.entries(QUOTE_STATUS) as [string, string][]).filter(([v]) => v !== "none" || !(q?.appAsked || q?.appReceived))}
+                onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" ? "none" : `${v}:${todayHere()}`); }} />}
+            </span>
+            {when && (
+              <span className="flex items-center gap-1 mt-1 text-[11px] text-ink-muted num" data-quote-when>
+                {onEdit && byHand ? <DayCell value={when} label={k === "received" ? "The day the quote came" : "The day the supplier was asked"} onSave={(d) => set(`${k}:${d}`)} /> : day(when)}
+                {k === "received" && q!.askedOn && <span>· asked {day(q!.askedOn)}</span>}
+              </span>
+            )}
+          </>
+        );
+      })(),
       cost: <>{onEdit
         ? <EditCell {...cell(it, "cost")} label="Supplier's price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
         : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}{mark("cost", "the supplier's price")}</>,
@@ -548,7 +600,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   // Supplier, client, order and who orders are filtered by a click on their pill in the list, so they have no box here (founder, 24 Dec 2026).
   // What a clicked pill is showing stands in the line above the list as a chip, and a click on the chip shows all again.
-  const chip = (key: "client" | "order" | "who", label: string) => <>, <button type="button" className="pill pill-on align-middle" data-only={key} onClick={() => pick(key, only[key])} title="Show every product again">{label} <span aria-hidden>×</span></button></>;
+  const chip = (key: "client" | "order" | "who" | "quote", label: string) => <>, <button type="button" className="pill pill-on align-middle" data-only={key} onClick={() => pick(key, only[key])} title="Show every product again">{label} <span aria-hidden>×</span></button></>;
   const filters = (
     <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-list-filters>
       <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted" data-group-by={groupBy}>Group
@@ -567,7 +619,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", TRACKING_LABEL[only.order as keyof typeof TRACKING_LABEL])}{only.who && chip("who", `ordered by ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", TRACKING_LABEL[only.order as keyof typeof TRACKING_LABEL])}{only.who && chip("who", `ordered by ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the canvas to make the first area, and its products show here.";
@@ -612,7 +664,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     <dt className={label}>Link</dt><dd data-source>{c.link}{c.linkCheck}</dd>
                     <dt className={label}>Notes</dt><dd className="leading-snug" data-notes>{c.notes}</dd>
                     {more && <><dt className={label}>Quantity</dt><dd className="num" data-quantity>{c.quantity}</dd></>}
-                    {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd></>}
+                    {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd><dt className={label}>Supplier quote</dt><dd className="py-1">{c.quote}</dd></>}
                     {more && seeCost && <><dt className={label}>Their price</dt><dd className="num" data-cost>{c.cost}</dd></>}
                     {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
                     {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Order status</dt><dd className="py-1"><OrderStatus item={it} /></dd><dt className={label}>To be ordered by</dt><dd className="py-1">{c.orderedBy}</dd></>}
@@ -655,6 +707,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <ColHead k="area" className={th} widths={widths} onWidth={setWidth}>Area</ColHead>
                 {more && <ColHead k="quantity" className={th} right widths={widths} onWidth={setWidth}>Quantity</ColHead>}
                 {more && <ColHead k="supplier" className={th} widths={widths} onWidth={setWidth}>Supplier</ColHead>}
+                {more && <ColHead k="quote" className={th} widths={widths} onWidth={setWidth}>Supplier quote</ColHead>}
                 {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth}>Supplier&rsquo;s price</ColHead>}
                 <ColHead k="shop" className={th} right widths={widths} onWidth={setWidth}>Shop price</ColHead>
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Client price</ColHead>
@@ -688,6 +741,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     <td className="px-3 py-2.5 relative min-w-[130px]" data-areas style={wide("area")}>{c.area}{c.areaCheck}</td>
                     {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
                     {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
+                    {more && <td className="px-3 py-2.5 whitespace-nowrap" data-quote style={wide("quote")}>{c.quote}</td>}
                     {more && seeCost && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
                     <td className="px-3 py-2.5 text-right num min-w-[100px] text-ink-secondary" data-shop-price style={wide("shop")}>{c.shop}</td>
                     <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>
@@ -707,7 +761,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             {items.length > 0 && oneCurrency && (
               <tfoot className="border-t border-strong text-[13px]" data-list-totals>
                 <tr>
-                  <td colSpan={(onToggle ? 1 : 0) + 2 + (more ? 2 : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
+                  <td colSpan={(onToggle ? 1 : 0) + 2 + (more ? 3 : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
                   {more && seeCost && <td className="px-4 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
                   <td />
                   <td className="px-4 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>
