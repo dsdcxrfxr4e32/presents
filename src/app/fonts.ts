@@ -21,3 +21,11 @@ export const displayGreek = localFont({
   display: "swap",
   adjustFontFallback: false,
 });
+
+/** The logo's lettering, for the column headings of a project's list only (founder's pick, 24 Dec 2026). Latin only. SIL OFL. */
+export const logoSerif = localFont({
+  src: [{ path: "./fonts/fraunces-latin-600-normal.woff2", weight: "600", style: "normal" }],
+  variable: "--font-logo",
+  display: "swap",
+  adjustFontFallback: false,
+});

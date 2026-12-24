@@ -425,7 +425,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     setAddBusy(false);
   };
   const cols = 6 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
-  const th = "font-display text-[21px] leading-[1.1] tracking-normal font-semibold px-3 py-3 whitespace-nowrap";
+  const th = "[font-family:var(--font-logo),serif] text-[18px] leading-[1.25] tracking-[-0.01em] font-semibold px-3 py-3 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
   useEffect(() => { try { const w = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "{}"); if (w && typeof w === "object") setWidths(w); } catch {} }, []);
