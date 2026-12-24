@@ -126,20 +126,24 @@ function PickMenu({ label, name, options, current, onPick, onClose }: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const done = useRef(onClose); done.current = onClose;
-  // Fixed to the screen under its cell, so the table's own scrolling never cuts it; it opens upwards near the foot of the page.
+  // Fixed to the screen under its cell, so the table's own scrolling never cuts it and it follows its cell; it opens upwards near the foot of the page.
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   useEffect(() => {
-    const el = box.current, by = el?.parentElement?.getBoundingClientRect();
-    if (!el || !by) return;
-    const h = el.offsetHeight, w = el.offsetWidth;
-    setAt({ left: Math.max(8, Math.min(by.left, window.innerWidth - w - 8)), top: by.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, by.top - 4 - h) : by.bottom + 4 });
+    const el = box.current, anchor = el?.parentElement;
+    if (!el || !anchor) return;
+    // It follows its cell when the page or the table scrolls.
+    const place = () => {
+      const by = anchor.getBoundingClientRect(), h = el.offsetHeight, w = el.offsetWidth;
+      setAt({ left: Math.max(8, Math.min(by.left, window.innerWidth - w - 8)), top: by.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, by.top - 4 - h) : by.bottom + 4 });
+    };
+    place();
     const onClose = () => done.current();
-    window.addEventListener("scroll", onClose, true);
+    window.addEventListener("scroll", place, true); window.addEventListener("resize", place);
     const away = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", key, true);
     box.current?.querySelector<HTMLButtonElement>("[aria-checked='true'], button")?.focus({ preventScroll: true });
-    return () => { window.removeEventListener("scroll", onClose, true); document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); };
+    return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); };
   }, []);
   return (
     <div ref={box} role="menu" aria-label={label} {...{ [`data-${name}`]: "" }} style={at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: "hidden" }} className="fixed z-50 min-w-[190px] rounded-[12px] border border-hairline bg-surface shadow-lift p-1 text-left whitespace-nowrap">
