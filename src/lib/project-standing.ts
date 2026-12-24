@@ -1,4 +1,5 @@
 import "server-only";
+import { LATER_STEPS } from "@/lib/features";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import type { Permissions } from "./access";
@@ -147,5 +148,11 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
   }
 
   steps.sort((a, b) => a.rank - b.rank);
+  // While the later steps wait (see LATER_STEPS), the project's page names only the three a studio uses first.
+  if (!LATER_STEPS) {
+    const shown = stages.filter((x) => x.key !== "quotes" && x.key !== "tracking").map((x) => (x.key === "boq" ? { ...x, label: "Final list" } : x));
+    const first = open ? steps.find((x) => !/\/(quotes|tracking)(\/|$)/.test(x.href)) : undefined;
+    return { stages: shown, next: first ?? null };
+  }
   return { stages, next: open && steps.length ? steps[0] : null };
 }

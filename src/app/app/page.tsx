@@ -59,7 +59,7 @@ export default async function ProjectsHome({ searchParams }: { searchParams: Pro
       ) : (
         <div className="mt-6 rounded-[24px] bg-surface border border-hairline shadow-card divide-y divide-[var(--border-hairline)]">
           {rows.map((p) => (
-            <Link key={p.id} href={`/app/projects/${p.id}`} className="flex items-center gap-4 px-6 py-5 hover:bg-hover first:rounded-t-[24px] last:rounded-b-[24px]">
+            <Link key={p.id} href={`/app/projects/${p.id}/board`} className="flex items-center gap-4 px-6 py-5 hover:bg-hover first:rounded-t-[24px] last:rounded-b-[24px]">
               <span className="font-mono text-xs text-ink-muted w-[72px] shrink-0">{p.projectCode}</span>
               <div className="flex-1 min-w-0">
                 <p className={`font-display text-[21px] leading-tight truncate ${p.name === UNNAMED_PROJECT ? "text-ink-muted" : ""}`}>{p.name}</p>

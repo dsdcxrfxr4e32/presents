@@ -6,10 +6,8 @@ import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
 import { Notice } from "@/components/auth-card";
-import { ProductCard, type ProductCardData } from "@/components/product-card";
 import { ProjectTabs } from "@/components/project-tabs";
 import { ARCHIVED_LINK, LIVE_LINK } from "@/lib/project-archive";
-import { productHref } from "@/lib/links";
 import { projectStanding, type Standing } from "@/lib/project-standing";
 import { NEXT_STATUS, ROLE_LABEL, STATUS_LABEL, STATUS_PILL, TRANSITION_LABEL } from "@/lib/projects";
 import {
@@ -125,22 +123,12 @@ export default async function ProjectPage({ params, searchParams }: {
 
       <WhereItStands standing={standing} />
 
+      {/* The products themselves live on the board (founder, 24 Dec 2026: this page no longer repeats them). */}
       {perms.capture.canView && (
-        <ProductsByArea
-          projectId={p.id}
-          canAdd={perms.capture.canCreate && !readOnly}
-          zones={zones.map((zn) => ({ id: zn.id, name: zn.name }))}
-          items={items.map(({ link, supplierName, groupName }) => ({
-            linkId: link.id,
-            card: {
-              id: link.productCardId, title: link.snapshotTitle, brand: link.snapshotBrand, imageUrl: link.snapshotImageBlobUrl,
-              supplierName, groupName, currency: link.currency, clientPrice: link.snapshotClientPrice, publicPrice: link.snapshotPublicPrice,
-              needsCheck: false, quantity: link.quantity,
-            },
-          }))}
-          placements={placements}
-          archivedItems={archivedItems}
-        />
+        <p className="text-sm text-ink-secondary flex flex-wrap items-center gap-x-4 gap-y-2" data-to-board>
+          <Link href={`/app/projects/${p.id}/board`} className="btn-primary min-h-[36px] text-[13px] px-4">Open the board</Link>
+          {archivedItems > 0 && <Link href={`/app/projects/${p.id}/archive`} className="underline underline-offset-4 hover:text-ink" data-archive-count>{archivedItems} set aside, in the archive</Link>}
+        </p>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
@@ -250,57 +238,6 @@ export default async function ProjectPage({ params, searchParams }: {
         </div>
       </div>
     </div>
-  );
-}
-
-function ProductsByArea({ projectId, canAdd, zones, items, placements, archivedItems }: {
-  projectId: string;
-  canAdd: boolean;
-  archivedItems: number;
-  zones: { id: string; name: string }[];
-  items: { linkId: string; card: ProductCardData }[];
-  placements: { linkId: string; zoneId: string }[];
-}) {
-  const groups = [
-    ...zones.map((zn) => ({ key: zn.id, name: zn.name, items: items.filter((it) => placements.some((pl) => pl.linkId === it.linkId && pl.zoneId === zn.id)) })),
-  ].filter((g) => g.items.length > 0);
-  return (
-    <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
-      <div className="p-5 border-b border-hairline flex flex-wrap items-center gap-3">
-        <div className="flex-1 min-w-0">
-          <h2 className="section-title">Products</h2>
-          <p className="text-xs text-ink-muted mt-0.5 num">
-            {items.length} {items.length === 1 ? "product" : "products"}{zones.length > 0 ? ", shown by area" : ""}
-            {archivedItems > 0 && <>{" · "}<Link href={`/app/projects/${projectId}/archive`} className="underline underline-offset-4 hover:text-ink" data-archive-count>{archivedItems} set aside, declined or replaced in the archive</Link></>}
-          </p>
-        </div>
-        {items.length > 0 && <Link href={`/app/projects/${projectId}/board`} className="btn-quiet">Open the board</Link>}
-        {canAdd && (
-          <>
-            <Link href={`/app/library?to=${projectId}`} className="btn-quiet">From the library</Link>
-            <Link href={`/app/library/new?project=${projectId}`} className="btn-primary">Add product</Link>
-          </>
-        )}
-      </div>
-      {items.length === 0 ? (
-        <p className="p-5 text-sm text-ink-secondary">
-          No products yet. <Link href={`/app/projects/${projectId}/board`} className="text-ink underline underline-offset-4">Open the board</Link> and drag your photos in, or paste a link.
-        </p>
-      ) : (
-        <div className="p-5 space-y-8">
-          {groups.map((g) => (
-            <div key={g.key}>
-              <h3 className="font-display text-[20px] leading-tight mb-3">{g.name} <span className="font-sans text-xs text-ink-muted num align-middle ml-1">{g.items.length}</span></h3>
-              <ul className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-                {g.items.map((it) => (
-                  <li key={`${g.key}-${it.linkId}`}><ProductCard p={it.card} href={productHref(it.card.id, projectId)} /></li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }
 
