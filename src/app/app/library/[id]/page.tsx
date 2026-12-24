@@ -422,6 +422,7 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
         if (m.row === "price" && m.clientPriceCleared) return `cleared the client's price${where}`;
         if (m.row === "rough") return m.rough === "real" ? `marked the price as real${where}` : `marked the price as a rough estimate, plus or minus ${Number(m.rough)}%${where}`;
         if (m.row === "quantity" && typeof m.quantity === "string") return `changed the quantity${where} to ${Number(m.quantity)}`;
+        if (m.row === "quote") return m.quote === "asked" ? `noted that the supplier was asked for a quote${where}` : m.quote === "received" ? `noted that the supplier's quote came${where}` : `cleared the supplier quote${where}`;
         if (m.row === "link") return `${m.link === "set" ? "changed" : "removed"} its web link`;
         if (m.row === "notes") return `${m.note === "set" ? "wrote" : "cleared"} its note${where}`;
       }

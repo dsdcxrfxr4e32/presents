@@ -39,6 +39,11 @@ export function StepPill({ item }: { item: Item }) {
 export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier's price in, no client price", priced: "Priced" } as const;
 // His words (24 Dec 2026), in the order a product moves through them; "approved" is the studio's own approval with no yes from the client behind it.
 export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval", yes: "Client approved", changes: "Wants changes", no: "Client rejected", approved: "Approved" } as const;
+/** The supplier's quote (founder, 24 Dec 2026): whether it was asked for, whether it came, and when. */
+export const QUOTE_STATUS = { none: "Not asked", asked: "Asked", received: "Received" } as const;
+export type QuoteKey = keyof typeof QUOTE_STATUS;
+const QUOTE_TONE: Record<QuoteKey, string> = { none: "pill-neutral", asked: "pill-waiting", received: "pill-approved" };
+export const quoteKey = (item: Item): QuoteKey => item.standing?.quote.state ?? "none";
 export type PriceKey = keyof typeof PRICE_STATUS;
 export type ClientKey = keyof typeof CLIENT_STATUS;
 const PRICE_TONE: Record<PriceKey, string> = { none: "pill-neutral", asked: "pill-yellow", cost_in: "pill-yellow", priced: "pill-green" };
@@ -71,6 +76,10 @@ export function ClientStatus({ item, on, onPick }: Pick) {
   const k = clientKey(item);
   return <StatusPill className={`pill ${CLIENT_TONE[k]}`} text={CLIENT_STATUS[k]} check={k === "approved" || k === "yes"} on={on} onPick={onPick} attrs={{ "data-client-status": k }}
     title={item.standing?.client ? clientFlagText(item.standing.client) : undefined} />;
+}
+export function QuoteStatus({ item, on, onPick }: Pick) {
+  const k = quoteKey(item);
+  return <StatusPill className={`pill ${QUOTE_TONE[k]}`} text={QUOTE_STATUS[k]} check={k === "received"} on={on} onPick={onPick} attrs={{ "data-quote-status": k }} />;
 }
 export function OrderStatus({ item, on, onPick }: Pick) {
   const t = orderKey(item);

@@ -310,6 +310,9 @@ export const projectLinks = pgTable("project_links", {
   orderedBy: text("ordered_by"),
   /** Set by hand when the studio asked the client about this line outside a link (founder, 24 Dec 2026): it reads "Waiting for approval" until an answer comes. */
   clientAskedAt: timestamp("client_asked_at", { withTimezone: true }),
+  /** Noted by hand (founder, 24 Dec 2026): the day the studio asked the supplier for a quote, and the day it came, when that happened outside presents. */
+  quoteAskedOn: date("quote_asked_on"),
+  quoteReceivedOn: date("quote_received_on"),
   snapshotTitle: text("snapshot_title").notNull(),
   snapshotSkuCode: text("snapshot_sku_code"),
   snapshotBrand: text("snapshot_brand"),
