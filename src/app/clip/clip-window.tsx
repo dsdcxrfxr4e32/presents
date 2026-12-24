@@ -168,7 +168,7 @@ export function ClipWindow() {
                   <input id="clip-brand" className="input w-full" value={draft.brand} onChange={set("brand")} maxLength={120} />
                 </div>
                 <div>
-                  <label className="field-label" htmlFor="clip-price">Price on the page{draft.currency ? `, ${draft.currency}` : ""}</label>
+                  <label className="field-label" htmlFor="clip-price">Retail price{draft.currency ? `, ${draft.currency}` : ""}</label>
                   <input id="clip-price" className="input w-full num" value={draft.publicPrice} onChange={set("publicPrice")} inputMode="decimal" maxLength={20} />
                 </div>
               </div>

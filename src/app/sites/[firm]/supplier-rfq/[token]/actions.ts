@@ -8,12 +8,13 @@ import { notifyTeam } from "@/lib/notifications";
 import { QUOTE_FILE_ERRORS } from "@/lib/quote-files";
 import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";
 import {
-  RFQ_TOKEN_RE, localDay, quoteNotes, readQuoteForm, readQuoteRefs, resolveRfqToken, rfqState, writeQuoteLines, type QuoteSaveResult,
+  FILL_WAITS, RFQ_TOKEN_RE, confirmedByHand, fillFromQuote, localDay, openAnswer, reopenFilledQuote, quoteNotes, readQuoteForm, readQuoteRefs, resolveRfqToken, rfqState, writeQuoteLines, type QuoteSaveResult,
 } from "@/lib/quotes";
 
 /**
  * The supplier's answer on their private page (spec 4.6 channel B, OD-13). The link's token, opened on the studio's
- * own subdomain, is the only credential. Each answer replaces the supplier's draft until the studio confirms it.
+ * own subdomain, is the only credential. Each answer fills in the
+ * products' supplier prices by itself, and the supplier can correct it until the studio confirms it or closes the request.
  * Nothing here reads or returns the client, client prices, other suppliers' quotes or the BOQ.
  */
 
@@ -54,12 +55,11 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
         .from(schema.rfqs).where(eq(schema.rfqs.id, r.id)).for("update").limit(1);
       const [p] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, r.projectId)).limit(1);
       const q = schema.quotes;
-      const [confirmed] = await tx.select({ id: q.id }).from(q).where(and(eq(q.rfqId, r.id), eq(q.status, "confirmed"))).limit(1);
+      const [confirmed] = await tx.select({ id: q.id }).from(q).where(confirmedByHand(r.id)).limit(1);
       if (!rfq || rfqState({ status: rfq.status, expiresAt: rfq.expiresAt, projectStatus: p?.status ?? "completed", confirmed: !!confirmed }) !== "open") return CLOSED;
 
-      const [draft] = await tx.select({ id: q.id, file: q.sourceBlobUrl, updatedAt: q.updatedAt }).from(q)
-        .where(and(eq(q.rfqId, r.id), eq(q.supplierId, r.supplierId), eq(q.sourceChannel, "supplier_portal"), eq(q.status, "draft_ai_review")))
-        .orderBy(desc(q.updatedAt)).limit(1);
+      const [draft] = await tx.select({ id: q.id, status: q.status, file: q.sourceBlobUrl, updatedAt: q.updatedAt }).from(q)
+        .where(openAnswer(r.id, r.supplierId)).orderBy(desc(q.updatedAt)).for("update").limit(1);
       if (draft && draft.updatedAt.getTime() > Date.now() - 3000) return { ok: false, error: "Your answer was just saved. Wait a moment before sending it again." };
       // The page names the answer it changes. Another window may have sent one meanwhile, or the studio declined it.
       if (draft ? draft.id !== refs.quoteId : (await tx.select({ id: q.id }).from(q).where(eq(q.id, refs.quoteId)).limit(1)).length > 0) return STALE;
@@ -70,6 +70,7 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
       };
       let quoteId: string;
       if (draft) {
+        if (draft.status === "confirmed") await reopenFilledQuote(tx, draft.id);
         await tx.update(q).set({ ...values, ...(stored ? { sourceBlobUrl: stored } : {}) }).where(eq(q.id, draft.id));
         quoteId = draft.id;
       } else {
@@ -80,6 +81,8 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
         quoteId = row.id;
       }
       await writeQuoteLines(tx, r.firmId, quoteId, read.data, items);
+      // Founder, 24 Dec 2026: their prices go onto the products at once, with nobody pressing anything.
+      const filled = await fillFromQuote(tx, r.firmId, quoteId);
       await tx.update(schema.rfqs).set({ status: "replied", updatedAt: new Date() }).where(eq(schema.rfqs.id, r.id));
 
       // The team hears about a new answer at once, and about changes to it at most every ten minutes.
@@ -92,7 +95,7 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
         await notifyTeam(tx, {
           module: "quotes", firmId: r.firmId, projectId: r.projectId, createdBy: r.createdBy, eventKey: "quote.arrived", actionUrl,
           title: draft ? `${sup?.name ?? "A supplier"} changed their quote` : `Quote from ${sup?.name ?? "a supplier"}`,
-          body: `${rfq.number}: ${read.data.lines.length} of ${items.length} products priced.`,
+          body: `${rfq.number}: ${read.data.lines.length} of ${items.length} products priced. ${filled === "filled" ? "The supplier prices are filled in." : FILL_WAITS[filled] ?? "It waits for you to confirm it."}`,
         });
       }
       return {

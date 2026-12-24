@@ -413,7 +413,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       product: (
         <span className="flex items-center gap-3 min-w-0">
           <Link href={productHref(it.cardId, projectId, "board")} title="Open the product" aria-label={`Open ${it.title}`} data-open-product
-            className="relative h-[88px] w-[88px] shrink-0 rounded-[10px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
+            className="relative h-[114px] w-[114px] shrink-0 rounded-[10px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
             {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className="object-contain p-1 mix-blend-multiply" />}
           </Link>
           <span className="min-w-0 flex-1 font-display text-[16px] leading-tight" data-title>
@@ -494,7 +494,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
               )}
               {onEdit && quoteFor === it.linkId && <PickMenu label={`The supplier's quote for ${it.title}`} name="quote-set" current={k}
                 options={(Object.entries(QUOTE_STATUS) as [string, string][]).filter(([v]) => v !== "none" || !(q?.appAsked || q?.appReceived))}
-                onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" ? "none" : `${v}:${todayHere()}`); }} />}
+                onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" || v === "unneeded" ? v : `${v}:${todayHere()}`); }} />}
             </span>
             {when && (
               <span className="flex items-center gap-1 mt-1 text-[11px] text-ink-muted num" data-quote-when>
@@ -506,8 +506,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         );
       })(),
       cost: <>{onEdit
-        ? <EditCell {...cell(it, "cost")} label="Supplier's price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
-        : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}{mark("cost", "the supplier's price")}</>,
+        ? <EditCell {...cell(it, "cost")} label="Supplier price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
+        : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}{mark("cost", "the supplier price")}</>,
       // The shop's own price, as read from its page or typed on the card; the client's price stands beside it (founder, 24 Dec 2026).
       shop: <span className="block py-1">{it.publicPrice ? formatMoney(it.publicPrice, it.currency) : <span className="text-ink-muted">–</span>}</span>,
       price: (
@@ -626,7 +626,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const empty = zones.length === 0 && waiting === 0 ? noAreas : waiting > 0 ? "No product is in an area yet. On the canvas, drag the products into an area and they show here." : "Nothing here yet. Drop screenshots, photos or links anywhere on this page, and each one becomes a line.";
   const newLine = (zone: Frame, last: boolean) => onAddRow && (
     <form onSubmit={(e) => { e.preventDefault(); void addRow(); }} className="flex items-center gap-3">
-      <span aria-hidden className="h-8 w-[88px] shrink-0 grid place-items-center text-ink-muted text-[16px]">+</span>
+      <span aria-hidden className="h-8 w-[114px] shrink-0 grid place-items-center text-ink-muted text-[16px]">+</span>
       <input value={addingIn === zone.id ? adding : ""} onFocus={() => { if (addingIn !== zone.id) { setAddingIn(zone.id); setAdding(""); } }} onChange={(e) => { setAddingIn(zone.id); setAdding(e.target.value); }}
         disabled={addBusy} maxLength={2000} aria-label={`New line in ${zone.name}: type a name or paste a link`} enterKeyHint="done" data-add-row-in={zone.id}
         placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="h-8 max-md:h-11 flex-1 min-w-0 max-w-[520px] px-2 -mx-2 rounded-[8px] bg-transparent text-[13px] placeholder:text-ink-muted hover:bg-hover focus:bg-surface focus:outline-none focus:ring-1 focus:ring-[var(--border-strong)]" data-add-row-input />
@@ -660,12 +660,13 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   <dl className="mt-2 grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-0.5">
                     <dt className={label}>Client</dt><dd className="py-0.5" data-client-answer={c.answer}>{c.client}</dd>
                     <dt className={label}>Area</dt><dd className="relative" data-areas>{c.area}{c.areaCheck}</dd>
-                    <dt className={label}>Shop price</dt><dd className="num">{c.shop}</dd><dt className={label}>Client price</dt><dd className="num" data-client-price>{c.price}</dd>
+                    <dt className={label}>Retail price</dt><dd className="num">{c.shop}</dd>
+                    {more && seeCost && <><dt className={label}>Supplier price</dt><dd className="num" data-cost>{c.cost}</dd></>}
+                    <dt className={label}>Client price</dt><dd className="num" data-client-price>{c.price}</dd>
                     <dt className={label}>Link</dt><dd data-source>{c.link}{c.linkCheck}</dd>
                     <dt className={label}>Notes</dt><dd className="leading-snug" data-notes>{c.notes}</dd>
                     {more && <><dt className={label}>Quantity</dt><dd className="num" data-quantity>{c.quantity}</dd></>}
                     {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd><dt className={label}>Supplier quote</dt><dd className="py-1">{c.quote}</dd></>}
-                    {more && seeCost && <><dt className={label}>Their price</dt><dd className="num" data-cost>{c.cost}</dd></>}
                     {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
                     {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Order status</dt><dd className="py-1"><OrderStatus item={it} /></dd><dt className={label}>To be ordered by</dt><dd className="py-1">{c.orderedBy}</dd></>}
                   </dl>
@@ -707,9 +708,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <ColHead k="area" className={th} widths={widths} onWidth={setWidth}>Area</ColHead>
                 {more && <ColHead k="quantity" className={th} right widths={widths} onWidth={setWidth}>Quantity</ColHead>}
                 {more && <ColHead k="supplier" className={th} widths={widths} onWidth={setWidth}>Supplier</ColHead>}
+                <ColHead k="shop" className={th} right widths={widths} onWidth={setWidth}>Retail price</ColHead>
                 {more && <ColHead k="quote" className={th} widths={widths} onWidth={setWidth}>Supplier quote</ColHead>}
-                {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth}>Supplier&rsquo;s price</ColHead>}
-                <ColHead k="shop" className={th} right widths={widths} onWidth={setWidth}>Shop price</ColHead>
+                {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth}>Supplier price</ColHead>}
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Client price</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
@@ -737,13 +738,13 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 return (
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-middle ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
-                    <td className="px-3 py-2.5 min-w-[360px]" style={wide("product")}>{c.product}</td>
+                    <td className="px-3 py-2.5 min-w-[390px]" style={wide("product")}>{c.product}</td>
                     <td className="px-3 py-2.5 relative min-w-[130px]" data-areas style={wide("area")}>{c.area}{c.areaCheck}</td>
                     {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
                     {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
+                    <td className="px-3 py-2.5 text-right num min-w-[100px] text-ink-secondary" data-shop-price style={wide("shop")}>{c.shop}</td>
                     {more && <td className="px-3 py-2.5 whitespace-nowrap" data-quote style={wide("quote")}>{c.quote}</td>}
                     {more && seeCost && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
-                    <td className="px-3 py-2.5 text-right num min-w-[100px] text-ink-secondary" data-shop-price style={wide("shop")}>{c.shop}</td>
                     <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>
                     {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
                     <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
@@ -761,9 +762,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             {items.length > 0 && oneCurrency && (
               <tfoot className="border-t border-strong text-[13px]" data-list-totals>
                 <tr>
-                  <td colSpan={(onToggle ? 1 : 0) + 2 + (more ? 3 : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
+                  <td colSpan={(onToggle ? 1 : 0) + 3 + (more ? 3 : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
                   {more && seeCost && <td className="px-4 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
-                  <td />
                   <td className="px-4 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>
                   {more && seeCost && <td className="px-4 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
                   <td colSpan={2 + (more ? 2 : 0) + (tools ? 1 : 0)} />

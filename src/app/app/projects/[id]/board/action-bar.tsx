@@ -23,7 +23,7 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 
 export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDone, onClear, toast }: {
   projectId: string; projectName: string; chosen: Item[]; can: Can;
-  /** The studio's usual percentage on top of the supplier's price, when it has set one. */
+  /** The studio's usual percentage on top of the supplier price, when it has set one. */
   usualPct: string | null;
   onDone: (r: Extract<SelectResult, { ok: true }>) => void;
   onClear: () => void;
@@ -182,8 +182,8 @@ function PriceDialog({ chosen, seeCost, usualPct, onClose, onSet }: {
       <div className="mt-4 space-y-2.5" role="radiogroup" aria-label="How to price">
         <label className="flex items-center gap-3 text-[14px]">
           <input type="radio" name="how" checked={how === "markup"} onChange={() => setHow("markup")} data-how="markup" />
-          <span>Supplier&apos;s price plus</span>
-          <span className="inline-block w-[84px]"><input className="input h-9 num text-right" inputMode="decimal" value={pct} aria-label="Percentage on top of the supplier's price" data-pct
+          <span>Supplier price plus</span>
+          <span className="inline-block w-[84px]"><input className="input h-9 num text-right" inputMode="decimal" value={pct} aria-label="Percentage on top of the supplier price" data-pct
             onFocus={() => setHow("markup")} onChange={(e) => setPct(e.target.value)} placeholder="%" /></span>
           <span>%</span>
         </label>
@@ -225,7 +225,7 @@ function PriceDialog({ chosen, seeCost, usualPct, onClose, onSet }: {
       )}
       {missing > 0 && (
         <p className="mt-3 text-[13px] text-ink-secondary" data-price-missing>
-          {plural(missing)} {missing === 1 ? "has" : "have"} no {how === "retail" ? "retail price" : "supplier's price"} yet and will stay as {missing === 1 ? "it is" : "they are"}. The others go ahead.
+          {plural(missing)} {missing === 1 ? "has" : "have"} no {how === "retail" ? "retail price" : "supplier price"} yet and will stay as {missing === 1 ? "it is" : "they are"}. The others go ahead.
         </p>
       )}
       <div className="mt-5 flex justify-end gap-2">

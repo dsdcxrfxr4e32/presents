@@ -252,7 +252,7 @@ export default async function BoqPage({ params, searchParams }: {
                                 <p className="text-sm font-medium">A newer quote changed this price</p>
                                 <p className="text-sm text-ink-secondary mt-1">
                                   {x.pendingSupplier ? `${x.pendingSupplier}'s quote ${x.pendingNumber}` : "A newer quote"}
-                                  {x.pendingTrade && x.pendingCurrency ? <> at a trade price of <span className="num">{formatMoney(x.pendingTrade, x.pendingCurrency)}</span></> : null}
+                                  {x.pendingTrade && x.pendingCurrency ? <> at a supplier price of <span className="num">{formatMoney(x.pendingTrade, x.pendingCurrency)}</span></> : null}
                                   {x.linkPrice ? <> puts the client price at <span className="num">{formatMoney(x.linkPrice, x.linkCurrency)}</span>.</> : <>. The project has no client price for it yet.</>}
                                   {" "}This line shows <span className="num">{noPrice ? "no price" : formatMoney(l.unitPrice, l.currency)}</span>.
                                 </p>

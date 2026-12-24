@@ -324,7 +324,7 @@ export function CardForm(props: {
               <input name="publicPrice" inputMode="decimal" defaultValue={initial.publicPrice} className="input num"
                 onChange={(e) => { clear("publicPrice"); setPrices((p) => ({ ...p, publicPrice: e.target.value })); }} />
             </Field>
-            <Field label="Trade price">
+            <Field label="Supplier price">
               <input name="tradePrice" inputMode="decimal" defaultValue={initial.tradePrice} className="input num"
                 onChange={(e) => setPrices((p) => ({ ...p, tradePrice: e.target.value }))} />
             </Field>
@@ -353,7 +353,7 @@ export function CardForm(props: {
           </div>
           <p className="text-sm">
             <span className="text-ink-muted">The client will see </span>
-            {computed ? <span className="num font-medium">{formatMoney(computed, currency)}</span> : <span className="text-ink-muted">no price yet. {formula === "public_minus_pct" ? "Add the retail price and a discount." : formula === "custom" ? "Type the client price." : "Add the trade price and how much to add."}</span>}
+            {computed ? <span className="num font-medium">{formatMoney(computed, currency)}</span> : <span className="text-ink-muted">no price yet. {formula === "public_minus_pct" ? "Add the retail price and a discount." : formula === "custom" ? "Type the client price." : "Add the supplier price and how much to add."}</span>}
           </p>
         </Section>
 

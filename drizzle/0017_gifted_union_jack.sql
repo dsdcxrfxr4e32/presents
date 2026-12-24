@@ -1,0 +1,1 @@
+ALTER TABLE "project_links" ADD COLUMN "quote_not_needed" boolean DEFAULT false NOT NULL;

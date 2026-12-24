@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { parseQuotePath, quoteTokenOptions } from "@/lib/quote-storage";
-import { RFQ_TOKEN_RE, resolveRfqToken, rfqState } from "@/lib/quotes";
+import { RFQ_TOKEN_RE, confirmedByHand, openAnswer, resolveRfqToken, rfqState } from "@/lib/quotes";
 
 class Refused extends Error {}
 
@@ -38,12 +38,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ fir
           const [rfq] = await tx.select({ status: schema.rfqs.status, expiresAt: schema.rfqs.uploadTokenExpiresAt, projectStatus: schema.projects.status })
             .from(schema.rfqs).innerJoin(schema.projects, eq(schema.projects.id, schema.rfqs.projectId)).where(eq(schema.rfqs.id, r.id)).limit(1);
           const q = schema.quotes;
-          const [confirmed] = await tx.select({ id: q.id }).from(q).where(and(eq(q.rfqId, r.id), eq(q.status, "confirmed"))).limit(1);
+          const [confirmed] = await tx.select({ id: q.id }).from(q).where(confirmedByHand(r.id)).limit(1);
           if (!rfq || rfqState({ status: rfq.status, expiresAt: rfq.expiresAt, projectStatus: rfq.projectStatus, confirmed: !!confirmed }) !== "open") {
             throw new Refused("closed");
           }
           const [draft] = await tx.select({ id: q.id }).from(q)
-            .where(and(eq(q.rfqId, r.id), eq(q.supplierId, r.supplierId), eq(q.sourceChannel, "supplier_portal"), eq(q.status, "draft_ai_review")))
+            .where(openAnswer(r.id, r.supplierId))
             .orderBy(desc(q.updatedAt)).limit(1);
           if (draft ? draft.id !== p.quoteId : (await tx.select({ id: q.id }).from(q).where(eq(q.id, p.quoteId)).limit(1)).length > 0) {
             throw new Refused("stale");
