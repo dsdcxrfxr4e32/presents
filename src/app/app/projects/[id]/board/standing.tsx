@@ -40,9 +40,9 @@ export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier
 // His words (24 Dec 2026), in the order a product moves through them; "approved" is the studio's own approval with no yes from the client behind it.
 export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval", yes: "Client approved", changes: "Wants changes", no: "Client rejected", approved: "Approved" } as const;
 /** The supplier's quote (founder, 24 Dec 2026): whether it was asked for, whether it came, and when. */
-export const QUOTE_STATUS = { none: "Not asked", asked: "Asked", received: "Received" } as const;
+export const QUOTE_STATUS = { none: "Not requested yet", asked: "Pending", received: "Received", unneeded: "Not needed" } as const;
 export type QuoteKey = keyof typeof QUOTE_STATUS;
-const QUOTE_TONE: Record<QuoteKey, string> = { none: "pill-neutral", asked: "pill-waiting", received: "pill-approved" };
+const QUOTE_TONE: Record<QuoteKey, string> = { none: "pill-neutral", asked: "pill-waiting", received: "pill-approved", unneeded: "pill-neutral" };
 export const quoteKey = (item: Item): QuoteKey => item.standing?.quote.state ?? "none";
 export type PriceKey = keyof typeof PRICE_STATUS;
 export type ClientKey = keyof typeof CLIENT_STATUS;

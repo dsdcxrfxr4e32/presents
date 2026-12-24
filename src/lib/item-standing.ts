@@ -11,10 +11,10 @@ const latestDay = (rows: { linkId: string; at: Date | null }[], linkId: string) 
   rows.filter((r) => r.linkId === linkId && r.at).map((r) => r.at!.toISOString().slice(0, 10)).sort().at(-1) ?? null;
 const later = (a: string | null, b: string | null) => (a && b ? (a > b ? a : b) : a ?? b);
 /** What presents recorded and what the studio noted by hand, whichever is newer. Asking again after a quote came reads "Asked" again. */
-function quoteOf(appAsked: string | null, handAsked: string | null, appReceived: string | null, handReceived: string | null): QuoteFlag {
+function quoteOf(appAsked: string | null, handAsked: string | null, appReceived: string | null, handReceived: string | null, notNeeded: boolean): QuoteFlag {
   const askedOn = later(appAsked, handAsked), receivedOn = later(appReceived, handReceived);
   return {
-    state: receivedOn && (!askedOn || receivedOn >= askedOn) ? "received" : askedOn ? "asked" : "none",
+    state: notNeeded ? "unneeded" : receivedOn && (!askedOn || receivedOn >= askedOn) ? "received" : askedOn ? "asked" : "none",
     askedOn, receivedOn, appAsked: !!askedOn && askedOn === appAsked, appReceived: !!receivedOn && receivedOn === appReceived,
   };
 }
@@ -33,7 +33,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     id: L.id, status: L.linkStatus, tracking: L.trackingStatus, clientPrice: L.snapshotClientPrice, tradePrice: L.snapshotTradePrice,
     currency: L.currency, leadText: L.leadTimeText, leadDays: L.leadTimeDays, activeLine: L.activeQuoteLineId,
     formula: L.pricingFormulaType, formulaValue: L.pricingFormulaValue, askedAt: L.clientAskedAt,
-    quoteAskedOn: L.quoteAskedOn, quoteReceivedOn: L.quoteReceivedOn,
+    quoteAskedOn: L.quoteAskedOn, quoteReceivedOn: L.quoteReceivedOn, quoteNotNeeded: L.quoteNotNeeded,
   }).from(L).where(and(eq(L.projectId, projectId), inArray(L.id, linkIds)));
 
   // Confirmed prices from suppliers, newest first. The one in use is the product's active quote line.
@@ -68,7 +68,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     const lastShown = shown.filter((x) => x.linkId === l.id).map((x) => x.at.getTime()).sort((a, b) => b - a)[0];
     const hasCost = Boolean(inUse) || l.tradePrice != null;
     const client = flag ? { answer: answerOfKind(flag.kind), at: flag.at.toISOString(), via: flag.via as "link" | "studio", by: flag.by } : null;
-    const quote = quoteOf(latestDay(asked, l.id), l.quoteAskedOn, latestDay(came, l.id), l.quoteReceivedOn);
+    const quote = quoteOf(latestDay(asked, l.id), l.quoteAskedOn, latestDay(came, l.id), l.quoteReceivedOn, l.quoteNotNeeded);
     const step = stepOf({
       tracking: l.tracking as Tracking, approved: l.status === "approved", client: client?.answer ?? null,
       withClient: (lastShown !== undefined && (!flag || lastShown > flag.at.getTime())) || (l.askedAt != null && (!flag || l.askedAt.getTime() > flag.at.getTime())),

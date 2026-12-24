@@ -313,6 +313,8 @@ export const projectLinks = pgTable("project_links", {
   /** Noted by hand (founder, 24 Dec 2026): the day the studio asked the supplier for a quote, and the day it came, when that happened outside presents. */
   quoteAskedOn: date("quote_asked_on"),
   quoteReceivedOn: date("quote_received_on"),
+  /** "Not needed" (founder, 24 Dec 2026): this line needs no quote from a supplier. Sending a request, or a quote coming in, takes it back. */
+  quoteNotNeeded: boolean("quote_not_needed").notNull().default(false),
   snapshotTitle: text("snapshot_title").notNull(),
   snapshotSkuCode: text("snapshot_sku_code"),
   snapshotBrand: text("snapshot_brand"),

@@ -26,7 +26,7 @@ export type ClientFlag = { answer: ClientAnswer; at: string; via: "link" | "stud
 export type SupplierFlag = { name: string; price: string | null; currency: string; lead: string | null; answers: number };
 
 /** The supplier's quote for a product: asked for or not, in or not, and the day of each. `appAsked` and `appReceived`: that day was recorded by presents itself, so it is not changed by hand. */
-export type QuoteFlag = { state: "none" | "asked" | "received"; askedOn: string | null; receivedOn: string | null; appAsked: boolean; appReceived: boolean };
+export type QuoteFlag = { state: "none" | "asked" | "received" | "unneeded"; askedOn: string | null; receivedOn: string | null; appAsked: boolean; appReceived: boolean };
 
 export type Standing = {
   step: Step; approved: boolean; tracking: Tracking;

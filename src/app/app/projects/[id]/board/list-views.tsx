@@ -494,7 +494,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
               )}
               {onEdit && quoteFor === it.linkId && <PickMenu label={`The supplier's quote for ${it.title}`} name="quote-set" current={k}
                 options={(Object.entries(QUOTE_STATUS) as [string, string][]).filter(([v]) => v !== "none" || !(q?.appAsked || q?.appReceived))}
-                onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" ? "none" : `${v}:${todayHere()}`); }} />}
+                onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" || v === "unneeded" ? v : `${v}:${todayHere()}`); }} />}
             </span>
             {when && (
               <span className="flex items-center gap-1 mt-1 text-[11px] text-ink-muted num" data-quote-when>

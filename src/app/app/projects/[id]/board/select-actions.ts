@@ -438,12 +438,12 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
       }
       // The supplier's quote, noted by hand (founder, 24 Dec 2026): "none", "asked:2026-12-24" or "received:2026-12-24".
       if (field === "quote") {
-        const m = /^(?:(none)|(asked|received):(\d{4}-\d{2}-\d{2}))$/.exec(value);
+        const m = /^(?:(none|unneeded)|(asked|received):(\d{4}-\d{2}-\d{2}))$/.exec(value);
         if (!m || (m[3] && Number.isNaN(Date.parse(m[3])))) throw new Refused(MSG.invalid);
         // A day ahead of UTC is still today somewhere.
         if (m[3] && Date.parse(m[3]) > Date.now() + 86_400_000) throw new Refused("That day hasn't come yet. Choose today or an earlier day.");
-        const next = m[1] ? { quoteAskedOn: null, quoteReceivedOn: null } : m[2] === "asked" ? { quoteAskedOn: m[3], quoteReceivedOn: null } : { quoteReceivedOn: m[3], ...(l.quoteAskedOn && l.quoteAskedOn > m[3] ? { quoteAskedOn: null } : {}) };
-        await tx.update(L).set({ ...next, updatedAt: now }).where(eq(L.id, l.id));
+        const next = m[1] === "unneeded" ? {} : m[1] ? { quoteAskedOn: null, quoteReceivedOn: null } : m[2] === "asked" ? { quoteAskedOn: m[3], quoteReceivedOn: null } : { quoteReceivedOn: m[3], ...(l.quoteAskedOn && l.quoteAskedOn > m[3] ? { quoteAskedOn: null } : {}) };
+        await tx.update(L).set({ ...next, quoteNotNeeded: m[1] === "unneeded", updatedAt: now }).where(eq(L.id, l.id));
         await log({ quote: m[1] ?? m[2], on: m[3] ?? null });
       }
 

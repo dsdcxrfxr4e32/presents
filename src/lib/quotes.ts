@@ -332,7 +332,7 @@ async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string): Promise<Conf
       await tx.update(L).set({
         activeQuoteLineId: winner.id, snapshotTradePrice: winner.price, currency: winner.currency, finishStatus: winner.finish,
         finishNotes: winner.finishNotes, leadTimeDays: winner.leadDays, leadTimeText: winner.leadText, snapshotClientPrice: price,
-        pricingFormulaType: formula, pricingFormulaValue: value, checkFields: checks, updatedAt: now,
+        pricingFormulaType: formula, pricingFormulaValue: value, checkFields: checks, quoteNotNeeded: false, updatedAt: now,
       }).where(eq(L.id, link.id));
       await onQuoteInUse(tx, by.kind === "user" ? by : { firmId: by.firmId, userId: quote.createdBy, label, kind: "supplier" }, quote.projectId, link.id, {
         quoteLineId: winner.id, quoteId, quoteNumber: quote.number, supplierId: quote.supplierId, supplierName: quote.supplier,

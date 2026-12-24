@@ -56,7 +56,8 @@ async function markSent(tx: Tx, s: Session, rfqId: string) {
   const [r] = await tx.update(schema.rfqs).set({ status: "sent", sentAt: new Date(), sentBy: s.user.id, updatedAt: new Date() })
     .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.status, "draft"))).returning({ number: schema.rfqs.rfqNumber, projectId: schema.rfqs.projectId });
   if (!r) return;
-  const items = await tx.select({ cardId: schema.rfqItems.productCardId }).from(schema.rfqItems).where(eq(schema.rfqItems.rfqId, rfqId));
+  const items = await tx.select({ cardId: schema.rfqItems.productCardId, linkId: schema.rfqItems.projectLinkId }).from(schema.rfqItems).where(eq(schema.rfqItems.rfqId, rfqId));
+  if (items.length) await tx.update(schema.projectLinks).set({ quoteNotNeeded: false }).where(inArray(schema.projectLinks.id, items.map((x) => x.linkId)));
   for (const cardId of new Set(items.map((x) => x.cardId))) await logCard(tx, s, cardId, "rfq_sent", r.projectId, { rfq: r.number });
 }
 
