@@ -9,8 +9,8 @@ import { startOrders, type SelectResult } from "./select-actions";
 import { CLIENT_STATUS, clientKey } from "./standing";
 
 /**
- * The checkout (founder, 24 Dec 2026: "it's like proceed to checkout"): products marked "Ready to order" gather here,
- * by supplier, with what the studio pays. presents places no order itself: the studio sends it the way it does
+ * The checkout (founder, 24 Dec 2026: "it's like proceed to checkout"): products marked "Ready to order" that she ticks
+ * gather here, by supplier, with what the studio pays. presents places no order itself: the studio sends it the way it does
  * today, with the text copied from here, and marks it as ordered.
  */
 
@@ -29,28 +29,10 @@ function sums(items: Item[], of: (it: Item) => { price: number; currency: string
 
 export const readyToOrder = (it: Item) => Boolean(it.standing?.approved) && it.standing?.tracking === "not_ordered";
 
-/** What is in the basket, at the foot of the list, and the way to the checkout. */
-export function CheckoutBar({ projectId, items, seeCost, canOrder, onDone, toast, hidden }: {
-  projectId: string; items: Item[]; seeCost: boolean; canOrder: boolean; hidden: boolean;
-  onDone: (r: Extract<SelectResult, { ok: true }>) => void; toast: (text: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ready = items.filter(readyToOrder);
-  const total = seeCost ? sums(ready, costOf) : "";
-  return (
-    <>
-      {!hidden && ready.length > 0 && (
-        <div data-checkout-bar className="absolute left-1/2 -translate-x-1/2 bottom-5 z-30 max-w-[calc(100%-2rem)] rounded-[16px] bg-surface border border-strong shadow-lift pl-5 pr-2.5 py-2.5 flex items-center gap-4 whitespace-nowrap">
-          <span className="text-[14px]"><span className="num font-medium">{ready.length}</span> ready to order{total && <span className="num text-ink-secondary"> · {total}</span>}</span>
-          <button type="button" className="btn-primary" data-checkout-open onClick={() => setOpen(true)}>Proceed to checkout</button>
-        </div>
-      )}
-      {open && <Checkout projectId={projectId} ready={ready} seeCost={seeCost} canOrder={canOrder} onDone={onDone} toast={toast} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-function Checkout({ projectId, ready, seeCost, canOrder, onDone, toast, onClose }: {
+/** Opened from the bar of ticked products, for those of them that are ready (founder, 24 Dec 2026: "only if I select them"). */
+export function Checkout({ projectId, ready, leftOut, seeCost, canOrder, onDone, toast, onClose }: {
+  /** Ticked products that are not marked ready, which stay out of the order. */
+  leftOut: number;
   projectId: string; ready: Item[]; seeCost: boolean; canOrder: boolean;
   onDone: (r: Extract<SelectResult, { ok: true }>) => void; toast: (text: string) => void; onClose: () => void;
 }) {
@@ -86,14 +68,14 @@ function Checkout({ projectId, ready, seeCost, canOrder, onDone, toast, onClose 
       <div data-checkout>
         {ready.length === 0 ? (
           <>
-            <h2 className="font-display text-[28px] leading-tight" data-checkout-done>Everything is ordered</h2>
+            <h2 className="font-display text-[28px] leading-tight" data-checkout-done>All ordered</h2>
             <p className="mt-1 text-[13px] text-ink-secondary">The Order status column in the list follows each one from here.</p>
             <div className="mt-5 flex justify-end"><button type="button" className="btn-primary" onClick={onClose}>Done</button></div>
           </>
         ) : (
           <>
             <h2 className="font-display text-[28px] leading-tight">Checkout</h2>
-            <p className="mt-1 text-[13px] text-ink-secondary">{plural(ready.length)} ready to order. Send each supplier the order, then mark it as ordered.</p>
+            <p className="mt-1 text-[13px] text-ink-secondary">{plural(ready.length)} ready to order. Send each supplier the order, then mark it as ordered.{leftOut > 0 && <span data-checkout-left> {leftOut} more you ticked {leftOut === 1 ? "isn't" : "aren't"} marked ready and {leftOut === 1 ? "stays" : "stay"} out.</span>}</p>
             <div className="mt-4 max-h-[52vh] overflow-y-auto space-y-3">
               {bySupplier.map(([name, items]) => (
                 <section key={name} className="rounded-[14px] border border-hairline p-4" data-checkout-supplier={name}>

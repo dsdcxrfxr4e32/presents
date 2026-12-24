@@ -6,6 +6,7 @@ import { clientPrice, formatMoney } from "@/lib/money";
 import type { Can } from "./board";
 import { UNNAMED_PROJECT } from "@/lib/projects";
 import { slugOf } from "@/lib/share-key";
+import { Checkout, readyToOrder } from "./checkout";
 import { approve, recordAnswer, setAsideMany, setPrices, showToClient, type SelectResult, type ShowResult } from "./select-actions";
 
 /**
@@ -19,7 +20,9 @@ type How = "markup" | "retail" | "typed";
 const plural = (n: number, one = "product", more = "products") => `${n} ${n === 1 ? one : more}`;
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDone, onClear, toast }: {
+export function ActionBar({ projectId, projectName, chosen, can, usualPct, right = false, onDone, onClear, toast }: {
+  /** In the list the bar stands at the far right, the checkout last (founder, 24 Dec 2026). */
+  right?: boolean;
   projectId: string; projectName: string; chosen: Item[]; can: Can;
   /** The studio's usual percentage on top of the supplier price, when it has set one. */
   usualPct: string | null;
@@ -32,8 +35,10 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
   const [pricing, setPricing] = useState(false);
   const [menu, setMenu] = useState(false);
   const [showing, setShowing] = useState(false);
+  const [paying, setPaying] = useState(false);
   const ids = useMemo(() => chosen.map((it) => it.linkId), [chosen]);
   const n = chosen.length;
+  const ready = chosen.filter(readyToOrder);
   const allApproved = n > 0 && chosen.every((it) => it.standing?.approved);
 
   const run = async (key: string, call: () => Promise<SelectResult>, said: (done: number) => string) => {
@@ -73,20 +78,17 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
   return (
     <>
       <div role="toolbar" aria-label="Actions for the chosen products" data-action-bar data-no-gesture
-        className="absolute left-1/2 -translate-x-1/2 bottom-5 z-40 max-w-[calc(100%-2rem)] rounded-[16px] bg-surface border border-strong shadow-lift px-3 py-2.5 flex flex-wrap items-center gap-1.5">
+        className={`absolute ${right ? "right-5" : "left-1/2 -translate-x-1/2"} bottom-5 z-40 max-w-[calc(100%-2rem)] rounded-[16px] bg-surface border border-strong shadow-lift px-3 py-2.5 flex flex-wrap items-center gap-1.5`}>
         <span className="px-2 text-[13px] font-medium whitespace-nowrap" data-chosen-count><span className="num">{n}</span> chosen</span>
         <span className="w-px h-5 bg-[var(--border-strong)] mx-1" aria-hidden />
         {/* Three buttons only (founder, 24 Dec 2026): the rest is set in the list's own columns, and for many products at once in the "…". */}
         {can.askPrices && <button type="button" className="btn-quiet" data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask supplier for a quote</button>}
         {can.show && <button type="button" className="btn-quiet" data-act="show" disabled={!!busy} onClick={() => { if (n > 300) { toast("Choose up to 300 products for one link."); return; } setShowing(true); }}>Show to client</button>}
-        {(allApproved ? can.unapprove : can.approve) && (
-          <button type="button" className="btn-quiet" data-act={allApproved ? "unapprove" : "approve"} disabled={!!busy}
-            onClick={() => void run("approve", () => approve({ projectId, linkIds: ids, approved: !allApproved }),
-              (d) => (allApproved ? `${plural(d)} no longer ready to order.` : `${plural(d)} ready to order.`))}>
-            {allApproved ? "Not ready to order" : "Ready to order"}
-          </button>
+        {!allApproved && can.approve && (
+          <button type="button" className="btn-quiet" data-act="approve" disabled={!!busy}
+            onClick={() => void run("approve", () => approve({ projectId, linkIds: ids, approved: true }), (d) => `${plural(d)} ready to order.`)}>Ready to order</button>
         )}
-        {(can.setPrice || can.recordAnswer || can.setAside) && (
+        {(can.setPrice || can.recordAnswer || can.setAside || can.unapprove) && (
           <span className="relative" ref={more}>
             <button type="button" className="btn-quiet" data-act="more" aria-label="More" aria-expanded={menu} disabled={!!busy} onClick={() => setMenu((v) => !v)}>…</button>
             {menu && (
@@ -94,6 +96,8 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
                 {can.setPrice && <button type="button" role="menuitem" className={line} data-act="price" onClick={() => { setMenu(false); setPricing(true); }}>Set the client price</button>}
                 {can.recordAnswer && <button type="button" role="menuitem" className={line} data-answer="yes" onClick={() => said("yes")}>The client said yes</button>}
                 {can.recordAnswer && <button type="button" role="menuitem" className={line} data-answer="no" onClick={() => said("no")}>The client said no</button>}
+                {can.unapprove && ready.length > 0 && <button type="button" role="menuitem" className={line} data-act="unapprove"
+                  onClick={() => { setMenu(false); void run("approve", () => approve({ projectId, linkIds: ready.map((it) => it.linkId), approved: false }), (d) => `${plural(d)} no longer ready to order.`); }}>Not ready to order</button>}
                 {can.setAside && <button type="button" role="menuitem" className={line} data-act="aside"
                   onClick={() => { setMenu(false); void run("aside", () => setAsideMany({ projectId, linkIds: ids }), (d) => `${plural(d)} set aside. Kept in this project's archive.`); }}>Set aside</button>}
               </span>
@@ -102,7 +106,11 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
         )}
         <span className="w-px h-5 bg-[var(--border-strong)] mx-1" aria-hidden />
         <button type="button" className="tile-btn" aria-label="Clear the selection" data-act="clear" onClick={onClear}>×</button>
+        {/* The checkout shows only for ticked products, never by itself (founder, 24 Dec 2026). */}
+        {ready.length > 0 && <button type="button" className="btn-primary ml-1" data-checkout-open disabled={!!busy} onClick={() => setPaying(true)}>Proceed to checkout</button>}
       </div>
+
+      {paying && <Checkout projectId={projectId} ready={ready} leftOut={chosen.filter((it) => !it.standing?.approved).length} seeCost={can.seeCost} canOrder={can.order} onDone={onDone} toast={toast} onClose={() => setPaying(false)} />}
 
       {pricing && (
         <PriceDialog chosen={chosen} seeCost={can.seeCost} usualPct={usualPct} onClose={() => setPricing(false)}

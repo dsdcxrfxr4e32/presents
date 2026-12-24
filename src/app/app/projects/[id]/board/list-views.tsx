@@ -18,13 +18,6 @@ const byArrival = (a: Placement, b: Placement) => (a.id < b.id ? -1 : 1);
 
 type Group = { key: string; name: string; items: Item[] };
 
-function AsideButton({ item, onSetAside, className = "" }: { item: Item; onSetAside: (linkId: string) => void; className?: string }) {
-  return (
-    <button type="button" aria-label={`Set ${item.title} aside`} title="Set aside: off the board, kept in the archive" data-set-aside
-      onClick={() => onSetAside(item.linkId)} className={`tile-btn ${className}`}>⊘</button>
-  );
-}
-
 /**
  * Spec 6.5 "Zone Grid": the same board as product cards, grouped by area or by type of product.
  * By type, every product appears once; by area, a product in two areas appears in both.
@@ -294,8 +287,8 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
  * price, note and what the client said. Every column always shows (founder, 24 Dec 2026: no "Fewer columns"),
  * and the shop's page is an arrow beside the name; its address is kept on the product.
  */
-export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, onSetAside, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet, onReady, onOrderStatus, onShow }: {
-  zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string; onSetAside: ((linkId: string) => void) | null;
+export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet, onReady, onOrderStatus, onShow }: {
+  zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string;
   /** How many products wait on the canvas in no area; they are not part of this list. */
   waiting?: number;
   /** People who may see supplier prices also see each product's cost and profit here. */
@@ -388,7 +381,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const [addingIn, setAddingIn] = useState<string | null>(null);
   const [addBusy, setAddBusy] = useState(false);
 
-  const tools = Boolean(altFor || onSetAside);
+  // No "set aside" circle on the lines (founder, 24 Dec 2026): it is under "…" for ticked products.
+  const tools = Boolean(altFor);
   const allChosen = items.length > 0 && items.every((it) => selected.has(it.linkId));
   // Totals only make sense in one currency; with several, each row still shows its own.
   const oneCurrency = new Set(items.map((it) => it.currency)).size <= 1 ? items[0]?.currency ?? null : null;
@@ -665,7 +659,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       tools: tools && (
         <span className="flex justify-end gap-1">
           {altFor && <AltButton projectId={altFor} linkId={it.linkId} title={it.title} back={`/app/projects/${altFor}/board?view=list`} />}
-          {onSetAside && <AsideButton item={it} onSetAside={onSetAside} />}
         </span>
       ),
     };
