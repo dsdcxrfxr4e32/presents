@@ -42,7 +42,7 @@ export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval
 export type PriceKey = keyof typeof PRICE_STATUS;
 export type ClientKey = keyof typeof CLIENT_STATUS;
 const PRICE_TONE: Record<PriceKey, string> = { none: "pill-neutral", asked: "pill-yellow", cost_in: "pill-yellow", priced: "pill-green" };
-const CLIENT_TONE: Record<ClientKey, string> = { none: "pill-neutral", sent: "pill-yellow", yes: "pill-approved", changes: "pill-yellow", no: "pill-red", approved: "pill-approved" };
+const CLIENT_TONE: Record<ClientKey, string> = { none: "pill-neutral", sent: "pill-waiting", yes: "pill-approved", changes: "pill-yellow", no: "pill-rejected", approved: "pill-approved" };
 
 export const priceKey = (item: Item): PriceKey => {
   // The price has its own track: it does not depend on what the client or the order say.

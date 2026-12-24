@@ -77,7 +77,7 @@ export const STEP_NEXT: Record<Step, string> = {
 };
 
 export const STEP_PILL: Record<Step, string> = {
-  none: "pill-neutral", asked: "pill-yellow", cost_in: "pill-yellow", priced: "pill-neutral", with_client: "pill-yellow",
-  client_yes: "pill-approved", client_price: "pill-yellow", client_cheaper: "pill-yellow", client_no: "pill-red", approved: "pill-approved",
+  none: "pill-neutral", asked: "pill-yellow", cost_in: "pill-yellow", priced: "pill-neutral", with_client: "pill-waiting",
+  client_yes: "pill-approved", client_price: "pill-yellow", client_cheaper: "pill-yellow", client_no: "pill-rejected", approved: "pill-approved",
   ordered: "pill-yellow", in_production: "pill-yellow", in_transit: "pill-yellow", delivered: "pill-green", issue: "pill-red",
 };

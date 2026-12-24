@@ -86,10 +86,12 @@ html, body {
 .pill-green { background: var(--pill-green-bg); color: var(--pill-green-ink); }
 .pill-yellow { background: var(--pill-yellow-bg); color: var(--pill-yellow-ink); }
 .pill-red { background: var(--pill-red-bg); color: var(--pill-red-ink); }
-/* Solid pills carry no dot: approved (a check stands in its place) and a filter that is on. */
+/* Solid pills carry no dot: approved (a check stands in its place), waiting for the client, rejected by the client (founder, 24 Dec 2026) and a filter that is on. */
 .pill-approved { background: #2F7D4F; color: #fff; font-weight: 600; }
+.pill-waiting { background: #F5C63C; color: #3B2A05; font-weight: 600; }
+.pill-rejected { background: #C23A2B; color: #fff; font-weight: 600; }
 .pill-on { background: var(--ink-primary); color: var(--bg-surface); }
-.pill-approved::before, .pill-on::before { display: none; }
+.pill-approved::before, .pill-waiting::before, .pill-rejected::before, .pill-on::before { display: none; }
 
 /* Tactile primary button (spec 6.3). */
 .btn-primary {
