@@ -308,7 +308,7 @@ export const projectLinks = pgTable("project_links", {
   quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("1"),
   /** Who places the order for this line (founder, 24 Dec 2026): "studio", "client" or "contractor"; null while undecided. */
   orderedBy: text("ordered_by"),
-  /** Set by hand when the studio asked the client about this line outside a link (founder, 24 Dec 2026): it reads "Waiting for feedback" until an answer comes. */
+  /** Set by hand when the studio asked the client about this line outside a link (founder, 24 Dec 2026): it reads "Waiting for approval" until an answer comes. */
   clientAskedAt: timestamp("client_asked_at", { withTimezone: true }),
   snapshotTitle: text("snapshot_title").notNull(),
   snapshotSkuCode: text("snapshot_sku_code"),

@@ -114,11 +114,9 @@ const WIDTHS_KEY = "presents.list.widths";
 const WHO_ORDERS: Record<string, string> = { studio: "Studio", client: "Client", contractor: "Contractor" };
 
 /** A column heading whose right edge is dragged to set the column's width; a double click gives the width back to the list. */
-/** One word, "Approved", for the client's yes and the designer's own approval alike (24 Dec 2026): the filter treats them as one. */
-const saidKey = (it: Item) => { const k = clientKey(it); return k === "approved" ? "yes" : k; };
 
 /** Which choice of the pencil's menu a client status stands for. */
-const SAID_OF: Record<string, string> = { none: "never", sent: "asked", yes: "yes", approved: "yes", changes: "price", no: "no" };
+const SAID_OF: Record<string, string> = { none: "never", sent: "asked", yes: "yes", changes: "price", no: "no" };
 
 /**
  * A small menu of our own under a pill (founder, 24 Dec 2026): a click on a line saves it, and Escape or a click
@@ -287,7 +285,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who);
   const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null }); };
   const items = useMemo(() => unsorted.filter((it) => (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
-    && (!only.price || priceKey(it) === only.price) && (!only.client || saidKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
+    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
   // The list is grouped per area, per type or per supplier (founder, 24 Dec 2026); the choice is kept on this device.
   const [groupBy, setGroupBy] = useState<"area" | "type" | "supplier">("area");
   useEffect(() => { try { const g = localStorage.getItem("presents.list.groupby"); if (g === "type" || g === "supplier") setGroupBy(g); } catch {} }, []);
@@ -503,17 +501,17 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       ),
       answer: client?.answer ?? "none",
       // One pill with one of his five statuses (card pick, 24 Dec 2026). A click shows only those; the pencil sets by hand
-      // what the client said on the phone or in a meeting. "Waiting for feedback" comes by itself when a link is sent.
+      // what the client said on the phone or in a meeting. "Waiting for approval" comes by itself when a link is sent.
       client: (
         <>
           <span className="relative inline-flex items-center gap-1.5">
-            <ClientStatus item={it} on={only.client === saidKey(it)} onPick={phone ? undefined : () => pick("client", saidKey(it))} />
+            <ClientStatus item={it} on={only.client === clientKey(it)} onPick={phone ? undefined : () => pick("client", clientKey(it))} />
             {onAnswer && (
               <button type="button" aria-label="Set what the client said" title="Set what the client said" onClick={() => setSayFor(it.linkId)} data-client-edit
                 className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>
             )}
             {onAnswer && sayFor === it.linkId && <PickMenu label={`What the client said about ${it.title}`} name="client-set" current={SAID_OF[clientKey(it)] ?? null}
-              options={[["never", "Never asked the client"], ["asked", "Waiting for feedback"], ["yes", "Approved"], ["price", "Wants changes"], ["no", "Rejected"]]}
+              options={[["never", CLIENT_STATUS.none], ["asked", CLIENT_STATUS.sent], ["yes", CLIENT_STATUS.yes], ["price", CLIENT_STATUS.changes], ["no", CLIENT_STATUS.no]]}
               onClose={() => setSayFor(null)} onPick={(v) => { setSayFor(null); onAnswer(it.linkId, v as ClientAnswer | "asked" | "never"); }} />}
           </span>
           {client && client.via === "link" && (client.answer === "price" || client.answer === "cheaper") && (
@@ -539,7 +537,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     };
   };
 
-  const supplierNames = [...new Set(unsorted.map((it) => it.supplierName).filter((n): n is string => !!n))].sort((x, y) => x.localeCompare(y));
   const sel = "h-8 rounded-[8px] border border-hairline bg-surface px-2 text-[12.5px] text-ink max-w-[190px]";
   const choice = (label: string, value: string | null, set: (v: string | null) => void, options: [string, string][], name: string) => (
     <label className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted">{label}
@@ -549,7 +546,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       </select>
     </label>
   );
-  // One row that filters the whole list (founder, 24 Dec 2026): what the client approved, what waits on something, and so on.
+  // Supplier, client, order and who orders are filtered by a click on their pill in the list, so they have no box here (founder, 24 Dec 2026).
+  // What a clicked pill is showing stands in the line above the list as a chip, and a click on the chip shows all again.
+  const chip = (key: "client" | "order" | "who", label: string) => <>, <button type="button" className="pill pill-on align-middle" data-only={key} onClick={() => pick(key, only[key])} title="Show every product again">{label} <span aria-hidden>×</span></button></>;
   const filters = (
     <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-list-filters>
       <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted" data-group-by={groupBy}>Group
@@ -561,18 +560,14 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         </span>
       </span>
       <span className="text-[12px] font-medium text-ink-secondary">Show</span>
-      {choice("Client", only.client, (v) => setOnly((o) => ({ ...o, client: v })), Object.entries(CLIENT_STATUS).filter(([k]) => k !== "approved"), "client")}
-      {choice("Order", only.order, (v) => setOnly((o) => ({ ...o, order: v })), Object.entries(TRACKING_LABEL), "order")}
-      {choice("Ordered by", only.who, (v) => setOnly((o) => ({ ...o, who: v })), Object.entries(WHO_ORDERS), "who")}
       {choice("Price", only.price, (v) => setOnly((o) => ({ ...o, price: v })), Object.entries(PRICE_STATUS), "price")}
       {choice("Area", areaShown, setOnlyArea, zones.map((z) => [z.id, z.name]), "area")}
-      {supplierNames.length > 0 && choice("Supplier", supplierShown, setOnlySupplier, supplierNames.map((n) => [n, n]), "supplier")}
       {narrowed && <button type="button" className="text-[12.5px] underline underline-offset-4 text-ink" onClick={showAll} data-filter-clear>Show all</button>}
     </div>
   );
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", TRACKING_LABEL[only.order as keyof typeof TRACKING_LABEL])}{only.who && chip("who", `ordered by ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the canvas to make the first area, and its products show here.";

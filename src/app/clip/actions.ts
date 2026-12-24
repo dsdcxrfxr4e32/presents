@@ -1,5 +1,5 @@
 "use server";
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { uuidv7 } from "uuidv7";
 import { withTenantContext, schema } from "@/db";
@@ -13,6 +13,8 @@ import { extractFromPage } from "@/lib/capture/extract";
 import { captureContext, hostOf, isHttpUrl, linkOnlyDraft, suggestSupplier, toDraft } from "@/lib/capture/draft";
 import { CHECK_FIELDS, checksToColumns } from "@/lib/capture/fields";
 import { aiTurn, inMinutes } from "@/lib/ai-limits";
+import { prepareImport } from "@/app/app/projects/[id]/board/import-actions";
+import { putInArea } from "@/app/app/projects/[id]/board/actions";
 import { LIVE_LINK } from "@/lib/project-archive";
 import { CLIP_HTML_LIMIT } from "@/lib/clip-button";
 import type { CaptureDraft } from "@/lib/capture/types";
@@ -24,16 +26,18 @@ import type { CaptureDraft } from "@/lib/capture/types";
  * the button in the window, so a page that opens this window by itself can add nothing.
  */
 
-export type ClipProject = { id: string; name: string };
+export type ClipArea = { id: string; name: string };
+export type ClipProject = { id: string; name: string; areas?: ClipArea[] };
 export type ClipRead =
   | { ok: false; signedOut?: true; error: string }
   | { ok: true; draft: CaptureDraft; known: { cardId: string; title: string; imageUrl: string | null } | null; projects: ClipProject[]; note: string | null };
 export type ClipSaved =
   | { ok: false; error: string }
-  | { ok: true; cardId: string; project: ClipProject | null; note: string | null };
+  | { ok: true; cardId: string; project: ClipProject | null; area?: string | null; note: string | null };
 
 const SIGNED_OUT = { ok: false as const, signedOut: true as const, error: "Sign in to presents first, then press the button again." };
 const NO_PERMISSION = { ok: false as const, error: "You don't have permission to add products. Ask your studio admin." };
+type Session = NonNullable<Awaited<ReturnType<typeof getSession>>>;
 const UNSORTED = { name: "Unsorted", slug: "unsorted" };
 
 export async function readClip(input: { url: string; html: string }): Promise<ClipRead> {
@@ -47,9 +51,13 @@ export async function readClip(input: { url: string; html: string }): Promise<Cl
   const { projects, known } = await withTenantContext(s.firm.id, async (tx) => {
     const P = schema.projects, C = schema.productCards;
     const projects = await tx.select({ id: P.id, name: P.name }).from(P).where(ne(P.status, "completed")).orderBy(desc(P.updatedAt)).limit(200);
+    const Z = schema.zones;
+    const zones = projects.length ? await tx.select({ id: Z.id, name: Z.name, projectId: Z.projectId }).from(Z)
+      .where(inArray(Z.projectId, projects.map((p) => p.id))).orderBy(asc(Z.sortOrder), asc(Z.id)) : [];
+    const withAreas = projects.map((p) => ({ ...p, areas: zones.filter((z) => z.projectId === p.id).map(({ id, name }) => ({ id, name })) }));
     const [known] = await tx.select({ cardId: C.id, title: C.title, imageUrl: C.primaryImageBlobUrl }).from(C)
       .where(and(eq(C.sourceUrl, url), eq(C.status, "active"))).orderBy(desc(C.createdAt)).limit(1);
-    return { projects, known: known ?? null };
+    return { projects: withAreas, known: known ?? null };
   });
   const ctx = await captureContext(s);
   if (known) return { ok: true, draft: linkOnlyDraft(s, ctx, url), known, projects, note: null };
@@ -98,9 +106,64 @@ function money(raw: string): string | null | undefined {
   return /^\d{1,9}(\.\d{1,2})?$/.test(n) ? Number(n).toFixed(2) : undefined;
 }
 
+/**
+ * Saves what the window or the browser button's side window shows. The side window also names an area, one of the
+ * project's own (`zoneId`) or a new one (`newArea`), because only products in an area are part of the project.
+ */
 export async function saveClip(form: FormData): Promise<ClipSaved> {
   const s = await getSession();
   if (!s) return SIGNED_OUT;
+  const projectId = String(form.get("projectId") ?? "");
+  const newArea = String(form.get("newArea") ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  let zoneId = UUID.safeParse(form.get("zoneId")).success ? String(form.get("zoneId")) : null;
+  const mayPlace = await can(s, "zones", "canEdit");
+  if (newArea && UUID.safeParse(projectId).success) {
+    if (!(await can(s, "zones", "canCreate"))) return { ok: false, error: "You can't add areas to this project. Choose one it already has." };
+    const made = await prepareImport({ projectId, areas: [{ name: newArea, count: 1 }], suppliers: [] });
+    if (!made.ok) return { ok: false, error: made.error };
+    zoneId = Object.entries(made.areas).find(([k]) => k === newArea.toLowerCase())?.[1] ?? null;
+  }
+  const res = await save(s, form, mayPlace ? zoneId : null);
+  if (!res.ok || !res.project || !zoneId) return res;
+  if (!mayPlace) return { ...res, note: "You can't arrange areas on this project, so it waits outside them." };
+
+  // A product that was on the project already is put in the chosen area too, if it isn't there.
+  const Z = schema.projectLinkZones, L = schema.projectLinks;
+  const find = () => withTenantContext(s.firm.id, async (tx) => {
+    const [area] = await tx.select({ name: schema.zones.name }).from(schema.zones).where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId))).limit(1);
+    const links = await tx.select({ id: L.id, zoneId: Z.zoneId }).from(L).leftJoin(Z, eq(Z.projectLinkId, L.id))
+      .where(and(eq(L.projectId, projectId), eq(L.productCardId, res.cardId), inArray(L.linkStatus, [...LIVE_LINK]))).orderBy(asc(L.id));
+    return { area: area?.name ?? null, linkId: links[0]?.id ?? null, there: links.some((l) => l.zoneId === zoneId) };
+  });
+  const { area, linkId, there } = await find();
+  if (!area || !linkId) return res;
+  if (there) return { ...res, area };
+  const put = await putInArea({ projectId, linkId, zoneId, placementId: uuidv7() });
+  return put.ok ? { ...res, area, note: null } : { ...res, note: put.error };
+}
+
+export type AddedToday = { linkId: string; projectId: string; title: string; imageUrl: string | null; price: string | null; currency: string; area: string | null; project: string };
+
+/** What this person added to projects since her day began, the newest first, for the foot of the side window. */
+export async function addedToday(since: string): Promise<AddedToday[]> {
+  const s = await getSession();
+  if (!s) return [];
+  const from = new Date(since);
+  const dayAgo = Date.now() - 26 * 3_600_000;
+  if (Number.isNaN(from.getTime()) || from.getTime() < dayAgo) return [];
+  return withTenantContext(s.firm.id, async (tx) => {
+    const L = schema.projectLinks, LZ = schema.projectLinkZones;
+    const links = await tx.select({ linkId: L.id, projectId: L.projectId, title: L.snapshotTitle, imageUrl: L.snapshotImageBlobUrl, price: L.snapshotPublicPrice, currency: L.currency, project: schema.projects.name })
+      .from(L).innerJoin(schema.projects, eq(schema.projects.id, L.projectId))
+      .where(and(eq(L.linkedBy, s.user.id), gte(L.linkedAt, from), inArray(L.linkStatus, [...LIVE_LINK]))).orderBy(desc(L.linkedAt), desc(L.id)).limit(12);
+    if (!links.length) return [];
+    const zones = await tx.select({ linkId: LZ.projectLinkId, name: schema.zones.name }).from(LZ).innerJoin(schema.zones, eq(schema.zones.id, LZ.zoneId))
+      .where(inArray(LZ.projectLinkId, links.map((l) => l.linkId)));
+    return links.map((l) => ({ ...l, area: zones.find((z) => z.linkId === l.linkId)?.name ?? null }));
+  });
+}
+
+async function save(s: Session, form: FormData, zoneId: string | null): Promise<ClipSaved> {
   if (!(await can(s, "capture", "canCreate"))) return NO_PERMISSION;
   const projectId = UUID.safeParse(form.get("projectId")).success ? String(form.get("projectId")) : null;
   const knownId = UUID.safeParse(form.get("cardId")).success ? String(form.get("cardId")) : null;
@@ -115,7 +178,7 @@ export async function saveClip(form: FormData): Promise<ClipSaved> {
       const [project] = await tx.select({ id: schema.projects.id, name: schema.projects.name }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
       const [live] = await tx.select({ id: L.id }).from(L).where(and(eq(L.projectId, projectId), eq(L.productCardId, card.id), inArray(L.linkStatus, [...LIVE_LINK]))).limit(1);
       if (live && project) return { ok: true, cardId: card.id, project, note: "It was already on this project." };
-      const outcome = await linkCard(tx, s, card, projectId, [], "1");
+      const outcome = await linkCard(tx, s, card, projectId, zoneId ? [zoneId] : [], "1");
       if (outcome !== "linked" || !project) return { ok: false, error: outcome === "archived_project" ? "That project is completed, so nothing can be added to it." : "That project can't take new products." };
       return { ok: true, cardId: card.id, project, note: "Already in your library, so the same product was used." };
     });
@@ -152,6 +215,8 @@ export async function saveClip(form: FormData): Promise<ClipSaved> {
   }));
   const photos = [...new Set(stored.flatMap((r) => (r.status === "fulfilled" && r.value ? [r.value] : [])))];
   const ctx = await captureContext(s);
+  const supplierName = form.has("supplier") ? String(form.get("supplier")).replace(/\s+/g, " ").trim().slice(0, 120) : null;
+  const photoNote = order.length > 0 && photos.length === 0 ? "The shop kept its photo, so paste a screenshot of it on the product." : null;
 
   return withTenantContext(s.firm.id, async (tx): Promise<ClipSaved> => {
     const G = schema.selectionGroups, C = schema.productCards;
@@ -162,13 +227,19 @@ export async function saveClip(form: FormData): Promise<ClipSaved> {
       await tx.insert(G).values({ firmId: s.firm.id, name: UNSORTED.name, slug: UNSORTED.slug, isSystemDefault: true, sortOrder: 999 }).onConflictDoNothing();
       [{ id: groupId }] = await tx.select({ id: G.id }).from(G).where(eq(G.slug, UNSORTED.slug)).limit(1);
     }
-    const supplier = suggestSupplier(ctx, d.sourceUrl, null);
+    // The side window shows the supplier's name and lets her correct it; a name the studio doesn't have yet is added.
+    let supplierId = supplierName === null ? suggestSupplier(ctx, d.sourceUrl, null)?.id ?? null : null;
+    if (supplierName && !same) {
+      const S = schema.suppliers;
+      const [found] = await tx.select({ id: S.id }).from(S).where(and(isNull(S.deletedAt), sql`lower(${S.name}) = lower(${supplierName})`)).limit(1);
+      supplierId = found?.id ?? (await tx.insert(S).values({ firmId: s.firm.id, name: supplierName, websiteUrl: new URL(d.sourceUrl).origin, createdBy: s.user.id }).returning({ id: S.id }))[0].id;
+    }
     const checks: Record<string, boolean> = Object.fromEntries(CHECK_FIELDS.filter((f) => d.needsCheck?.[f] === true).map((f) => [f, true]));
     let card;
     if (same) [card] = await tx.select().from(C).where(eq(C.id, same.id)).limit(1);
     else {
       [card] = await tx.insert(C).values({
-        id: cardId, firmId: s.firm.id, sourceUrl: d.sourceUrl, supplierId: supplier?.id ?? null,
+        id: cardId, firmId: s.firm.id, sourceUrl: d.sourceUrl, supplierId,
         title: d.title, brand: d.brand || null, skuCode: d.skuCode || null, description: d.description || null,
         dimensionsText: d.dimensionsText || null, materialsText: d.materialsText || null, finishSpecText: d.finishSpecText || null,
         selectionGroupId: groupId!, currency, publicPrice: price,
@@ -179,14 +250,14 @@ export async function saveClip(form: FormData): Promise<ClipSaved> {
       await logCard(tx, s, card.id, "created", projectId, { photos: photos.length, dropped: "button" });
       if (d.aiExtracted) await logCard(tx, s, card.id, "ai_extracted", projectId, { source: "page", model: d.aiModel || null });
     }
-    if (!projectId) return { ok: true, cardId: card.id, project: null, note: same ? "It is already in your library." : null };
+    if (!projectId) return { ok: true, cardId: card.id, project: null, note: same ? "It is already in your library." : photoNote };
     const [project] = await tx.select({ id: schema.projects.id, name: schema.projects.name }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
     const L = schema.projectLinks;
     const [live] = await tx.select({ id: L.id }).from(L).where(and(eq(L.projectId, projectId), eq(L.productCardId, card.id), inArray(L.linkStatus, [...LIVE_LINK]))).limit(1);
     if (live && project) return { ok: true, cardId: card.id, project, note: "It was already on this project." };
-    const outcome = await linkCard(tx, s, card, projectId, [], "1");
+    const outcome = await linkCard(tx, s, card, projectId, zoneId ? [zoneId] : [], "1");
     if (outcome !== "linked" || !project) throw new Error(outcome === "archived_project" ? "completed" : "project");
-    return { ok: true, cardId: card.id, project, note: null };
+    return { ok: true, cardId: card.id, project, note: photoNote };
   }).catch((e): ClipSaved => {
     const why = e instanceof Error ? e.message : "";
     if (why === "completed") return { ok: false, error: "That project is completed, so nothing can be added to it." };

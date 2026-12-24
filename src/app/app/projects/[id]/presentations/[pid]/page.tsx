@@ -156,7 +156,7 @@ export default async function PresentationPage({ params, searchParams }: {
               <li className="flex flex-wrap items-center gap-3" data-next="yes">
                 <span className="flex-1 min-w-[260px]">
                   <span className="num">{count("approved")}</span> with a yes.{" "}
-                  {yesOpen > 0 ? <>{yesOpen === 1 ? "It reads" : "They read"} &ldquo;Approved&rdquo; in the list, where you put {yesOpen === 1 ? "it" : "them"} on the final list. <Link href={`/app/projects/${id}/board?view=list`} className="underline underline-offset-4 text-ink" data-to-list>Open the list</Link></> : "All approved and on the final list."}{" "}
+                  {yesOpen > 0 ? <>{yesOpen === 1 ? "It reads" : "They read"} &ldquo;Client approved&rdquo; in the list, where you put {yesOpen === 1 ? "it" : "them"} on the final list. <Link href={`/app/projects/${id}/board?view=list`} className="underline underline-offset-4 text-ink" data-to-list>Open the list</Link></> : "All approved and on the final list."}{" "}
                   {perms.boq.canView && yesOpen === 0 && <Link href={`/app/projects/${id}/boq`} className="underline underline-offset-4 text-ink" data-to-boq>Open the BOQ</Link>}
                 </span>
               </li>
@@ -165,7 +165,7 @@ export default async function PresentationPage({ params, searchParams }: {
               <li className="flex flex-wrap items-center gap-3" data-next="no">
                 <span className="flex-1 min-w-[260px]">
                   <span className="num">{count("rejected")}</span> with a no.{" "}
-                  {noOpen > 0 ? <>{noOpen === 1 ? "It stays" : "They stay"} in the project and {noOpen === 1 ? "reads" : "read"} &ldquo;Rejected&rdquo; in the list. What happens next is yours to decide there.</>
+                  {noOpen > 0 ? <>{noOpen === 1 ? "It stays" : "They stay"} in the project and {noOpen === 1 ? "reads" : "read"} &ldquo;Client rejected&rdquo; in the list. What happens next is yours to decide there.</>
                     : <>Off the board and kept in the project&apos;s archive. <Link href={`/app/projects/${id}/archive`} className="underline underline-offset-4 text-ink" data-to-archive>Open the archive</Link></>}
                 </span>
               </li>

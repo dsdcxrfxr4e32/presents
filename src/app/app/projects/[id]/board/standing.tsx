@@ -21,15 +21,15 @@ export function standingTitle(it: Item): string {
   return [STEP_NEXT[stepOfItem(it)], st?.client ? clientFlagText(st.client) + "." : null, it.clientNote ? `${it.clientNote.by} wrote: "${it.clientNote.body.slice(0, 200)}"` : null, st?.supplier ? supplierFlagText(st.supplier) + "." : null].filter(Boolean).join(" ");
 }
 
-/** An approved product says who said yes (founder, 24 Dec 2026): "Approved by the client" when the client's yes stands behind it. */
+/** An approved product says who said yes (founder, 24 Dec 2026): "Client approved" when the client's yes stands behind it, "Approved" when only the studio's does. */
 export const stepLabel = (item: Item) => {
   const step = stepOfItem(item);
-  return STEP_LABEL[step];
+  return step === "approved" && item.standing?.client?.answer === "yes" ? STEP_LABEL.client_yes : STEP_LABEL[step];
 };
 
 export function StepPill({ item }: { item: Item }) {
   const step = stepOfItem(item);
-  return <span className={`pill ${STEP_PILL[step]}`} data-step={step} title={standingTitle(item)}>{stepLabel(item)}</span>;
+  return <span className={`pill ${STEP_PILL[step]}`} data-step={step} title={standingTitle(item)}>{(step === "approved" || step === "client_yes") && <span aria-hidden>✓</span>}{stepLabel(item)}</span>;
 }
 
 /**
@@ -37,8 +37,8 @@ export function StepPill({ item }: { item: Item }) {
  * the price, the client, the order. A click on one of them narrows the list to the products that stand the same.
  */
 export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier's price in, no client price", priced: "Priced" } as const;
-// His five (card pick, 24 Dec 2026), in the order a product moves through them; "approved" is the studio's own step after a yes.
-export const CLIENT_STATUS = { none: "Never asked the client", sent: "Waiting for feedback", yes: "Approved", changes: "Wants changes", no: "Rejected", approved: "Approved, on the final list" } as const;
+// His words (24 Dec 2026), in the order a product moves through them; "approved" is the studio's own approval with no yes from the client behind it.
+export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval", yes: "Client approved", changes: "Wants changes", no: "Client rejected", approved: "Approved" } as const;
 export type PriceKey = keyof typeof PRICE_STATUS;
 export type ClientKey = keyof typeof CLIENT_STATUS;
 const PRICE_TONE: Record<PriceKey, string> = { none: "pill-neutral", asked: "pill-yellow", cost_in: "pill-yellow", priced: "pill-green" };
@@ -52,7 +52,7 @@ export const priceKey = (item: Item): PriceKey => {
 };
 export const clientKey = (item: Item): ClientKey => {
   const st = item.standing, said = st?.client?.answer ?? null;
-  return st?.approved ? "approved" : st?.step === "with_client" ? "sent" : said === "yes" ? "yes" : said === "no" ? "no" : said ? "changes" : "none";
+  return st?.approved ? (said === "yes" ? "yes" : "approved") : st?.step === "with_client" ? "sent" : said === "yes" ? "yes" : said === "no" ? "no" : said ? "changes" : "none";
 };
 export const orderKey = (item: Item): Tracking => item.standing?.tracking ?? "not_ordered";
 
@@ -69,7 +69,7 @@ export function PriceStatus({ item, on, onPick }: Pick) {
 }
 export function ClientStatus({ item, on, onPick }: Pick) {
   const k = clientKey(item);
-  return <StatusPill className={`pill ${CLIENT_TONE[k]}`} text={k === "approved" ? "Approved" : CLIENT_STATUS[k]} check={k === "approved" || k === "yes"} on={on} onPick={onPick} attrs={{ "data-client-status": k }}
+  return <StatusPill className={`pill ${CLIENT_TONE[k]}`} text={CLIENT_STATUS[k]} check={k === "approved" || k === "yes"} on={on} onPick={onPick} attrs={{ "data-client-status": k }}
     title={item.standing?.client ? clientFlagText(item.standing.client) : undefined} />;
 }
 export function OrderStatus({ item, on, onPick }: Pick) {

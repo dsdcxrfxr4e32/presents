@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "presents.design",
+  "short_name": "presents",
+  "version": "1.0.0",
+  "description": "Add a product from any shop's page to your project on presents.design, with its photos, name, supplier and price.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0MxWWYodpzEjFGwUUYFAL8kqDehB8X/0eh7Q5vrnxoJ0koXK3nQeVk+dOkPnIO4KFk1Q/hsi+IvVWII8Z2Nmw1OD1skQ8TRvcvxJzdISkBxvWNwufzAIoAirv30VnJrEfT9G3oy9jRoasFuFFLory8WRz4GLl037shFFSyEzSOMa+qCgSOHOS5fXzoI00CtKuRAXNxgKCZe5wavb1jrkDsSt78SKuFTZsh0naNy4Astr3LfuH+J1F+khmDSxmKIIQyDp/B5hrR3RikQYq3NsTL6JzzuyaKQDmLuYfl+wwlDBn9COtpPKqUjLZLEYjokVEM1EVB3JdO9hzW5Ekqn6uwIDAQAB",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Add to presents", "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" } },
+  "background": { "service_worker": "background.js" },
+  "side_panel": { "default_path": "panel.html" },
+  "permissions": ["sidePanel", "activeTab", "scripting", "storage"],
+  "host_permissions": ["https://presents.design/*"]
+}
