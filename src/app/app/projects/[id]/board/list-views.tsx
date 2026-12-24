@@ -329,7 +329,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={selected.has(it.linkId)} onChange={() => onToggle(it.linkId)} aria-label={`Choose ${it.title}`} data-choose />
       ),
       product: (
-        <span className="flex items-start gap-3 min-w-0">
+        <span className="flex items-center gap-3 min-w-0">
           <Link href={productHref(it.cardId, projectId, "board")} title="Open the product" aria-label={`Open ${it.title}`} data-open-product
             className="relative h-[88px] w-[88px] shrink-0 rounded-[10px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
             {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className="object-contain p-1 mix-blend-multiply" />}
@@ -346,13 +346,15 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       area: onArea ? (
         <>
           {inZones.length ? (
-            <span className="flex flex-wrap items-center gap-1.5 py-1">
+            <span className="flex items-center gap-1 py-1">
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               {zones.filter((z) => inZones.includes(z.id)).map((z) => (
                 <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "pill-on" : "pill-neutral hover:bg-hover"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
                   title={areaShown === z.id ? "Show every area again" : `Show only ${z.name}`} onClick={() => setOnlyArea(areaShown === z.id ? null : z.id)}>
                   <span className="truncate">{z.name}</span>
                 </button>
               ))}
+              </span>
               <button type="button" onClick={() => setAreaFor(areaFor === it.linkId ? null : it.linkId)} aria-expanded={areaFor === it.linkId} data-area-open aria-label="Change the areas" title="Change the areas"
                 className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 hover:bg-hover hover:text-ink">✎</button>
             </span>
@@ -624,7 +626,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {!folded.has(zone.id) && rows.map((it) => {
                 const c = cellsOf(it);
                 return (
-                  <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-top ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
+                  <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-middle ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
                     <td className="px-3 py-2.5 min-w-[360px]" style={wide("product")}>{c.product}</td>
                     <td className="px-3 py-2.5 relative min-w-[130px]" data-areas style={wide("area")}>{c.area}{c.areaCheck}</td>
