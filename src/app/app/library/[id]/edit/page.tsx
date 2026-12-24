@@ -45,11 +45,11 @@ export default async function EditCardPage({ params, searchParams }: { params: P
   const supplier = data.suppliers.find((x) => x.id === card.supplierId) ?? null;
 
   return (
-    <div>
-      <Link href={`/app/library/${card.id}${back}`} className="text-xs text-ink-muted hover:text-ink">← {card.title}</Link>
-      <h1 className="page-title mt-2">Edit product</h1>
-      <p className="mt-1 text-sm text-ink-secondary">{from ? "Changes apply to the library card and to the project you opened it from. Other projects that already have it keep the version they were given." : "Changes apply to the library card and to projects you add it to from now on. Projects that already have it keep the version they were given."}</p>
-      <div className="mt-7">
+    <div className="max-w-[560px] mx-auto">
+      <Link replace href={`/app/library/${card.id}${back}`} className="text-xs text-ink-muted hover:text-ink">← {card.title}</Link>
+      <h1 className="page-title mt-1 !text-[28px]">Edit product</h1>
+      <p className="mt-1 text-[13px] text-ink-secondary">{from ? "Changes show in this project and in the library." : "Changes show in the library. Projects that already have it keep their own copy."}</p>
+      <div className="mt-4">
         <CardForm
           mode="edit"
           action={updateCard}

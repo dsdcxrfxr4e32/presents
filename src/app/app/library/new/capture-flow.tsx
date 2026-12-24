@@ -144,10 +144,10 @@ export function CaptureFlow(props: {
   if (stage.kind === "review") {
     const reading = busy && busyWith === "screenshot";
     return (
-      <div>
+      <div className="max-w-[560px] mx-auto">
         {dropVeil}
         {shotPicker}
-        <div className="max-w-[760px]">
+        <div>
           <p className="eyebrow">Add a product</p>
           <h1 className="page-title mt-2">{stage.source ? "Check the card" : "New product card"}</h1>
           {stage.unread ? (

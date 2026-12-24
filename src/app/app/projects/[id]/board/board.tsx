@@ -535,6 +535,23 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     }
   }, [toast]);
 
+  // A product saved in the window over this board (founder, 24 Dec 2026): the server sends the board's lines again, and only
+  // what the product itself says is taken from them. Places, areas and quantities on this screen stay as they are.
+  const sent = useRef(initialItems);
+  useEffect(() => {
+    if (sent.current === initialItems) return;
+    const before = new Map(sent.current.map((it) => [it.linkId, it]));
+    const fresh = new Map(initialItems.map((it) => [it.linkId, it]));
+    sent.current = initialItems;
+    const keys = ["title", "brand", "imageUrl", "currency", "clientPrice", "publicPrice", "supplierName", "groupName", "sourceUrl", "standing"] as const;
+    setItems((list) => list.map((it) => {
+      const now = fresh.get(it.linkId), was = before.get(it.linkId);
+      if (!now) return it;
+      const changed = keys.filter((k) => JSON.stringify(now[k]) !== JSON.stringify(was?.[k]));
+      return changed.length ? { ...it, ...Object.fromEntries(changed.map((k) => [k, now[k]])) } : it;
+    }));
+  }, [initialItems]);
+
   // Pictures that were still waiting for a name when the board was last closed pick up where they stopped.
   useEffect(() => {
     if (!can.addProduct) return;

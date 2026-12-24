@@ -6,6 +6,7 @@ import type { CaptureDraft, SaveState } from "@/lib/capture/types";
 import { FIELD_LABEL, type CheckField } from "@/lib/capture/fields";
 import { FORMULAS, FORMULA_LABEL, clientPrice, formatMoney, parseMoney, type Formula } from "@/lib/money";
 import { downscale } from "@/lib/images-client";
+import { CropDialog } from "./crop-dialog";
 
 export type Option = { id: string; name: string };
 export type ProjectOption = { id: string; code: string; name: string; areas: Option[] };
@@ -17,7 +18,7 @@ export type CardFormValues = CaptureDraft & {
   designerComments: string;
 };
 
-type Photo = { key: string; kind: "url" | "keep" | "upload"; src: string; file?: File };
+type Photo = { key: string; kind: "url" | "keep" | "upload"; src: string; file?: File; /** What a crop was cut from, so cropping again starts from the whole picture. */ whole?: string };
 
 const MAX_PHOTOS = 8;
 const MAX_UPLOAD_BYTES = 3_400_000;
@@ -61,6 +62,7 @@ export function CardForm(props: {
   const [broken, setBroken] = useState<Set<string>>(new Set());
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
+  const [cropping, setCropping] = useState<Photo | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const photoBox = useRef<HTMLDivElement>(null);
   const [boxReady, setBoxReady] = useState(false);
@@ -77,7 +79,7 @@ export function CardForm(props: {
 
   const openChecks = (Object.keys(checks) as CheckField[]).filter((f) => checks[f]);
   const clear = (f: CheckField) => setChecks((c) => (c[f] ? { ...c, [f]: false } : c));
-  const extras = initial.imageCandidates.filter((u) => !photos.some((p) => p.src === u));
+  const extras = initial.imageCandidates.filter((u) => !photos.some((p) => p.src === u || p.whole === u));
   const computed = useMemo(() => clientPrice(formula, prices.formulaValue.replace(",", ".") || null,
     safeMoney(prices.tradePrice), safeMoney(prices.publicPrice), safeMoney(prices.customClientPrice)), [formula, prices]);
   const currency = /^[A-Za-z]{3}$/.test(prices.currency) ? prices.currency.toUpperCase() : initial.currency;
@@ -90,6 +92,13 @@ export function CardForm(props: {
   }
   function removePhoto(key: string) {
     setPhotos((list) => list.filter((x) => x.key !== key));
+  }
+  /** The crop takes the photo's place; the photo it was cut from goes with it until the card is saved. */
+  function onCropped(p: Photo, blob: Blob) {
+    const file = new File([blob], "crop.jpg", { type: "image/jpeg" });
+    setPhotoError(null);
+    setPhotos((list) => list.map((x) => (x.key === p.key ? { ...x, kind: "upload", src: URL.createObjectURL(blob), file, whole: p.whole ?? p.src } : x)));
+    setCropping(null);
   }
   async function onFiles(files: FileList | File[] | null) {
     if (!files?.length) return;
@@ -135,7 +144,9 @@ export function CardForm(props: {
   const source = hostOf(initial.sourceUrl);
 
   return (
-    <form action={submit} className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start">
+    <>
+    {cropping && <CropDialog key={cropping.key} src={cropping.whole ?? cropping.src} onClose={() => setCropping(null)} onDone={(b) => onCropped(cropping, b)} />}
+    <form action={submit} className="w-full max-w-[560px] space-y-4" data-card-form>
       <input type="hidden" name="cardId" value={props.cardId ?? ""} />
       <input type="hidden" name="from" value={props.from ?? ""} />
       <input type="hidden" name="at" value={props.at ?? ""} />
@@ -144,11 +155,11 @@ export function CardForm(props: {
       <input type="hidden" name="aiSource" value={props.aiSource ?? ""} />
 
       {/* Photos */}
-      <section className="lg:sticky lg:top-6 space-y-4">
-        <div className="rounded-[24px] bg-surface border border-hairline shadow-card p-2.5">
+      <section className="space-y-3">
+        <div className="rounded-[18px] bg-surface border border-hairline shadow-card p-2">
           {/* A click in the box makes it ready for a paste (founder, 24 Dec 2026): a screenshot just taken goes in with ⌘V. A picture can be dropped on it too. */}
           <div ref={photoBox} tabIndex={0} data-photo-box data-ready={boxReady || undefined} aria-label={photos[0] ? "Photos. Paste or drop a picture to add one." : "No photo yet. Click here, then paste a screenshot."}
-            className={`relative aspect-[4/3] rounded-[16px] bg-matte overflow-hidden outline-none ${photos[0] ? "" : "cursor-pointer"} ${boxReady ? "ring-2 ring-[var(--ink-secondary)]" : ""}`}
+            className={`relative aspect-[2/1] rounded-[12px] bg-matte overflow-hidden outline-none ${photos[0] ? "" : "cursor-pointer"} ${boxReady ? "ring-2 ring-[var(--ink-secondary)]" : ""}`}
             onFocus={() => setBoxReady(true)} onBlur={() => setBoxReady(false)}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
@@ -164,7 +175,7 @@ export function CardForm(props: {
               void onFiles(files);
             }}>
             {photos[0] ? (
-              <PhotoImg src={photos[0].src} broken={broken.has(photos[0].src)} onBroken={() => setBroken((b) => new Set(b).add(photos[0].src))} className="object-contain p-6" />
+              <PhotoImg src={photos[0].src} broken={broken.has(photos[0].src)} onBroken={() => setBroken((b) => new Set(b).add(photos[0].src))} className="object-contain p-4" />
             ) : (
               <span className="absolute inset-0 grid place-content-center gap-1.5 text-center px-6">
                 <span className="font-display italic text-[17px] text-ink-muted">{preparing ? "Adding it…" : boxReady ? "Paste your screenshot now" : "No photo yet"}</span>
@@ -174,22 +185,26 @@ export function CardForm(props: {
             {photos[0] && <span className="absolute left-3 top-3 pill pill-neutral">Cover</span>}
           </div>
           {photos.length > 1 && (
-            <ul className="mt-2.5 grid grid-cols-4 gap-2">
+            <ul className="mt-2 grid grid-cols-4 gap-2">
               {photos.slice(1).map((p) => (
                 <li key={p.key} className="group relative aspect-square rounded-[12px] bg-matte overflow-hidden">
                   <PhotoImg src={p.src} broken={broken.has(p.src)} onBroken={() => setBroken((b) => new Set(b).add(p.src))} className="object-contain p-2" />
                   <div className="absolute inset-x-1 bottom-1 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button type="button" onClick={() => makeCover(p.key)} className="flex-1 rounded-md bg-surface/95 text-[11px] py-1 border border-hairline">Cover</button>
+                    <button type="button" onClick={() => setCropping(p)} className="flex-1 rounded-md bg-surface/95 text-[11px] py-1 border border-hairline">Crop</button>
                     <button type="button" onClick={() => removePhoto(p.key)} aria-label="Remove photo" className="rounded-md bg-surface/95 text-[11px] px-2 py-1 border border-hairline">✕</button>
                   </div>
                 </li>
               ))}
             </ul>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-2 px-1 pb-1">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" className="btn-quiet" onClick={() => fileInput.current?.click()} disabled={preparing || photos.length >= MAX_PHOTOS}>
               {preparing ? "Preparing…" : "Upload photos"}
             </button>
+            {photos[0] && (
+              <button type="button" className="btn-quiet" onClick={() => setCropping(photos[0])} data-crop-cover>Crop</button>
+            )}
             {photos[0] && (
               <button type="button" className="btn-quiet" onClick={() => removePhoto(photos[0].key)}>Remove cover</button>
             )}
@@ -215,9 +230,9 @@ export function CardForm(props: {
       </section>
 
       {/* Details */}
-      <div className="space-y-6 min-w-0">
+      <div className="space-y-4 min-w-0">
         {(source || openChecks.length > 0) && (
-          <div className="rounded-[16px] border border-hairline bg-subtle px-4 py-3 text-sm space-y-2">
+          <div className="rounded-[12px] border border-hairline bg-subtle px-3 py-2.5 text-[13px] space-y-2">
             {source && (
               <p className="text-ink-secondary">
                 {props.aiSource === "screenshot" ? "Read from your screenshot" : props.mode === "create" && !props.aiSource ? "The link goes to" : "Read from"}{" "}
@@ -226,11 +241,11 @@ export function CardForm(props: {
             )}
             {openChecks.length > 0 && (
               <div className="flex flex-wrap items-center gap-3">
-                <p className="flex-1 min-w-[240px]">
+                <p className="flex-1 min-w-[220px]">
                   <span className="pill pill-yellow mr-2">Check</span>
                   {openChecks.length === 1
-                    ? `One field needs a glance: ${FIELD_LABEL[openChecks[0]].toLowerCase()}. Edit it or confirm it before you save.`
-                    : `${openChecks.length} fields weren't stated plainly on the page: ${openChecks.map((f) => FIELD_LABEL[f].toLowerCase()).join(", ")}. Edit them or confirm them before you save.`}
+                    ? `Please check the ${FIELD_LABEL[openChecks[0]].toLowerCase()}.`
+                    : `Please check: ${openChecks.map((f) => FIELD_LABEL[f].toLowerCase()).join(", ")}.`}
                 </p>
                 <button type="button" className="btn-quiet" onClick={() => setChecks({})}>{openChecks.length === 1 ? "It looks right" : "They all look right"}</button>
               </div>
@@ -238,11 +253,12 @@ export function CardForm(props: {
           </div>
         )}
 
+        <div className="rounded-[18px] bg-surface border border-hairline shadow-card divide-y divide-[var(--border-hairline)]">
         <Section title="Product">
           <Field label="Name" {...checkProps("title")}>
-            <input name="title" required maxLength={200} defaultValue={initial.title} className="input font-display text-[18px]" onChange={() => clear("title")} />
+            <input name="title" required maxLength={200} defaultValue={initial.title} className="input font-display !text-[17px]" onChange={() => clear("title")} />
           </Field>
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="space-y-2">
             <Field label="Brand" {...checkProps("brand")}>
               <input name="brand" maxLength={120} defaultValue={initial.brand} className="input" onChange={() => clear("brand")} />
             </Field>
@@ -251,28 +267,28 @@ export function CardForm(props: {
             </Field>
           </div>
           {/* The product's page at the shop, typed or pasted by hand (founder, 24 Dec 2026). Only the studio sees it. */}
-          <Field label="Web address" hint="The product's page at the shop. Only your team sees it.">
-            <input name="sourceUrl" inputMode="url" maxLength={2000} defaultValue={initial.sourceUrl ?? ""} placeholder="https://" className="input" data-source-url />
+          <Field label="Web address">
+            <input name="sourceUrl" inputMode="url" maxLength={2000} defaultValue={initial.sourceUrl ?? ""} placeholder="The product's page at the shop" className="input" data-source-url />
           </Field>
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="space-y-2">
             <Field label="Group" {...checkProps("selectionGroup")}>
               <select name="selectionGroupId" required defaultValue={initial.selectionGroupId} className="input" onChange={() => clear("selectionGroup")}>
                 {!initial.selectionGroupId && <option value="" disabled>Choose a group</option>}
                 {props.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
               </select>
             </Field>
-            <Field label="Style words" hint="Comma separated">
-              <input name="styleTags" maxLength={400} defaultValue={initial.styleTags} className="input" />
+            <Field label="Style words">
+              <input name="styleTags" maxLength={400} placeholder="modern, oak, low" defaultValue={initial.styleTags} className="input" />
             </Field>
           </div>
           <Field label="Description" {...checkProps("description")}>
-            <textarea name="description" rows={4} maxLength={4000} defaultValue={initial.description} className="input" onChange={() => clear("description")} />
+            <textarea name="description" rows={3} maxLength={4000} defaultValue={initial.description} className="input" onChange={() => clear("description")} />
           </Field>
         </Section>
 
         <Section title="Specification">
-          <Field label="Dimensions" hint='For example "W 82 x D 78 x H 74 cm; seat height 38 cm"' {...checkProps("dimensionsText")}>
-            <input name="dimensionsText" maxLength={300} defaultValue={initial.dimensionsText} className="input num" onChange={() => clear("dimensionsText")} />
+          <Field label="Dimensions" {...checkProps("dimensionsText")}>
+            <input name="dimensionsText" maxLength={300} placeholder="W 82 x D 78 x H 74 cm" defaultValue={initial.dimensionsText} className="input num" onChange={() => clear("dimensionsText")} />
           </Field>
           <Field label="Materials" {...checkProps("materialsText")}>
             <input name="materialsText" maxLength={500} defaultValue={initial.materialsText} className="input" onChange={() => clear("materialsText")} />
@@ -282,7 +298,7 @@ export function CardForm(props: {
           </Field>
         </Section>
 
-        <Section title="Supplier" note="Only your team sees who supplies a product. Clients never do.">
+        <Section title="Supplier" note="Clients never see this.">
           <Field label="Supplier">
             <select name="supplierId" value={supplierChoice} onChange={(e) => setSupplierChoice(e.target.value)} className="input">
               <option value="">No supplier yet</option>
@@ -291,19 +307,19 @@ export function CardForm(props: {
             </select>
           </Field>
           {supplierChoice === "new" && (
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
               <Field label="Supplier name">
                 <input name="newSupplierName" required maxLength={120} defaultValue={initial.supplier?.id ? "" : initial.supplier?.name ?? ""} className="input" />
               </Field>
-              <Field label="Website" hint="Optional">
+              <Field label="Website">
                 <input name="newSupplierWebsite" type="url" maxLength={300} defaultValue={initial.supplier?.id ? "" : initial.supplier?.website ?? ""} className="input" placeholder="https://" />
               </Field>
             </div>
           )}
         </Section>
 
-        <Section title="Pricing" note="Trade prices and your notes stay inside the studio. Clients only ever see the client price.">
-          <div className="grid sm:grid-cols-3 gap-4">
+        <Section title="Pricing" note="Clients see only the client price.">
+          <div className="space-y-2">
             <Field label="Retail price" {...checkProps("publicPrice")}>
               <input name="publicPrice" inputMode="decimal" defaultValue={initial.publicPrice} className="input num"
                 onChange={(e) => { clear("publicPrice"); setPrices((p) => ({ ...p, publicPrice: e.target.value })); }} />
@@ -317,7 +333,7 @@ export function CardForm(props: {
                 onChange={(e) => { clear("currency"); setPrices((p) => ({ ...p, currency: e.target.value })); }} />
             </Field>
           </div>
-          <div className="grid sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4">
+          <div className="space-y-2">
             <Field label="Client price">
               <select name="formula" value={formula} onChange={(e) => setFormula(e.target.value as Formula)} className="input">
                 {FORMULAS.map((f) => <option key={f} value={f}>{FORMULA_LABEL[f]}</option>)}
@@ -341,13 +357,13 @@ export function CardForm(props: {
           </p>
         </Section>
 
-        <Section title="Notes for your team" note="Never shown to clients.">
+        <Section title="Notes for your team" note="Clients never see this.">
           <textarea name="designerComments" rows={3} maxLength={4000} defaultValue={initial.designerComments} className="input" placeholder="Lead times, sample requests, anything the team should know" />
         </Section>
 
         {props.mode === "create" && props.projects && props.projects.length > 0 && (
           <Section title="Add to a project" note="Optional. You can also add it from the product page later.">
-            <div className="grid sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-4">
+            <div className="space-y-2">
               <Field label="Project">
                 <select name="projectId" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="input">
                   <option value="">Don&apos;t add to a project yet</option>
@@ -380,7 +396,9 @@ export function CardForm(props: {
           </Section>
         )}
 
-        <div className="sticky bottom-0 z-10 -mx-1 px-1 pt-3 pb-4 bg-gradient-to-t from-canvas via-canvas to-canvas/0">
+        </div>
+
+        <div className="sticky bottom-0 z-10 -mx-1 px-1 py-3 bg-canvas border-t border-hairline">
           {state?.error && <p className="notice mb-3" role="alert">{state.error}</p>}
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="btn-primary" disabled={pending || preparing}>
@@ -389,42 +407,43 @@ export function CardForm(props: {
             {props.onStartOver ? (
               <button type="button" className="btn-quiet" onClick={props.onStartOver} disabled={pending}>Start over</button>
             ) : (
-              <Link href={props.cancelHref} className="btn-quiet">Cancel</Link>
+              <Link replace href={props.cancelHref} className="btn-quiet">Cancel</Link>
             )}
             {pending && photos.some((p) => p.kind !== "keep") && <span className="text-xs text-ink-muted">Copying the photos into your studio&apos;s storage…</span>}
           </div>
         </div>
       </div>
     </form>
+    </>
   );
 }
 
 function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-6 space-y-4">
-      <div>
-        <h2 className="section-title">{title}</h2>
-        {note && <p className="mt-1 text-[13px] text-ink-muted">{note}</p>}
+    <section className="p-4 space-y-2">
+      <div className="flex items-baseline justify-between gap-3 pb-0.5">
+        <h2 className="section-title !text-[18px]">{title}</h2>
+        {note && <p className="text-[12px] text-ink-muted">{note}</p>}
       </div>
       {children}
     </section>
   );
 }
 
-function Field({ label, hint, check, onConfirm, children }: {
-  label: string; hint?: string; check?: boolean; onConfirm?: () => void; children: React.ReactNode;
-}) {
+/** One line of the form (founder, 24 Dec 2026: narrow and tall, never wide open fields): its name on the left, the field on the right. */
+function Field({ label, check, onConfirm, children }: { label: string; check?: boolean; onConfirm?: () => void; children: React.ReactNode }) {
   return (
-    <div className={check ? "rounded-[12px] -m-2 p-2 bg-[var(--pill-yellow-bg)]/40" : undefined}>
-      <div className="flex items-center gap-2 mb-1.5">
-        <span className="field-label !mb-0">{label}</span>
-        {check && <span className="pill pill-yellow !h-5 !text-[11px]">Check</span>}
-        {check && onConfirm && (
-          <button type="button" onClick={onConfirm} className="text-[11px] text-ink-secondary underline underline-offset-2 hover:text-ink">Looks right</button>
+    <div className={`grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 items-start [&_.input:not(textarea)]:h-9 ${check ? "rounded-[10px] -mx-2 px-2 py-1.5 bg-[var(--pill-yellow-bg)]/40" : ""}`}>
+      <span className="text-[13px] text-ink-secondary pt-2">{label}</span>
+      <div className="min-w-0">
+        {children}
+        {check && (
+          <div className="mt-1.5 flex items-center gap-2">
+            <span className="pill pill-yellow !h-5 !text-[11px]">Check</span>
+            {onConfirm && <button type="button" onClick={onConfirm} className="text-[11px] text-ink-secondary underline underline-offset-2 hover:text-ink">Looks right</button>}
+          </div>
         )}
-        {hint && !check && <span className="text-[11px] text-ink-muted">{hint}</span>}
       </div>
-      {children}
     </div>
   );
 }

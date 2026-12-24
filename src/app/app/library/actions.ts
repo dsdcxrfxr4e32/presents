@@ -1,5 +1,5 @@
 "use server";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -179,6 +179,18 @@ async function storePhotos(firmId: string, cardId: string, order: string[], uplo
   return { urls: [...new Set(urls)], failed: results.filter((r) => r.status === "rejected").length };
 }
 
+/** One photo's bytes for the crop window, when the place it is kept doesn't let a page read it. Nothing is stored. */
+export async function photoForCrop(url: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  const s = await requireSession();
+  if (!(await can(s, "capture", "canEdit")) && !(await can(s, "capture", "canCreate"))) return null;
+  if (typeof url !== "string" || url.length > 2000 || !isHttpUrl(url)) return null;
+  try {
+    const img = await fetchImage(url);
+    // A function's answer is limited to 4.5 MB.
+    return img.bytes.byteLength > 4_200_000 ? null : { bytes: img.bytes, type: img.contentType };
+  } catch { return null; }
+}
+
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 
 /** Resolves the supplier choice: an existing supplier (checked under RLS), a new one, or none. */
@@ -311,8 +323,8 @@ export async function updateCard(_: SaveState, form: FormData): Promise<SaveStat
         pricingFormulaType: next.pricingFormulaType, pricingFormulaValue: next.pricingFormulaValue, isCustomPrice: next.isCustomPrice,
         updatedAt: new Date(),
       }).where(and(eq(L.productCardId, cardId), eq(L.projectId, r.from), inArray(L.linkStatus, ["dump", "active"])));
-      // An approved line keeps its prices and details, but its name follows (founder, 24 Dec 2026): one product, one name.
-      await tx.update(L).set({ snapshotTitle: next.title, updatedAt: new Date() })
+      // An approved line keeps its prices and details, but its name and photo follow (founder, 24 Dec 2026): one product, one name.
+      await tx.update(L).set({ snapshotTitle: next.title, snapshotImageBlobUrl: next.primaryImageBlobUrl, updatedAt: new Date() })
         .where(and(eq(L.productCardId, cardId), eq(L.projectId, r.from), eq(L.linkStatus, "approved")));
     }
     return { ok: true as const };
@@ -320,7 +332,7 @@ export async function updateCard(_: SaveState, form: FormData): Promise<SaveStat
   if ("error" in result) return { error: result.error };
   revalidatePath("/app/library");
   if (r.from) revalidatePath(`/app/projects/${r.from}`, "layout");
-  redirect(`/app/library/${cardId}?ok=updated${photos.failed ? "&photos=failed" : ""}${r.from ? `&from=${r.from}${r.at ? `&at=${r.at}` : ""}` : ""}`);
+  redirect(`/app/library/${cardId}?ok=updated${photos.failed ? "&photos=failed" : ""}${r.from ? `&from=${r.from}${r.at ? `&at=${r.at}` : ""}` : ""}`, RedirectType.replace);
 }
 
 async function cardAction(
