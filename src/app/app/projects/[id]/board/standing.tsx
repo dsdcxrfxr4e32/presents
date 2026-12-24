@@ -36,7 +36,7 @@ export function StepPill({ item }: { item: Item }) {
  * The list tells where a product stands in three columns, each with its own few words (founder, 24 Dec 2026):
  * the price, the client, the order. A click on one of them narrows the list to the products that stand the same.
  */
-export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier's price in", priced: "Priced" } as const;
+export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier's price in, no client price", priced: "Priced" } as const;
 export const CLIENT_STATUS = { none: "Not seen yet", sent: "Sent, not seen yet", yes: "Approved by the client", changes: "Wants changes", no: "Declined", approved: "Approved, on the final list" } as const;
 export type PriceKey = keyof typeof PRICE_STATUS;
 export type ClientKey = keyof typeof CLIENT_STATUS;
@@ -44,8 +44,10 @@ const PRICE_TONE: Record<PriceKey, string> = { none: "pill-neutral", asked: "pil
 const CLIENT_TONE: Record<ClientKey, string> = { none: "pill-neutral", sent: "pill-yellow", yes: "pill-green", changes: "pill-yellow", no: "pill-red", approved: "pill-approved" };
 
 export const priceKey = (item: Item): PriceKey => {
-  const step = stepOfItem(item);
-  return step === "asked" ? "asked" : step === "cost_in" ? "cost_in" : item.clientPrice ? "priced" : "none";
+  // The price has its own track: it does not depend on what the client or the order say.
+  if (item.clientPrice) return "priced";
+  if (item.standing?.cost) return "cost_in";
+  return stepOfItem(item) === "asked" ? "asked" : "none";
 };
 export const clientKey = (item: Item): ClientKey => {
   const st = item.standing, said = st?.client?.answer ?? null;

@@ -9,8 +9,11 @@ import { checksFromColumns } from "@/lib/capture/fields";
 import { updateCard } from "../../actions";
 import { CardForm } from "../../card-form";
 
-export default async function EditCardPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditCardPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; at?: string }> }) {
   const { id } = await params;
+  const sp = await searchParams;
+  const from = z.string().uuid().safeParse(sp.from).success ? sp.from! : null;
+  const back = from ? `?from=${from}${sp.at && /^[a-z]+$/.test(sp.at) ? `&at=${sp.at}` : ""}` : "";
   if (!z.string().uuid().safeParse(id).success) notFound();
   const s = await requireSession();
   const perms = await getPermissions(s);
@@ -43,18 +46,20 @@ export default async function EditCardPage({ params }: { params: Promise<{ id: s
 
   return (
     <div>
-      <Link href={`/app/library/${card.id}`} className="text-xs text-ink-muted hover:text-ink">← {card.title}</Link>
+      <Link href={`/app/library/${card.id}${back}`} className="text-xs text-ink-muted hover:text-ink">← {card.title}</Link>
       <h1 className="page-title mt-2">Edit product</h1>
-      <p className="mt-1 text-sm text-ink-secondary">Changes apply to the library card and to projects you add it to from now on. Projects that already have it keep the version they were given.</p>
+      <p className="mt-1 text-sm text-ink-secondary">{from ? "Changes apply to the library card and to the project you opened it from. Other projects that already have it keep the version they were given." : "Changes apply to the library card and to projects you add it to from now on. Projects that already have it keep the version they were given."}</p>
       <div className="mt-7">
         <CardForm
           mode="edit"
           action={updateCard}
           cardId={card.id}
+          from={from ?? undefined}
+          at={from && sp.at && /^[a-z]+$/.test(sp.at) ? sp.at : undefined}
           existingPhotos={[card.primaryImageBlobUrl, ...card.galleryImageBlobUrls].filter((u): u is string => !!u)}
           groups={data.groups}
           suppliers={data.suppliers.map(({ id: sid, name }) => ({ id: sid, name }))}
-          cancelHref={`/app/library/${card.id}`}
+          cancelHref={`/app/library/${card.id}${back}`}
           initial={{
             sourceUrl: card.sourceUrl, title: card.title, brand: card.brand ?? "", skuCode: card.skuCode ?? "",
             description: card.description ?? "", dimensionsText: card.dimensionsText ?? "", materialsText: card.materialsText ?? "",

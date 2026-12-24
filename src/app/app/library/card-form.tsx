@@ -40,6 +40,9 @@ export function CardForm(props: {
   action: (prev: SaveState, form: FormData) => Promise<SaveState>;
   initial: CardFormValues;
   cardId?: string;
+  /** The project this product was opened from; on save, that project's lines of it follow the card. */
+  from?: string;
+  at?: string;
   existingPhotos?: string[];
   groups: Option[];
   suppliers: Option[];
@@ -134,6 +137,8 @@ export function CardForm(props: {
   return (
     <form action={submit} className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start">
       <input type="hidden" name="cardId" value={props.cardId ?? ""} />
+      <input type="hidden" name="from" value={props.from ?? ""} />
+      <input type="hidden" name="at" value={props.at ?? ""} />
       <input type="hidden" name="aiExtracted" value={initial.aiExtracted ? "1" : "0"} />
       <input type="hidden" name="aiModel" value={initial.aiModel} />
       <input type="hidden" name="aiSource" value={props.aiSource ?? ""} />

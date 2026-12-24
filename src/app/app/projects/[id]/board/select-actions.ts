@@ -432,7 +432,8 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
       if (field === "orderedBy") {
         const who = ["studio", "client", "contractor"].includes(value) ? value : null;
         if (who === l.orderedBy) return { done: 0 };
-        await tx.update(L).set({ orderedBy: who, updatedAt: now }).where(eq(L.id, l.id));
+        // The BOQ and Tracking know two of the three (firm or client); they follow when one of those is chosen.
+        await tx.update(L).set({ orderedBy: who, ...(who === "studio" ? { whoOrders: "firm" as const } : who === "client" ? { whoOrders: "client" as const } : {}), updatedAt: now }).where(eq(L.id, l.id));
         await log({ orderedBy: who });
         row.orderedBy = who;
       }

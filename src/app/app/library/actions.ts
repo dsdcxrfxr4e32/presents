@@ -145,6 +145,8 @@ function readCardForm(form: FormData) {
     sourceUrl, needsCheck,
     supplier: { choice: str(form, "supplierId"), name: str(form, "newSupplierName").slice(0, 120), website: str(form, "newSupplierWebsite") },
     projectId: UUID.safeParse(str(form, "projectId")).success ? str(form, "projectId") : null,
+    from: UUID.safeParse(str(form, "from")).success ? str(form, "from") : null,
+    at: ["board", "boq", "tracking", "archive"].includes(str(form, "at")) ? str(form, "at") : null,
     zoneIds: form.getAll("zoneId").map(String).filter((v) => UUID.safeParse(v).success),
     quantity: /^\d{1,5}(\.\d{1,2})?$/.test(quantity) && Number(quantity) > 0 ? quantity : null,
   };
@@ -297,11 +299,25 @@ export async function updateCard(_: SaveState, form: FormData): Promise<SaveStat
     const changed = Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((card as Record<string, unknown>)[k])).map(([k]) => k);
     await tx.update(schema.productCards).set({ ...next, updatedAt: new Date() }).where(eq(schema.productCards.id, cardId));
     if (changed.length) await logCard(tx, s, cardId, "updated", null, { fields: changed });
+    // A card edited from inside a project (founder, 24 Dec 2026): that project's own lines of it follow, so the list
+    // shows what the card says. Other projects keep the copy they were given, and so does a line the studio already approved.
+    if (r.from) {
+      const L = schema.projectLinks;
+      await tx.update(L).set({
+        snapshotTitle: next.title, snapshotSkuCode: next.skuCode, snapshotBrand: next.brand, snapshotDescription: next.description,
+        snapshotDimensionsText: next.dimensionsText, snapshotMaterialsText: next.materialsText, snapshotFinishSpecText: next.finishSpecText,
+        snapshotImageBlobUrl: next.primaryImageBlobUrl, snapshotSupplierId: supplierId, currency: next.currency,
+        snapshotPublicPrice: next.publicPrice, snapshotTradePrice: next.tradePrice, snapshotClientPrice: next.clientPrice,
+        pricingFormulaType: next.pricingFormulaType, pricingFormulaValue: next.pricingFormulaValue, isCustomPrice: next.isCustomPrice,
+        updatedAt: new Date(),
+      }).where(and(eq(L.productCardId, cardId), eq(L.projectId, r.from), inArray(L.linkStatus, ["dump", "active"])));
+    }
     return { ok: true as const };
   });
   if ("error" in result) return { error: result.error };
   revalidatePath("/app/library");
-  redirect(`/app/library/${cardId}?ok=updated${photos.failed ? "&photos=failed" : ""}`);
+  if (r.from) revalidatePath(`/app/projects/${r.from}`, "layout");
+  redirect(`/app/library/${cardId}?ok=updated${photos.failed ? "&photos=failed" : ""}${r.from ? `&from=${r.from}${r.at ? `&at=${r.at}` : ""}` : ""}`);
 }
 
 async function cardAction(

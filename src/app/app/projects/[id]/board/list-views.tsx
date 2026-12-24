@@ -289,7 +289,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 5 + (onToggle ? 1 : 0) + (more ? 8 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 8 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "font-medium px-3 py-2.5 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -307,7 +307,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const cellsOf = (it: Item) => {
     const inZones = placements.filter((p) => p.linkId === it.linkId).map((p) => p.zoneId);
     const areas = [...inZones].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0)).map((z) => zoneName.get(z)).filter(Boolean);
-    const price = it.clientPrice ?? it.publicPrice;
     const cost = it.standing?.cost ?? null;
     const profit = it.clientPrice != null && cost != null ? Number(it.clientPrice) - Number(cost) : null;
     const client = it.standing?.client ?? null;
@@ -398,12 +397,13 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       cost: <>{onEdit
         ? <EditCell {...cell(it, "cost")} label="Supplier's price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
         : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}{mark("cost", "the supplier's price")}</>,
+      // The shop's own price, as read from its page or typed on the card; the client's price stands beside it (founder, 24 Dec 2026).
+      shop: <span className="block py-1">{it.publicPrice ? formatMoney(it.publicPrice, it.currency) : <span className="text-ink-muted">–</span>}</span>,
       price: (
         <>
           {onEdit
-            ? <EditCell {...cell(it, "price")} label="Price" value={it.clientPrice ? String(Number(it.clientPrice)) : ""} align={side} numeric placeholder={it.publicPrice ? formatMoney(it.publicPrice, it.currency) : "Add"}>{price ? `${rough ? "≈ " : ""}${formatMoney(price, it.currency)}` : null}</EditCell>
-            : <span className="block py-1">{price ? formatMoney(price, it.currency) : <span className="text-ink-muted">Not set</span>}</span>}
-          {!it.clientPrice && it.publicPrice && <span className="block text-[11px] text-ink-muted">shop price</span>}
+            ? <EditCell {...cell(it, "price")} label="Client price" value={it.clientPrice ? String(Number(it.clientPrice)) : ""} align={side} numeric placeholder="Add">{it.clientPrice ? `${rough ? "≈ " : ""}${formatMoney(it.clientPrice, it.currency)}` : null}</EditCell>
+            : <span className="block py-1">{it.clientPrice ? formatMoney(it.clientPrice, it.currency) : <span className="text-ink-muted">Not set</span>}</span>}
           {it.clientPrice && qty !== 1 && <span className="block text-[11px] text-ink-muted">each, for {qty}</span>}
           {it.clientPrice && onEdit && (
             // One tap: a real price, a rough one give or take 10%, then 20%. Another margin is typed with the price, as in "900 ±15".
@@ -548,7 +548,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   <dl className="mt-2 grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-0.5">
                     <dt className={label}>Client</dt><dd className="py-0.5" data-client-answer={c.answer}>{c.client}</dd>
                     <dt className={label}>Area</dt><dd className="relative" data-areas>{c.area}{c.areaCheck}</dd>
-                    <dt className={label}>Price</dt><dd className="num" data-client-price>{c.price}</dd>
+                    <dt className={label}>Shop price</dt><dd className="num">{c.shop}</dd><dt className={label}>Client price</dt><dd className="num" data-client-price>{c.price}</dd>
                     <dt className={label}>Link</dt><dd data-source>{c.link}{c.linkCheck}</dd>
                     <dt className={label}>Notes</dt><dd className="leading-snug" data-notes>{c.notes}</dd>
                     {more && <><dt className={label}>Quantity</dt><dd className="num" data-quantity>{c.quantity}</dd></>}
@@ -596,7 +596,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && <ColHead k="quantity" className={th} right widths={widths} onWidth={setWidth}>Quantity</ColHead>}
                 {more && <ColHead k="supplier" className={th} widths={widths} onWidth={setWidth}>Supplier</ColHead>}
                 {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth}>Supplier&rsquo;s price</ColHead>}
-                <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Price</ColHead>
+                <ColHead k="shop" className={th} right widths={widths} onWidth={setWidth}>Shop price</ColHead>
+                <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Client price</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
@@ -630,6 +631,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
                     {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
                     {more && seeCost && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
+                    <td className="px-3 py-2.5 text-right num min-w-[100px] text-ink-secondary" data-shop-price style={wide("shop")}>{c.shop}</td>
                     <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>
                     {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
                     <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
