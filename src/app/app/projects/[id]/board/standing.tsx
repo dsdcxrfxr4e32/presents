@@ -52,7 +52,7 @@ export const priceKey = (item: Item): PriceKey => {
 };
 export const clientKey = (item: Item): ClientKey => {
   const st = item.standing, said = st?.client?.answer ?? null;
-  return st?.approved ? "approved" : st?.step === "with_client" ? "sent" : said === "yes" ? "yes" : said === "no" ? (item.clientNote ? "changes" : "no") : said ? "changes" : "none";
+  return st?.approved ? "approved" : st?.step === "with_client" ? "sent" : said === "yes" ? "yes" : said === "no" ? "no" : said ? "changes" : "none";
 };
 export const orderKey = (item: Item): Tracking => item.standing?.tracking ?? "not_ordered";
 
