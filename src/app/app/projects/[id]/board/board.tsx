@@ -838,25 +838,25 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       onDragOver={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); onExternalDrop(e.dataTransfer, (e.target as HTMLElement).closest?.("[data-zone]")?.getAttribute("data-zone") ?? null); } }}>
-      <header className="min-h-14 md:h-14 shrink-0 border-b border-hairline bg-surface/80 backdrop-blur px-3 md:px-4 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2">
+      <header className="min-h-14 md:h-[76px] shrink-0 border-b border-hairline bg-surface/80 backdrop-blur px-3 md:px-4 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2">
         <div className="basis-full md:basis-0 flex-1 min-w-0 flex items-center gap-2.5">
           <Link href={`/app/projects/${project.id}`} aria-label="Back to the project"
-            className="h-8 w-8 grid place-items-center rounded-[8px] text-ink-secondary hover:bg-hover hover:text-ink">←</Link>
+            className="h-10 w-10 shrink-0 grid place-items-center rounded-[8px] text-[22px] leading-none text-ink-secondary hover:bg-hover hover:text-ink">←</Link>
           {renaming ? (
-            <form className="min-w-0 flex-1 max-w-[360px]" onSubmit={(e) => { e.preventDefault(); saveName(String(new FormData(e.currentTarget).get("name") ?? "")); }}>
+            <form className="min-w-0 flex-1 max-w-[560px]" onSubmit={(e) => { e.preventDefault(); saveName(String(new FormData(e.currentTarget).get("name") ?? "")); }}>
               <input name="name" autoFocus defaultValue={unnamed ? "" : name} maxLength={160} placeholder="Project name, e.g. Seaside house" aria-label="Project name"
                 onBlur={(e) => saveName(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Escape") setRenaming(false); }}
-                className="input h-9 w-full font-display text-[19px]" data-project-name-input />
+                className="input !h-[52px] w-full font-display !text-[28px] md:!text-[36px]" data-project-name-input />
             </form>
           ) : can.rename ? (
             <button type="button" onClick={() => setRenaming(true)} title="Click to rename this project" data-project-name
-              className={`min-w-0 rounded-[8px] px-1.5 -mx-1.5 h-9 font-display text-[21px] leading-none truncate text-left hover:bg-hover ${unnamed ? "text-ink-muted underline decoration-dashed decoration-1 underline-offset-[6px]" : ""}`}>
+              className={`min-w-0 rounded-[8px] px-1.5 -mx-1.5 h-[52px] font-display text-[28px] md:text-[38px] leading-[1.2] truncate text-left hover:bg-hover ${unnamed ? "text-ink-muted underline decoration-dashed decoration-1 underline-offset-[6px]" : ""}`}>
               <h1 className="truncate">{unnamed ? "Name this project" : name}</h1>
             </button>
           ) : (
-            <h1 className="font-display text-[21px] leading-none truncate">{name}</h1>
+            <h1 className="font-display text-[28px] md:text-[38px] leading-[1.2] truncate">{name}</h1>
           )}
-          <span className="font-mono text-[11px] text-ink-muted shrink-0">{project.code}</span>
+          <span className="font-mono text-[14px] text-ink-muted shrink-0">{project.code}</span>
           {lockNote && <span className="pill pill-neutral shrink-0" title={lockNote}>View only</span>}
         </div>
         {/* The zoom sits left of the view switch, so the switch and the buttons never change place between views (founder, 23 Dec 2026). */}
