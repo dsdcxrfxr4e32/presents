@@ -114,7 +114,8 @@ html, body {
 .list-table .under-pill { width: var(--cell-w); text-align: center; }
 
 /* The studio's pages at three quarters of their written size on a computer (founder, 24 Dec 2026); see src/lib/ui-scale.ts. */
-@media (min-width: 768px) { .app-scale { --ui: 0.75; zoom: var(--ui); } }
+.app-scale { --bar: 56px; }
+@media (min-width: 768px) { .app-scale { --ui: 0.75; --bar: 72px; zoom: var(--ui); } }
 
 /* Tactile primary button (spec 6.3). */
 .btn-primary {

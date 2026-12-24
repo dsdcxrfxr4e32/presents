@@ -191,7 +191,7 @@ function QtyPop({ title, value, onSave, onClose }: { title: string; value: numbe
 }
 
 /** The least a column takes, so the headings keep their places when every area is folded away. */
-const COL_MIN: Record<string, number> = { product: 390, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, profit: 105, notes: 190, client: 216, orderedby: 216, ostatus: 216, ready: 216 };
+const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, profit: 105, notes: 190, client: 216, orderedby: 216, ostatus: 216, ready: 216 };
 
 /** A heading stays on top while the lines scroll under it. */
 const FROZEN = "sticky top-0 z-20 bg-subtle shadow-[inset_0_-1px_0_var(--border-hairline)]";
@@ -466,7 +466,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       product: (
         <span className="flex items-center gap-3 min-w-0">
           <Link href={productHref(it.cardId, projectId, "board")} title="Open the product" aria-label={`Open ${it.title}`} data-open-product
-            className="relative h-[114px] w-[114px] shrink-0 rounded-[10px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
+            className="relative h-[148px] w-[148px] shrink-0 rounded-[10px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
             {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className="object-contain p-1 mix-blend-multiply" />}
           </Link>
           <span className="min-w-0 flex-1 font-display text-[20px] leading-tight" data-title>
@@ -717,7 +717,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const empty = zones.length === 0 && waiting === 0 ? noAreas : waiting > 0 ? "No product is in an area yet. On the canvas, drag the products into an area and they show here." : "Nothing here yet. Drop screenshots, photos or links anywhere on this page, and each one becomes a line.";
   const newLine = (zone: Frame, last: boolean) => onAddRow && (
     <form onSubmit={(e) => { e.preventDefault(); void addRow(); }} className="flex items-center gap-3">
-      <span aria-hidden className="h-8 w-[114px] shrink-0 grid place-items-center text-ink-muted text-[16px]">+</span>
+      <span aria-hidden className="h-8 w-[148px] shrink-0 grid place-items-center text-ink-muted text-[16px]">+</span>
       <input value={addingIn === zone.id ? adding : ""} onFocus={() => { if (addingIn !== zone.id) { setAddingIn(zone.id); setAdding(""); } }} onChange={(e) => { setAddingIn(zone.id); setAdding(e.target.value); }}
         disabled={addBusy} maxLength={2000} aria-label={`New line in ${zone.name}: type a name or paste a link`} enterKeyHint="done" data-add-row-in={zone.id}
         placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="h-8 max-md:h-11 flex-1 min-w-0 max-w-[520px] px-2 -mx-2 rounded-[8px] bg-transparent text-[13px] placeholder:text-ink-muted hover:bg-hover focus:bg-surface focus:outline-none focus:ring-1 focus:ring-[var(--border-strong)]" data-add-row-input />
@@ -805,9 +805,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth}>Supplier price</ColHead>}
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Client price</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
-                <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
                 {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Order Responsible</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Proceed to Checkout</ColHead></>}
+                <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 {tools && <th className={`px-4 py-2.5 ${FROZEN}`}><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
@@ -832,7 +832,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 return (
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-middle ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
-                    <td className="px-3 py-2.5 min-w-[390px]" style={wide("product")}>{c.product}</td>
+                    <td className="px-3 py-2.5 min-w-[424px]" style={wide("product")}>{c.product}</td>
                     <td className="px-3 py-2.5 min-w-[130px]" data-areas style={wide("area")}><div className="relative">{c.area}{c.areaCheck}</div></td>
                     {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
                     {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
@@ -841,11 +841,11 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && seeCost && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
                     <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>
                     {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
-                    <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ready")}>{c.ready}</td>}
+                    <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
                 );

@@ -853,7 +853,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const [fitSignal, setFitSignal] = useState(0);
 
   return (
-    <div className="-m-4 md:-m-8 h-[calc(100dvh/var(--ui,1)-3.5rem)] flex flex-col bg-canvas" data-board data-dragging-over={over || undefined}
+    <div className="-m-4 md:-m-8 h-[calc(100dvh/var(--ui,1)-var(--bar))] flex flex-col bg-canvas" data-board data-dragging-over={over || undefined}
       onDragOver={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); onExternalDrop(e.dataTransfer, (e.target as HTMLElement).closest?.("[data-zone]")?.getAttribute("data-zone") ?? null); } }}>
