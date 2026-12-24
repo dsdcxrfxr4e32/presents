@@ -160,7 +160,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-5 space-y-4">
           <h2 className="section-title">Decision</h2>
           {quote.status === "confirmed" ? (
-            <p className="text-sm text-ink-secondary">Confirmed{quote.confirmedBy ? ` by ${quote.confirmedBy}` : ""}{quote.confirmedAt && <> on <LocalTime iso={quote.confirmedAt.toISOString()} /></>}.</p>
+            <p className="text-sm text-ink-secondary">{quote.confirmedBy ? `Confirmed by ${quote.confirmedBy}` : "The prices were filled in by themselves when the quote came"}{quote.confirmedAt && <> on <LocalTime iso={quote.confirmedAt.toISOString()} /></>}.</p>
           ) : quote.status === "rejected" ? (
             <p className="text-sm text-ink-secondary">Declined. Its prices never reached the project.</p>
           ) : (

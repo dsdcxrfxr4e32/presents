@@ -12,7 +12,7 @@ export const FIELDS = ["name", "area", "price", "link", "notes", "supplier", "qu
 export type Field = (typeof FIELDS)[number];
 export const FIELD_LABEL: Record<Field, string> = {
   name: "Product", area: "Area", price: "Price", link: "Link", notes: "Notes", supplier: "Supplier", quantity: "Quantity",
-  client: "Client approved", cost: "Supplier's price",
+  client: "Client approved", cost: "Supplier price",
 };
 /** The parts of a line that can be marked to check in the list. */
 export const CHECKS = ["name", "area", "price", "link", "client", "quantity", "cost"] as const;
@@ -186,7 +186,7 @@ export function linesOf(sheet: SheetData, mapping: Mapping): { lines: Line[]; sk
     const price = p.price === "0.00" ? null : p.price;
 
     const c = readPrice(get("cost"));
-    if (c.unread) { check.add("cost"); say(`Supplier's price in the sheet: ${c.unread}`); }
+    if (c.unread) { check.add("cost"); say(`Supplier price in the sheet: ${c.unread}`); }
 
     const linkCell = get("link");
     const link = linkCell?.link ?? row.find((x) => x.link)?.link ?? null;

@@ -27,7 +27,7 @@ export const BOQ_STATUS = {
 export const BOQ_ADDABLE = ["dump", "active", "approved"] as const;
 
 /** A team member acting on the BOQ, or a client approving through a presentation on behalf of its creator. */
-export type BoqActor = { firmId: string; userId: string; label: string; kind: "user" | "client" };
+export type BoqActor = { firmId: string; userId: string; label: string; kind: "user" | "client" | "supplier" };
 
 export const boqUrl = (projectId: string, lineId?: string) =>
   `/app/projects/${projectId}/boq${lineId ? `?line=${lineId}#line-${lineId}` : ""}`;
@@ -212,7 +212,7 @@ export async function onQuoteInUse(tx: Tx, a: BoqActor, projectId: string, linkI
     title: `New price to check for ${line.productTitle} on the BOQ`,
     body: now
       ? `${w.supplierName}'s quote ${w.quoteNumber} puts the client price at ${now}. The BOQ shows ${formatMoney(line.unitPrice, line.currency)}.`
-      : `${w.supplierName}'s quote ${w.quoteNumber} changed the trade price. Set the client price on the BOQ line.`,
+      : `${w.supplierName}'s quote ${w.quoteNumber} changed the supplier price. Set the client price on the BOQ line.`,
   });
 }
 

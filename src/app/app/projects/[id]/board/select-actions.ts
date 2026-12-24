@@ -139,7 +139,7 @@ export async function setPrices(input: z.input<typeof PriceInput>): Promise<Sele
       done++;
     }
     const notes: string[] = [];
-    if (waiting.length) notes.push(`${names(waiting)} ${waiting.length === 1 ? "has" : "have"} no ${how.kind === "retail" ? "retail price" : "supplier's price"} yet, so ${waiting.length === 1 ? "it was" : "they were"} left as ${waiting.length === 1 ? "it is" : "they are"}.`);
+    if (waiting.length) notes.push(`${names(waiting)} ${waiting.length === 1 ? "has" : "have"} no ${how.kind === "retail" ? "retail price" : "supplier price"} yet, so ${waiting.length === 1 ? "it was" : "they were"} left as ${waiting.length === 1 ? "it is" : "they are"}.`);
     if (onFinal) notes.push(`${many(onFinal, "product")} on the final list ${onFinal === 1 ? "keeps its" : "keep their"} price there until you open a new version.`);
     return { done, note: notes.join(" ") || undefined };
   });

@@ -7,8 +7,8 @@ export const FORMULAS = ["trade_plus_pct", "trade_plus_fixed", "public_minus_pct
 export type Formula = (typeof FORMULAS)[number];
 
 export const FORMULA_LABEL: Record<Formula, string> = {
-  trade_plus_pct: "Trade price plus a markup %",
-  trade_plus_fixed: "Trade price plus a fixed amount",
+  trade_plus_pct: "Supplier price plus a markup %",
+  trade_plus_fixed: "Supplier price plus a fixed amount",
   public_minus_pct: "Retail price minus a discount %",
   custom: "Type the client price myself",
 };

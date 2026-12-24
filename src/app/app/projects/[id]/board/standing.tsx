@@ -36,7 +36,7 @@ export function StepPill({ item }: { item: Item }) {
  * The list tells where a product stands in three columns, each with its own few words (founder, 24 Dec 2026):
  * the price, the client, the order. A click on one of them narrows the list to the products that stand the same.
  */
-export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier's price in, no client price", priced: "Priced" } as const;
+export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier price in, no client price", priced: "Priced" } as const;
 // His words (24 Dec 2026), in the order a product moves through them; "approved" is the studio's own approval with no yes from the client behind it.
 export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval", yes: "Client approved", changes: "Wants changes", no: "Client rejected", approved: "Approved" } as const;
 /** The supplier's quote (founder, 24 Dec 2026): whether it was asked for, whether it came, and when. */

@@ -64,8 +64,8 @@ export const STEP_LABEL: Record<Step, string> = {
 /** What the product waits for, in a sentence. */
 export const STEP_NEXT: Record<Step, string> = {
   none: "Ask a supplier for a price, or set the client's price yourself.",
-  asked: "Waiting for the supplier's price.",
-  cost_in: "The supplier's price is in. Set the client's price.",
+  asked: "Waiting for the supplier price.",
+  cost_in: "The supplier price is in. Set the client price.",
   priced: "It has a client price. Show it to the client when you are ready.",
   with_client: "Waiting for the client's answer.",
   client_yes: "The client said yes. Approve it to put it on the final list.",

@@ -227,7 +227,7 @@ export function SidePanel() {
                   <input id="panel-supplier" className="input" value={supplier} onChange={(e) => setSupplier(e.target.value)} maxLength={120} />
                 </div>
                 <div>
-                  <label className="field-label" htmlFor="panel-price">Shop price{draft.currency ? `, ${draft.currency}` : ""}</label>
+                  <label className="field-label" htmlFor="panel-price">Retail price{draft.currency ? `, ${draft.currency}` : ""}</label>
                   <input id="panel-price" className="input num" value={draft.publicPrice} onChange={set("publicPrice")} inputMode="decimal" maxLength={20} />
                 </div>
               </div>

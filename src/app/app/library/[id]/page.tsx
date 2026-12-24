@@ -42,7 +42,7 @@ const LINK_NOTE: Partial<Record<string, string>> = { rejected: "declined by the 
 const CHANGE_LABEL: Record<string, string> = {
   title: "name", brand: "brand", skuCode: "product code", description: "description", dimensionsText: "dimensions",
   materialsText: "materials", finishSpecText: "finish", selectionGroupId: "group", styleTags: "style words", currency: "currency",
-  publicPrice: "retail price", tradePrice: "trade price", pricingFormulaType: "client price", pricingFormulaValue: "client price",
+  publicPrice: "retail price", tradePrice: "supplier price", pricingFormulaType: "client price", pricingFormulaValue: "client price",
   clientPrice: "client price", designerComments: "notes", supplierId: "supplier", sourceUrl: "source link",
   primaryImageBlobUrl: "photos", galleryImageBlobUrls: "photos", aiNeedsCheckFields: "checks",
 };
@@ -192,9 +192,9 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           )}
 
           <dl className="mt-6 rounded-[24px] bg-surface border border-hairline shadow-card divide-y divide-[var(--border-hairline)] text-sm">
-            <Fact label="Client price" value={money(card.clientPrice)} strong note={card.isCustomPrice ? "Typed by hand" : FORMULA_LABEL[card.pricingFormulaType] + (card.pricingFormulaValue ? ` (${Number(card.pricingFormulaValue)}${card.pricingFormulaType === "trade_plus_fixed" ? "" : "%"})` : "")} />
             <Fact label="Retail price" value={money(card.publicPrice)} />
-            <Fact label="Trade price" value={money(card.tradePrice)} />
+            <Fact label="Supplier price" value={money(card.tradePrice)} />
+            <Fact label="Client price" value={money(card.clientPrice)} strong note={card.isCustomPrice ? "Typed by hand" : FORMULA_LABEL[card.pricingFormulaType] + (card.pricingFormulaValue ? ` (${Number(card.pricingFormulaValue)}${card.pricingFormulaType === "trade_plus_fixed" ? "" : "%"})` : "")} />
             <Fact label="Product code" value={card.skuCode} mono />
             <Fact label="Dimensions" value={card.dimensionsText} />
             <Fact label="Materials" value={card.materialsText} />
@@ -413,13 +413,13 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       if (m.clientAnswer === "yes" || m.clientAnswer === "no") return `recorded that the client said ${m.clientAnswer} to it${code ? ` in ${code}` : ""}`;
       if (m.clientAnswer === "cleared") return `cleared the client's answer recorded by the studio${code ? ` in ${code}` : ""}`;
       if (m.approvalTakenBack) return `took the approval back${code ? ` in ${code}` : ""}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
-      if (typeof m.clientPrice === "string") return `set the client's price${code ? ` for ${code}` : ""} to ${formatMoney(m.clientPrice, typeof m.currency === "string" ? m.currency : "EUR")}${m.how === "markup" && typeof m.pct === "number" ? `, the supplier's price plus ${m.pct}%` : m.how === "retail" ? ", the retail price" : ""}`;
+      if (typeof m.clientPrice === "string") return `set the client price${code ? ` for ${code}` : ""} to ${formatMoney(m.clientPrice, typeof m.currency === "string" ? m.currency : "EUR")}${m.how === "markup" && typeof m.pct === "number" ? `, the supplier price plus ${m.pct}%` : m.how === "retail" ? ", the retail price" : ""}`;
       if (typeof m.row === "string") {
         const where = code ? ` in ${code}` : "";
         if (m.row === "title" && typeof m.to === "string") return `renamed it to ${quoted(m.to)}${where}`;
         if (m.row === "supplier") return typeof m.to === "string" ? `set the supplier to ${m.to}${where}` : `cleared the supplier${where}`;
-        if (m.row === "cost") return typeof m.supplierPrice === "string" ? `set the supplier's price${where} to ${formatMoney(m.supplierPrice, typeof m.currency === "string" ? m.currency : "EUR")}` : `cleared the supplier's price${where}`;
-        if (m.row === "price" && m.clientPriceCleared) return `cleared the client's price${where}`;
+        if (m.row === "cost") return typeof m.supplierPrice === "string" ? `set the supplier price${where} to ${formatMoney(m.supplierPrice, typeof m.currency === "string" ? m.currency : "EUR")}` : `cleared the supplier price${where}`;
+        if (m.row === "price" && m.clientPriceCleared) return `cleared the client price${where}`;
         if (m.row === "rough") return m.rough === "real" ? `marked the price as real${where}` : `marked the price as a rough estimate, plus or minus ${Number(m.rough)}%${where}`;
         if (m.row === "quantity" && typeof m.quantity === "string") return `changed the quantity${where} to ${Number(m.quantity)}`;
         if (m.row === "quote") return m.quote === "asked" ? `noted that the supplier was asked for a quote${where}` : m.quote === "received" ? `noted that the supplier's quote came${where}` : `cleared the supplier quote${where}`;
@@ -449,7 +449,7 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
     case "substituted": return `replaced it with ${quoted(m.by)} on the BOQ${code ? ` of ${code}` : ""}`;
     case "rfq_sent": return `asked for a quote in ${typeof m.rfq === "string" ? m.rfq : "a request"}${code ? ` for ${code}` : ""}`;
     case "quote_received": {
-      const what = `confirmed the quote${typeof m.quote === "string" ? ` ${m.quote}` : ""}${typeof m.supplier === "string" ? ` from ${m.supplier}` : ""}`;
+      const what = m.sent ? `sent a quote${typeof m.quote === "string" ? ` ${m.quote}` : ""}` : `confirmed the quote${typeof m.quote === "string" ? ` ${m.quote}` : ""}${typeof m.supplier === "string" ? ` from ${m.supplier}` : ""}`;
       const price = typeof m.price === "string" && typeof m.currency === "string" ? ` at ${formatMoney(m.price, m.currency)}` : "";
       return `${what}${price}${m.inUse ? ", now the price in use" : ", while a newer quote stays in use"}`;
     }

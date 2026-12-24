@@ -1,8 +1,7 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, like } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or } from "drizzle-orm";
 import { schema, systemDb, withTenantContext } from "@/db";
 import { leadText, onQuoteInUse } from "./boq";
-import { logCard } from "./cards";
 import { sha256 } from "./crypto";
 import { firmUrl } from "./hosts";
 import { clientPrice, parseMoney, type Formula } from "./money";
@@ -59,6 +58,16 @@ export async function resolveRfqToken(token: string, hostSlug: string | null): P
 
 export type RfqState = "open" | "expired" | "closed" | "confirmed";
 
+/** The studio has confirmed a quote itself, which ends the supplier's answering. One that filled in by itself does not. */
+export const confirmedByHand = (rfqId: string) =>
+  and(eq(schema.quotes.rfqId, rfqId), eq(schema.quotes.status, "confirmed"), isNotNull(schema.quotes.confirmedBy));
+
+/** The supplier's own answer on their page, while they can still change it: waiting for review, or filled in by itself. */
+export const openAnswer = (rfqId: string, supplierId: string) => and(
+  eq(schema.quotes.rfqId, rfqId), eq(schema.quotes.supplierId, supplierId), eq(schema.quotes.sourceChannel, "supplier_portal"),
+  or(eq(schema.quotes.status, "draft_ai_review"), and(eq(schema.quotes.status, "confirmed"), isNull(schema.quotes.confirmedBy))),
+);
+
 /** OD-13: the supplier can answer and change the answer until the studio confirms it, the request closes or the link expires. */
 export function rfqState(a: { status: string; expiresAt: Date; projectStatus: string; confirmed: boolean }, now = new Date()): RfqState {
   if (a.confirmed) return "confirmed";
@@ -89,9 +98,9 @@ export async function loadSupplierView(r: RfqToken) {
     const items: SupplierItem[] = await tx.select({ id: i.id, title: i.snapshotTitle, sku: i.snapshotSkuCode, imageUrl: i.snapshotImageBlobUrl, quantity: i.requestedQuantity, notes: i.notes })
       .from(i).where(eq(i.rfqId, r.id)).orderBy(asc(i.snapshotTitle), asc(i.id));
     const q = schema.quotes;
-    const own = await tx.select({ id: q.id, status: q.status, number: q.quoteNumber, validUntil: q.validUntil, notes: q.notes, file: q.sourceBlobUrl, updatedAt: q.updatedAt })
+    const own = await tx.select({ id: q.id, status: q.status, confirmedBy: q.confirmedBy, number: q.quoteNumber, validUntil: q.validUntil, notes: q.notes, file: q.sourceBlobUrl, updatedAt: q.updatedAt })
       .from(q).where(and(eq(q.rfqId, r.id), eq(q.supplierId, r.supplierId), eq(q.sourceChannel, "supplier_portal"))).orderBy(desc(q.updatedAt)).limit(1);
-    const [confirmed] = await tx.select({ id: q.id }).from(q).where(and(eq(q.rfqId, r.id), eq(q.status, "confirmed"))).limit(1);
+    const [confirmed] = await tx.select({ id: q.id }).from(q).where(confirmedByHand(r.id)).limit(1);
     const last = own[0] ?? null;
     let draft: QuoteDraft | null = null;
     if (last) {
@@ -114,7 +123,7 @@ export async function loadSupplierView(r: RfqToken) {
       requestedAt: (rfq?.sentAt ?? rfq?.createdAt ?? new Date()).toISOString(), message: rfq?.message ?? null,
       answeredAt: last?.updatedAt.toISOString() ?? null, lastStatus: last?.status ?? null,
       /** The supplier's answer that is still open to changes; their file goes in its folder. */
-      draftQuoteId: last?.status === "draft_ai_review" ? last.id : null,
+      draftQuoteId: last && (last.status === "draft_ai_review" || (last.status === "confirmed" && !last.confirmedBy)) ? last.id : null,
     };
   });
 }
@@ -226,39 +235,83 @@ export function quoteNotes(input: QuoteInput, items: Array<{ id: string; title: 
   return all || null;
 }
 
-/* ---------- confirming a quote (spec 3.5.1, 4.6 step 4) ---------- */
+/* ---------- a quote's prices go onto the products (spec 3.5.1, 4.6 step 4) ---------- */
 
 export type ConfirmOutcome = "confirmed" | "missing" | "not_draft" | "project_locked" | "no_lines";
+/** Why a supplier's answer waits for a person instead of filling in by itself. */
+export type FillOutcome = Exclude<ConfirmOutcome, "confirmed"> | "filled" | "other_currency" | "ordered";
+
+export const FILL_WAITS: Partial<Record<FillOutcome, string>> = {
+  other_currency: "It is in another currency than the project's prices, so it waits for you to confirm it.",
+  ordered: "One of these products is already ordered, so it waits for you to confirm it.",
+};
+
+type QuoteActor = { firmId: string; kind: "user"; userId: string; label: string } | { firmId: string; kind: "supplier"; userId: null; label: string };
+
+/** A person confirms a quote. From then on the supplier can't change their answer. */
+export const confirmQuote = (tx: Tx, s: Session, quoteId: string): Promise<ConfirmOutcome> =>
+  applyQuote(tx, { firmId: s.firm.id, kind: "user", userId: s.user.id, label: s.user.fullName }, quoteId) as Promise<ConfirmOutcome>;
+
+/**
+ * Founder, 24 Dec 2026: when a supplier sends a quotation, the prices fill in by themselves. The quote counts as
+ * confirmed with nobody's name on it (`confirmed_by` null), which leaves the supplier free to correct it.
+ * A currency other than the one the product's prices are in, or a product already ordered, waits for a person.
+ */
+export async function fillFromQuote(tx: Tx, firmId: string, quoteId: string): Promise<FillOutcome> {
+  const out = await applyQuote(tx, { firmId, kind: "supplier", userId: null, label: "" }, quoteId);
+  return out === "confirmed" ? "filled" : out;
+}
+
+/** A supplier's answer that filled in by itself opens up again, so their correction can take its place. */
+export async function reopenFilledQuote(tx: Tx, quoteId: string) {
+  const lines = (await tx.select({ id: schema.quoteLines.id }).from(schema.quoteLines).where(eq(schema.quoteLines.quoteId, quoteId))).map((x) => x.id);
+  if (lines.length) {
+    await tx.update(schema.projectLinks).set({ activeQuoteLineId: null }).where(inArray(schema.projectLinks.activeQuoteLineId, lines));
+    await tx.update(schema.boqLines).set({ pendingQuoteLineId: null }).where(inArray(schema.boqLines.pendingQuoteLineId, lines));
+  }
+  await tx.update(schema.quotes).set({ status: "draft_ai_review", confirmedAt: null }).where(eq(schema.quotes.id, quoteId));
+}
 
 /**
  * One transaction: the quote becomes confirmed, newest-quote-wins is worked out again for each of its products by
  * (quote_date DESC, confirmed_at DESC), and where this quote wins its price, currency, availability and lead time
- * are written onto the project's product, with the client price worked out again unless it is a custom price.
- * A product already on the BOQ gets the exclamation mark when its client price changes (OD-02), never a new price.
+ * are written onto the project's product, with the client price worked out again unless it is a custom price. The
+ * library card learns the supplier price too. A product already on the BOQ gets the exclamation mark when its client
+ * price changes (OD-02), never a new price. When the quote fills in by itself, an approved product keeps its client price.
  */
-export async function confirmQuote(tx: Tx, s: Session, quoteId: string): Promise<ConfirmOutcome> {
+async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string): Promise<ConfirmOutcome | "other_currency" | "ordered"> {
   const q = schema.quotes;
-  const [quote] = await tx.select({ id: q.id, status: q.status, projectId: q.projectId, number: q.quoteNumber, supplierId: q.supplierId, supplier: schema.suppliers.name })
-    .from(q).innerJoin(schema.suppliers, eq(schema.suppliers.id, q.supplierId)).where(eq(q.id, quoteId)).for("update", { of: q }).limit(1);
+  const [quote] = await tx.select({
+    id: q.id, status: q.status, projectId: q.projectId, number: q.quoteNumber, supplierId: q.supplierId, supplier: schema.suppliers.name, createdBy: schema.projects.createdBy,
+  }).from(q).innerJoin(schema.suppliers, eq(schema.suppliers.id, q.supplierId)).innerJoin(schema.projects, eq(schema.projects.id, q.projectId))
+    .where(eq(q.id, quoteId)).for("update", { of: q }).limit(1);
   if (!quote) return "missing";
   if (quote.status !== "draft_ai_review") return "not_draft";
-  const [p] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, quote.projectId)).limit(1);
+  const [p] = await tx.select({ status: schema.projects.status, markup: schema.firms.defaultMarkupPct }).from(schema.projects)
+    .innerJoin(schema.firms, eq(schema.firms.id, schema.projects.firmId)).where(eq(schema.projects.id, quote.projectId)).limit(1);
   if (p?.status !== "active") return "project_locked";
-  const l = schema.quoteLines;
+  const l = schema.quoteLines, L = schema.projectLinks, C = schema.productCards;
   const lines = await tx.select({ id: l.id, linkId: l.projectLinkId, price: l.unitTradePrice, currency: l.currency }).from(l).where(eq(l.quoteId, quoteId));
   if (!lines.length) return "no_lines";
 
-  const now = new Date();
-  await tx.update(q).set({ status: "confirmed", confirmedBy: s.user.id, confirmedAt: now, updatedAt: now }).where(eq(q.id, quoteId));
-
   const linkIds = [...new Set(lines.map((x) => x.linkId))];
   // Lock the products in a stable order so two confirmations touching the same products can't deadlock.
-  const links = await tx.select().from(schema.projectLinks).where(inArray(schema.projectLinks.id, linkIds))
-    .orderBy(asc(schema.projectLinks.id)).for("update");
+  const links = await tx.select().from(L).where(inArray(L.id, linkIds)).orderBy(asc(L.id)).for("update");
+  const auto = by.kind === "supplier";
+  if (auto) {
+    if (links.some((k) => k.trackingStatus !== "not_ordered")) return "ordered";
+    const priced = (k: (typeof links)[number]) => k.snapshotPublicPrice != null || k.snapshotClientPrice != null || k.snapshotTradePrice != null;
+    if (links.some((k) => priced(k) && lines.some((x) => x.linkId === k.id && x.currency !== k.currency))) return "other_currency";
+  }
+
+  const now = new Date();
+  await tx.update(q).set({ status: "confirmed", confirmedBy: by.userId, confirmedAt: now, updatedAt: now }).where(eq(q.id, quoteId));
+  const label = auto ? quote.supplier : by.label;
+
   for (const link of links) {
     const [winner] = await tx.select({
       id: l.id, quoteId: l.quoteId, price: l.unitTradePrice, currency: l.currency, finish: l.finishStatus, finishNotes: l.finishNotes,
-      leadDays: l.leadTimeDays, leadText: l.leadTimeText,
+      leadDays: l.leadTimeDays, leadText: l.leadTimeText, checks: l.aiNeedsCheckFields,
     }).from(l).innerJoin(q, eq(q.id, l.quoteId))
       .where(and(eq(l.projectLinkId, link.id), eq(q.status, "confirmed"), eq(q.projectId, quote.projectId)))
       .orderBy(desc(q.quoteDate), desc(q.confirmedAt), desc(l.createdAt), desc(l.id)).limit(1);
@@ -267,21 +320,40 @@ export async function confirmQuote(tx: Tx, s: Session, quoteId: string): Promise
     await tx.update(l).set({ isWinningLine: true }).where(eq(l.id, winner.id));
     const wins = winner.quoteId === quoteId;
     if (wins) {
-      const price = link.isCustomPrice
-        ? link.snapshotClientPrice
-        : clientPrice(link.pricingFormulaType as Formula, link.pricingFormulaValue, winner.price, link.snapshotPublicPrice, link.snapshotClientPrice) ?? link.snapshotClientPrice;
-      await tx.update(schema.projectLinks).set({
+      let formula = link.pricingFormulaType as Formula, value = link.pricingFormulaValue, price = link.snapshotClientPrice;
+      const agreed = auto && link.linkStatus === "approved" && price != null;
+      if (!agreed && !link.isCustomPrice) {
+        // With no price for the client yet, the studio's usual percentage starts it, as when a price is typed in the list.
+        if (price == null && value == null && p.markup != null) { formula = "trade_plus_pct"; value = String(Number(p.markup)); }
+        price = clientPrice(formula, value, winner.price, link.snapshotPublicPrice, price) ?? price;
+      }
+      const checks = link.checkFields.filter((f) => f !== "cost");
+      if (auto && winner.checks?.price) checks.push("cost");
+      await tx.update(L).set({
         activeQuoteLineId: winner.id, snapshotTradePrice: winner.price, currency: winner.currency, finishStatus: winner.finish,
-        finishNotes: winner.finishNotes, leadTimeDays: winner.leadDays, leadTimeText: winner.leadText, snapshotClientPrice: price, updatedAt: now,
-      }).where(eq(schema.projectLinks.id, link.id));
-      await onQuoteInUse(tx, { firmId: s.firm.id, userId: s.user.id, label: s.user.fullName, kind: "user" }, quote.projectId, link.id, {
+        finishNotes: winner.finishNotes, leadTimeDays: winner.leadDays, leadTimeText: winner.leadText, snapshotClientPrice: price,
+        pricingFormulaType: formula, pricingFormulaValue: value, checkFields: checks, updatedAt: now,
+      }).where(eq(L.id, link.id));
+      await onQuoteInUse(tx, by.kind === "user" ? by : { firmId: by.firmId, userId: quote.createdBy, label, kind: "supplier" }, quote.projectId, link.id, {
         quoteLineId: winner.id, quoteId, quoteNumber: quote.number, supplierId: quote.supplierId, supplierName: quote.supplier,
         finish: winner.finish, finishNotes: winner.finishNotes, leadText: leadText(winner.leadText, winner.leadDays),
       });
+      // The product itself (founder, 24 Dec 2026: "also in the master data"). Its other prices keep their currency.
+      const [card] = await tx.select().from(C).where(eq(C.id, link.productCardId)).for("update").limit(1);
+      const bare = card && card.publicPrice == null && card.tradePrice == null && card.clientPrice == null;
+      if (card && (bare || card.currency === winner.currency)) {
+        const forClient = card.isCustomPrice ? card.clientPrice
+          : clientPrice(card.pricingFormulaType as Formula, card.pricingFormulaValue, winner.price, card.publicPrice, card.clientPrice) ?? card.clientPrice;
+        await tx.update(C).set({
+          tradePrice: winner.price, currency: winner.currency, clientPrice: forClient, supplierId: card.supplierId ?? quote.supplierId, updatedAt: now,
+        }).where(eq(C.id, card.id));
+      }
     }
     const own = lines.find((x) => x.linkId === link.id);
-    await logCard(tx, s, link.productCardId, "quote_received", quote.projectId, {
-      quote: quote.number, supplier: quote.supplier, price: own?.price, currency: own?.currency, inUse: wins,
+    await tx.insert(schema.cardActivityLogs).values({
+      firmId: by.firmId, productCardId: link.productCardId, projectId: quote.projectId, eventType: "quote_received",
+      actorType: by.kind, actorUserId: by.userId, actorLabel: label,
+      metadata: { quote: quote.number, supplier: quote.supplier, price: own?.price, currency: own?.currency, inUse: wins, ...(auto ? { sent: true } : {}) },
     });
   }
   await tx.update(schema.projects).set({ updatedAt: now }).where(eq(schema.projects.id, quote.projectId));

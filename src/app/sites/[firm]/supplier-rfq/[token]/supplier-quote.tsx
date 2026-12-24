@@ -17,7 +17,7 @@ export function SupplierQuote({ items, draft, currency, studioName, answeredAt, 
         <div className="rounded-[24px] bg-surface border border-hairline shadow-card px-6 py-10 text-center" data-sent>
           <h2 className="font-display text-[34px] leading-tight">Thank you</h2>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">Your quote is with {studioName}, and the studio has been told.</p>
-          <p className="mt-1 text-[14px] text-ink-muted">You can change it on this page until the studio confirms it.</p>
+          <p className="mt-1 text-[14px] text-ink-muted">You can change it on this page while the request is open.</p>
           <button type="button" className="btn-quiet border border-hairline mt-6" onClick={() => setSent(false)}>Change my answer</button>
         </div>
       )}

@@ -121,7 +121,7 @@ export default async function PresentationPage({ params, searchParams }: {
             </div>
             <p className="text-xs text-ink-muted mt-3">
               Anyone with this link sees these products with their client prices and can answer for your client, so send it only to them.
-              Suppliers, trade prices, source links and your own notes never appear on it.
+              Suppliers, supplier prices, source links and your own notes never appear on it.
             </p>
             {s.user.role === "admin" && (
               <details className="mt-4">
