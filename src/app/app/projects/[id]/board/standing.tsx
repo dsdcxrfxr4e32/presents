@@ -1,6 +1,7 @@
 "use client";
 import type { Item } from "@/lib/board-geometry";
 import { ANSWER_SAID, ANSWER_TONE, STEP_LABEL, STEP_NEXT, STEP_PILL, type ClientFlag, type Step, type SupplierFlag } from "@/lib/item-steps";
+import { TRACKING_LABEL, TRACKING_PILL } from "@/lib/tracking-labels";
 import { formatMoney } from "@/lib/money";
 
 /** A product added a moment ago has no standing from the server yet: it is priced when it brought a price, new otherwise. */
@@ -29,6 +30,30 @@ export const stepLabel = (item: Item) => {
 export function StepPill({ item }: { item: Item }) {
   const step = stepOfItem(item);
   return <span className={`pill ${STEP_PILL[step]}`} data-step={step} title={standingTitle(item)}>{stepLabel(item)}</span>;
+}
+
+/**
+ * The list tells where a product stands in three columns, each with its own few words (founder, 24 Dec 2026):
+ * the price, the client, the order.
+ */
+export function PriceStatus({ item }: { item: Item }) {
+  const step = stepOfItem(item);
+  const [text, tone] = step === "asked" ? ["Waiting for supplier", "pill-yellow"] : step === "cost_in" ? ["Supplier's price in", "pill-yellow"]
+    : item.clientPrice ? ["Priced", "pill-green"] : ["No price yet", "pill-neutral"];
+  return <span className={`pill ${tone}`} data-price-status>{text}</span>;
+}
+
+export function ClientStatus({ item }: { item: Item }) {
+  const st = item.standing, said = st?.client?.answer ?? null;
+  if (st?.approved) return <span className="pill bg-[#2F7D4F] text-white" data-client-status="approved" title="Approved and on the final list"><span aria-hidden>✓</span>Approved</span>;
+  const [key, text, tone] = said === "yes" ? ["yes", "Approved", "pill-green"] : said === "no" ? ["no", "Declined", "pill-red"]
+    : said ? ["changes", "Wants changes", "pill-yellow"] : st?.step === "with_client" ? ["sent", "Sent, not seen yet", "pill-yellow"] : ["none", "Not seen yet", "pill-neutral"];
+  return <span className={`pill ${tone}`} data-client-status={key} title={st?.client ? clientFlagText(st.client) : undefined}>{text}</span>;
+}
+
+export function OrderStatus({ item }: { item: Item }) {
+  const t = item.standing?.tracking ?? "not_ordered";
+  return <span className={TRACKING_PILL[t]} data-order-status={t}>{TRACKING_LABEL[t]}</span>;
 }
 
 /** The step as plain words, for tight rows. */

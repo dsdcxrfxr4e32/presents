@@ -7,7 +7,7 @@ import { AltButton } from "./alt-button";
 import { formatMoney } from "@/lib/money";
 import { TILE_W, type Frame, type Item, type Placement } from "@/lib/board-geometry";
 import { TileFace } from "./canvas-view";
-import { Flags, StepPill } from "./standing";
+import { ClientStatus, Flags, OrderStatus, PriceStatus } from "./standing";
 import type { RowField } from "./select-actions";
 import type { ClientAnswer } from "@/lib/item-steps";
 
@@ -272,7 +272,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 5 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 7 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "font-medium px-3 py-2.5 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -503,7 +503,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd></>}
                     {more && seeCost && <><dt className={label}>Their price</dt><dd className="num" data-cost>{c.cost}</dd></>}
                     {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
-                    {more && <><dt className={label}>Stands</dt><dd className="py-1"><StepPill item={it} /></dd></>}
+                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Client status</dt><dd className="py-1"><ClientStatus item={it} /></dd><dt className={label}>Order status</dt><dd className="py-1"><OrderStatus item={it} /></dd></>}
                   </dl>
                   {c.tools && <div className="mt-1">{c.tools}</div>}
                 </li>
@@ -550,7 +550,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client</ColHead>
                 {more && <ColHead k="type" className={th} widths={widths} onWidth={setWidth}>Type</ColHead>}
-                {more && <ColHead k="stands" className={th} widths={widths} onWidth={setWidth}>Stands</ColHead>}
+                {more && <><ColHead k="pstatus" className={th} widths={widths} onWidth={setWidth}>Price status</ColHead><ColHead k="cstatus" className={th} widths={widths} onWidth={setWidth}>Client status</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead></>}
                 {more && <ColHead k="flags" className={th} widths={widths} onWidth={setWidth}>Flags</ColHead>}
                 {tools && <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
               </tr>
@@ -578,7 +578,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
                     {more && <td className="px-3 py-3.5" style={wide("type")}>{c.type}</td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("stands")}><StepPill item={it} /></td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("pstatus")}><PriceStatus item={it} /></td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("cstatus")}><ClientStatus item={it} /></td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}><OrderStatus item={it} /></td>}
                     {more && <td className="px-3 py-3.5 text-[12px] leading-snug min-w-[150px] max-w-[260px]" style={wide("flags")}><Flags item={it} /></td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
