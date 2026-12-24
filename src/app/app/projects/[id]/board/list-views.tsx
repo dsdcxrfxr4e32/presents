@@ -196,6 +196,9 @@ function QtyPop({ title, value, onSave, onClose }: { title: string; value: numbe
   );
 }
 
+/** The least a column takes, so the headings keep their places when every area is folded away. */
+const COL_MIN: Record<string, number> = { product: 390, area: 145, quantity: 95, supplier: 175, shop: 115, quote: 205, cost: 130, price: 135, profit: 105, notes: 170, client: 215, ready: 155, ostatus: 165, orderedby: 145 };
+
 function ColHead({ k, className, right = false, widths, onWidth, children }: {
   k: string; className: string; right?: boolean; widths: Record<string, number>; onWidth: (k: string, w: number | null) => void; children: React.ReactNode;
 }) {
@@ -210,7 +213,7 @@ function ColHead({ k, className, right = false, widths, onWidth, children }: {
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
   return (
-    <th ref={ref} data-col={k} className={`${className} relative ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : undefined}>
+    <th ref={ref} data-col={k} className={`${className} relative ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
       {children}
       <span role="separator" aria-orientation="vertical" aria-label="Drag to set the column's width" title="Drag to set the width. Double click to reset." data-col-edge={k}
         onPointerDown={start} onDoubleClick={() => onWidth(k, null)}
@@ -282,7 +285,7 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
         else if (e.key === "Tab") { e.preventDefault(); commit(e.shiftKey ? "left" : "right"); }
         else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done.current = true; onMove(null); }
       }}
-      className={`input h-8 w-full min-w-[84px] px-2 -mx-2 text-[13px] ${numeric ? "num" : ""} ${align === "right" ? "text-right" : ""}`} />
+      className={`input h-8 w-full min-w-[84px] px-2 -mx-2 text-[15px] ${numeric ? "num" : ""} ${align === "right" ? "text-right" : ""}`} />
   );
 }
 
@@ -370,6 +373,14 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     : zones.map((z) => ({ zone: { id: z.id, name: z.name }, home: z as Frame | null, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }))
       // While a pill narrows the list, areas with nothing to show step aside.
       .filter((g) => !narrowed || g.rows.length > 0);
+  // One button folds every group away and opens them all again (founder, 24 Dec 2026).
+  const allFolded = groups.length > 0 && groups.every((g) => folded.has(g.zone.id));
+  const foldAll = () => setFolded((old) => {
+    const next = new Set(old);
+    for (const g of groups) { if (allFolded) next.delete(g.zone.id); else next.add(g.zone.id); }
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify([...next])); } catch {}
+    return next;
+  });
   const more = true as boolean;
   const [editing, setEditing] = useState<{ linkId: string; field: RowField } | null>(null);
   const [areaFor, setAreaFor] = useState<string | null>(null);
@@ -416,7 +427,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     setAddBusy(false);
   };
   const cols = 6 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
-  const th = "font-medium px-3 py-2.5 whitespace-nowrap";
+  const th = "font-semibold px-3 py-3.5 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
   useEffect(() => { try { const w = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "{}"); if (w && typeof w === "object") setWidths(w); } catch {} }, []);
@@ -460,7 +471,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             className="relative h-[114px] w-[114px] shrink-0 rounded-[10px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
             {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className="object-contain p-1 mix-blend-multiply" />}
           </Link>
-          <span className="min-w-0 flex-1 font-display text-[16px] leading-tight" data-title>
+          <span className="min-w-0 flex-1 font-display text-[20px] leading-tight" data-title>
             {onEdit
               ? <EditCell {...cell(it, "title")} label="Name" value={it.title} placeholder="Name">{!more && Number(it.quantity) > 1 && <span className="num text-ink-muted" data-row-qty>{Number(it.quantity)} × </span>}{it.title}</EditCell>
               : <span className="block py-1">{it.title}</span>}
@@ -545,7 +556,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" || v === "unneeded" ? v : `${v}:${todayHere()}`); }} />}
             </span>
             {when && (
-              <span className="flex items-center gap-1 mt-1 text-[11px] text-ink-muted num" data-quote-when>
+              <span className="flex items-center gap-1 mt-1 text-[12.5px] text-ink-muted num" data-quote-when>
                 {onEdit && byHand ? <DayCell value={when} label={k === "received" ? "The day the quote came" : "The day the supplier was asked"} onSave={(d) => set(`${k}:${d}`)} /> : day(when)}
                 {k === "received" && q!.askedOn && <span>· asked {day(q!.askedOn)}</span>}
               </span>
@@ -563,20 +574,20 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {onEdit
             ? <EditCell {...cell(it, "price")} label="Client price" value={it.clientPrice ? String(Number(it.clientPrice)) : ""} align={side} numeric placeholder="Add">{it.clientPrice ? `${rough ? "≈ " : ""}${formatMoney(it.clientPrice, it.currency)}` : null}</EditCell>
             : <span className="block py-1">{it.clientPrice ? formatMoney(it.clientPrice, it.currency) : <span className="text-ink-muted">Not set</span>}</span>}
-          {it.clientPrice && qty !== 1 && <span className="block text-[11px] text-ink-muted" data-line-total>{formatMoney(String(Number(it.clientPrice) * qty), it.currency)} for {qty}</span>}
+          {it.clientPrice && qty !== 1 && <span className="block text-[12.5px] text-ink-muted" data-line-total>{formatMoney(String(Number(it.clientPrice) * qty), it.currency)} for {qty}</span>}
           {it.clientPrice && rough && onEdit && (
             // A rough price is typed, as in "900 ±15" (founder, 24 Dec 2026: no button to mark one). A tap here makes it a real price.
             <button type="button" data-rough={rough} onClick={() => void onEdit(it.linkId, "rough", "")}
               title={`A rough estimate, give or take ${rough}%. The client sees it as rough too. Click when it is the real price.`}
-              className="mt-0.5 inline-flex items-center h-[22px] max-md:h-7 px-2 rounded-full text-[11px] pill-yellow font-medium">
+              className="mt-0.5 inline-flex items-center h-[22px] max-md:h-7 px-2 rounded-full text-[12.5px] pill-yellow font-medium">
               rough, ±{rough}%
             </button>
           )}
-          {it.clientPrice && !onEdit && rough && <span className="block text-[11px] text-ink-muted">rough, ±{rough}%</span>}
+          {it.clientPrice && !onEdit && rough && <span className="block text-[12.5px] text-ink-muted">rough, ±{rough}%</span>}
           {mark("price", "the price")}
         </>
       ),
-      profit: profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}{Number(cost) > 0 && <span className="block text-[11px] text-ink-muted">{Math.round((profit / Number(cost)) * 100)}% on cost</span>}</> : "",
+      profit: profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}{Number(cost) > 0 && <span className="block text-[12.5px] text-ink-muted">{Math.round((profit / Number(cost)) * 100)}% on cost</span>}</> : "",
       linkCheck: mark("link", "the link"),
       link,
       notes: onEdit
@@ -589,7 +600,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             <button type="button" className={`pill ${only.who === it.orderedBy ? "pill-on" : "pill-neutral hover:bg-hover"}`} aria-pressed={only.who === it.orderedBy} data-who-pill={it.orderedBy}
               title={only.who === it.orderedBy ? "Show every product again" : `Show only: ${WHO_ORDERS[it.orderedBy]}`} onClick={() => pick("who", it.orderedBy!)}>{WHO_ORDERS[it.orderedBy]}</button>
           )}
-          {onEdit && !it.orderedBy && <button type="button" className="h-7 px-2 rounded-[8px] border border-hairline bg-surface text-[12.5px] text-ink-secondary hover:bg-hover" onClick={() => setWhoFor(it.linkId)} data-who-choose>Choose</button>}
+          {onEdit && !it.orderedBy && <button type="button" className="h-7 px-2 rounded-[8px] border border-hairline bg-surface text-[14px] text-ink-secondary hover:bg-hover" onClick={() => setWhoFor(it.linkId)} data-who-choose>Choose</button>}
           {onEdit && it.orderedBy && (
             <button type="button" aria-label="Change who orders" title="Change who orders" onClick={() => setWhoFor(it.linkId)} data-who-edit
               className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink">✎</button>
@@ -618,7 +629,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {client && client.via === "link" && (client.answer === "price" || client.answer === "cheaper") && (
             <span className="block mt-1 text-[12px] text-ink-secondary" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span>
           )}
-          {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[11px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
+          {client && <span className="block max-md:inline max-md:ml-2 mt-1 text-[12.5px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
           {mark("client", "what the client said")}
           {it.clientNote && (
             <span className="block mt-1.5 max-w-[240px] whitespace-normal text-[12px] leading-snug text-ink-secondary" data-client-note title={`${it.clientNote.by}, ${day(it.clientNote.at)}`}>
@@ -636,7 +647,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         return (
           <button type="button" role="checkbox" aria-checked={on} aria-label={`${it.title} is ready to order`} data-ready={on ? "yes" : "no"} onClick={() => onReady(it.linkId, !on)}
             title={on ? "Ready to order. Click to take it back." : "Click when it is ready to be ordered"}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[12.5px] font-medium border ${on ? "bg-[#2F7D4F] border-[#2F7D4F] text-white" : "bg-surface border-strong text-ink-secondary hover:bg-hover hover:text-ink"}`}>
+            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[14px] font-medium border ${on ? "bg-[#2F7D4F] border-[#2F7D4F] text-white" : "bg-surface border-strong text-ink-secondary hover:bg-hover hover:text-ink"}`}>
             <span aria-hidden>{on ? "✓" : "+"}</span>{on ? "Ready" : "Mark ready"}
           </button>
         );
@@ -682,6 +693,12 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           ))}
         </span>
       </span>
+      {groups.length > 1 && (
+        <button type="button" onClick={foldAll} data-fold-all={allFolded ? "open" : "close"} className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface pl-2 pr-3 text-[12.5px] font-medium text-ink hover:border-strong">
+          <svg aria-hidden width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{allFolded ? <path d="M4.5 6L8 2.5 11.5 6M4.5 10L8 13.5 11.5 10" /> : <path d="M4.5 2.5L8 6l3.5-3.5M4.5 13.5L8 10l3.5 3.5" />}</svg>
+          {allFolded ? "Expand all" : "Collapse all"}
+        </button>
+      )}
       <span className="text-[12px] font-medium text-ink-secondary">Show</span>
       {choice("Price", only.price, (v) => setOnly((o) => ({ ...o, price: v })), Object.entries(PRICE_STATUS), "price")}
       {choice("Area", areaShown, setOnlyArea, zones.map((z) => [z.id, z.name]), "area")}
@@ -766,8 +783,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         {top}
         {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
         <div className="rounded-[20px] bg-surface border border-hairline shadow-card overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead className="text-left text-[12px] text-ink-muted bg-subtle">
+          <table className="list-table w-full text-[15px]">
+            <thead className="text-left text-[14px] text-ink bg-subtle">
               <tr>
                 {onToggle && (
                   <th className="pl-4 py-2.5 w-8">
@@ -834,7 +851,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
               ))}
             </tbody>
             {items.length > 0 && oneCurrency && (
-              <tfoot className="border-t border-strong text-[13px]" data-list-totals>
+              <tfoot className="border-t border-strong text-[15px]" data-list-totals>
                 <tr>
                   <td colSpan={(onToggle ? 1 : 0) + 3 + (more ? 3 : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
                   {more && seeCost && <td className="px-4 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
