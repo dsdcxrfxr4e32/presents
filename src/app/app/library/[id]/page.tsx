@@ -184,7 +184,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
               <p>The card filler wasn&apos;t sure about the {checks.join(", ")}. Edit them, or confirm they&apos;re right.</p>
               {perms.capture.canEdit && (
                 <div className="mt-3 flex gap-2">
-                  <Link href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit</Link>
+                  <Link replace href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit</Link>
                   <form action={acknowledgeChecks}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">They&apos;re right</button></form>
                 </div>
               )}
@@ -221,7 +221,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           )}
 
           <div className="mt-6 flex flex-wrap gap-2">
-            {perms.capture.canEdit && !archived && <Link href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit card</Link>}
+            {perms.capture.canEdit && !archived && <Link replace href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit card</Link>}
             {perms.capture.canDelete && (
               archived ? (
                 <form action={restoreCard}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">Restore to the library</button></form>
