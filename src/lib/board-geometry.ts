@@ -12,6 +12,8 @@ export type Item = {
   sourceUrl?: string | null;
   /** The studio's own note on this product in this project. */
   notes?: string | null;
+  /** Who places the order: "studio", "client" or "contractor". */
+  orderedBy?: string | null;
   /** Parts of the line to check after it came in from a sheet: name, area, price, link, client, quantity, cost. */
   checks?: string[];
   /** The newest note the client wrote about this product on a link, in their own words. */

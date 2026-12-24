@@ -306,6 +306,8 @@ export const projectLinks = pgTable("project_links", {
   projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
   productCardId: uuid("product_card_id").notNull().references(() => productCards.id),
   quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("1"),
+  /** Who places the order for this line (founder, 24 Dec 2026): "studio", "client" or "contractor"; null while undecided. */
+  orderedBy: text("ordered_by"),
   snapshotTitle: text("snapshot_title").notNull(),
   snapshotSkuCode: text("snapshot_sku_code"),
   snapshotBrand: text("snapshot_brand"),

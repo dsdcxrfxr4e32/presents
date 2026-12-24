@@ -112,6 +112,7 @@ export function usePhone() {
 type Move = "down" | "right" | "left" | null;
 const MORE_KEY = "presents.list.more";
 const WIDTHS_KEY = "presents.list.widths";
+const WHO_ORDERS: Record<string, string> = { studio: "Studio", client: "Client", contractor: "Contractor" };
 
 /** A column heading whose right edge is dragged to set the column's width; a double click gives the width back to the list. */
 function ColHead({ k, className, right = false, widths, onWidth, children }: {
@@ -223,8 +224,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const [onlyArea, setOnlyArea] = useState<string | null>(null);
   const areaShown = onlyArea && zones.some((z) => z.id === onlyArea) ? onlyArea : null;
   // And for where a product stands: its price, the client, the order (founder, 24 Dec 2026).
-  const [only, setOnly] = useState<{ price: string | null; client: string | null; order: string | null }>({ price: null, client: null, order: null });
-  const pick = (k: "price" | "client" | "order", v: string | null) => setOnly((o) => ({ ...o, [k]: o[k] === v ? null : v }));
+  const [only, setOnly] = useState<{ price: string | null; client: string | null; order: string | null; who: string | null }>({ price: null, client: null, order: null, who: null });
+  const [whoFor, setWhoFor] = useState<string | null>(null);
+  const pick = (k: "price" | "client" | "order" | "who", v: string | null) => setOnly((o) => ({ ...o, [k]: o[k] === v ? null : v }));
   // An area folds away on a click on its name (founder, 24 Dec 2026); kept on this device per project.
   const FOLD_KEY = `presents.list.folded.${projectId}`;
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
@@ -235,10 +237,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     try { localStorage.setItem(FOLD_KEY, JSON.stringify([...next])); } catch {}
     return next;
   });
-  const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order);
-  const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null }); };
+  const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who);
+  const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null }); };
   const items = useMemo(() => unsorted.filter((it) => (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
-    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
+    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
   const groups = zones.map((z) => ({ zone: z, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }))
     // While a pill narrows the list, areas with nothing to show step aside.
     .filter((g) => !narrowed || g.rows.length > 0);
@@ -289,7 +291,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 7 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 8 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "font-medium px-3 py-2.5 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -430,6 +432,26 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       notes: onEdit
         ? <EditCell {...cell(it, "notes")} label="Notes" value={it.notes ?? ""} placeholder="Add a note"><span className="line-clamp-3 whitespace-normal">{it.notes}</span></EditCell>
         : <span className="block py-1 line-clamp-3">{it.notes}</span>,
+      // Who places the order (founder, 24 Dec 2026): a click on the pill shows only those; the pencil, or the empty cell, sets it.
+      orderedBy: (
+        <span className="inline-flex items-center gap-1.5">
+          {it.orderedBy && WHO_ORDERS[it.orderedBy] && whoFor !== it.linkId && (
+            <button type="button" className={`pill ${only.who === it.orderedBy ? "pill-on" : "pill-neutral hover:bg-hover"}`} aria-pressed={only.who === it.orderedBy} data-who-pill={it.orderedBy}
+              title={only.who === it.orderedBy ? "Show every product again" : `Show only: ${WHO_ORDERS[it.orderedBy]}`} onClick={() => pick("who", it.orderedBy!)}>{WHO_ORDERS[it.orderedBy]}</button>
+          )}
+          {onEdit && (whoFor === it.linkId || !it.orderedBy ? (
+            <select autoFocus={whoFor === it.linkId} className="h-7 rounded-[8px] border border-hairline bg-surface px-1.5 text-[12.5px] text-ink-secondary" value={it.orderedBy ?? ""} aria-label={`Who orders ${it.title}`} data-who-select
+              onBlur={() => setWhoFor(null)} onChange={(e) => { setWhoFor(null); void onEdit(it.linkId, "orderedBy", e.target.value); }}>
+              <option value="">Choose</option>
+              {Object.entries(WHO_ORDERS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          ) : (
+            <button type="button" aria-label="Change who orders" title="Change who orders" onClick={() => setWhoFor(it.linkId)} data-who-edit
+              className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink">✎</button>
+          ))}
+          {!onEdit && !it.orderedBy && <span className="text-ink-muted">Not set</span>}
+        </span>
+      ),
       answer: client?.answer ?? "none",
       client: (
         <>
@@ -485,6 +507,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       <span className="text-[12px] font-medium text-ink-secondary">Show</span>
       {choice("Client", only.client, (v) => setOnly((o) => ({ ...o, client: v })), Object.entries(CLIENT_STATUS), "client")}
       {choice("Order", only.order, (v) => setOnly((o) => ({ ...o, order: v })), Object.entries(TRACKING_LABEL), "order")}
+      {choice("Ordered by", only.who, (v) => setOnly((o) => ({ ...o, who: v })), Object.entries(WHO_ORDERS), "who")}
       {choice("Price", only.price, (v) => setOnly((o) => ({ ...o, price: v })), Object.entries(PRICE_STATUS), "price")}
       {choice("Area", areaShown, setOnlyArea, zones.map((z) => [z.id, z.name]), "area")}
       {supplierNames.length > 0 && choice("Supplier", supplierShown, setOnlySupplier, supplierNames.map((n) => [n, n]), "supplier")}
@@ -542,7 +565,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd></>}
                     {more && seeCost && <><dt className={label}>Their price</dt><dd className="num" data-cost>{c.cost}</dd></>}
                     {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
-                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Client status</dt><dd className="py-1"><ClientStatus item={it} /></dd><dt className={label}>Order status</dt><dd className="py-1"><OrderStatus item={it} /></dd></>}
+                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Client status</dt><dd className="py-1"><ClientStatus item={it} /></dd><dt className={label}>Order status</dt><dd className="py-1"><OrderStatus item={it} /></dd><dt className={label}>To be ordered by</dt><dd className="py-1">{c.orderedBy}</dd></>}
                   </dl>
                   {c.tools && <div className="mt-1">{c.tools}</div>}
                 </li>
@@ -587,9 +610,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
                 <ColHead k="link" className={th} widths={widths} onWidth={setWidth}>Link</ColHead>
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
-                <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client</ColHead>
+                <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
                 {more && <ColHead k="type" className={th} widths={widths} onWidth={setWidth}>Type</ColHead>}
-                {more && <><ColHead k="pstatus" className={th} widths={widths} onWidth={setWidth}>Price status</ColHead><ColHead k="cstatus" className={th} widths={widths} onWidth={setWidth}>Client status</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead></>}
+                {more && <><ColHead k="pstatus" className={th} widths={widths} onWidth={setWidth}>Price status</ColHead><ColHead k="cstatus" className={th} widths={widths} onWidth={setWidth}>Client status</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>To be ordered by</ColHead></>}
                 {more && <ColHead k="flags" className={th} widths={widths} onWidth={setWidth}>Flags</ColHead>}
                 {tools && <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>}
               </tr>
@@ -627,6 +650,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("pstatus")}><PriceStatus item={it} on={only.price === priceKey(it)} onPick={() => pick("price", priceKey(it))} /></td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("cstatus")}><ClientStatus item={it} on={only.client === clientKey(it)} onPick={() => pick("client", clientKey(it))} /></td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}><OrderStatus item={it} on={only.order === orderKey(it)} onPick={() => pick("order", orderKey(it))} /></td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap relative" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
                     {more && <td className="px-3 py-3.5 text-[12px] leading-snug min-w-[150px] max-w-[260px]" style={wide("flags")}><Flags item={it} /></td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>

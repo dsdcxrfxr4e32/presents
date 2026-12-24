@@ -265,10 +265,10 @@ export async function setAsideMany(input: z.input<typeof Base>): Promise<SelectR
 
 /* ---------- one cell of the list ---------- */
 
-const ROW_FIELDS = ["title", "supplier", "cost", "price", "rough", "quantity", "link", "notes"] as const;
+const ROW_FIELDS = ["title", "supplier", "cost", "price", "rough", "quantity", "link", "notes", "orderedBy"] as const;
 export type RowField = (typeof ROW_FIELDS)[number];
 /** What the row shows after the edit. Only the cells that changed are present. */
-export type RowPatch = { checks?: string[]; title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; roughPct?: string | null };
+export type RowPatch = { checks?: string[]; title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; orderedBy?: string | null; roughPct?: string | null };
 export type RowResult =
   | { ok: true; standing: Record<string, Standing>; row: RowPatch; note?: string }
   | { ok: false; error: string };
@@ -428,6 +428,13 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
         await tx.update(L).set({ notes, updatedAt: now }).where(eq(L.id, l.id));
         await log({ note: notes ? "set" : "cleared" });
         row.notes = notes;
+      }
+      if (field === "orderedBy") {
+        const who = ["studio", "client", "contractor"].includes(value) ? value : null;
+        if (who === l.orderedBy) return { done: 0 };
+        await tx.update(L).set({ orderedBy: who, updatedAt: now }).where(eq(L.id, l.id));
+        await log({ orderedBy: who });
+        row.orderedBy = who;
       }
       return { done: 1, note };
     });

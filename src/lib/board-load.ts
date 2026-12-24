@@ -25,7 +25,7 @@ export async function loadBoard(tx: Tx, projectId: string, perms: Permissions) {
     brand: schema.projectLinks.snapshotBrand, imageUrl: schema.projectLinks.snapshotImageBlobUrl, quantity: schema.projectLinks.quantity,
     currency: schema.projectLinks.currency, clientPrice: schema.projectLinks.snapshotClientPrice, publicPrice: schema.projectLinks.snapshotPublicPrice,
     supplierName: schema.suppliers.name, groupName: schema.selectionGroups.name, isAlternative: schema.productCards.isAiAlternative,
-    sourceUrl: schema.productCards.sourceUrl, notes: schema.projectLinks.notes, looseX: schema.projectLinks.canvasX, looseY: schema.projectLinks.canvasY, roughPct: schema.projectLinks.priceRoughPct, checks: schema.projectLinks.checkFields,
+    sourceUrl: schema.productCards.sourceUrl, notes: schema.projectLinks.notes, orderedBy: schema.projectLinks.orderedBy, looseX: schema.projectLinks.canvasX, looseY: schema.projectLinks.canvasY, roughPct: schema.projectLinks.priceRoughPct, checks: schema.projectLinks.checkFields,
   }).from(schema.projectLinks)
     .innerJoin(schema.productCards, eq(schema.productCards.id, schema.projectLinks.productCardId))
     .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.projectLinks.snapshotSupplierId))
