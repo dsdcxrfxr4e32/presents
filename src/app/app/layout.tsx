@@ -13,6 +13,7 @@ import { desc, inArray, count } from "drizzle-orm";
 import { schema } from "@/db";
 import { UNNAMED_PROJECT } from "@/lib/projects";
 import { readSidePinned } from "@/lib/side";
+import { SessionWatch } from "@/components/session-watch";
 import { Bell } from "./bell";
 import { Logo } from "@/components/logo";
 import { LATER_STEPS } from "@/lib/features";
@@ -103,6 +104,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
   );
   return (
     <Shell initialPinned={await readSidePinned()} theme={theme} side={side}>
+      <SessionWatch />
       <div className="flex-1 min-w-0">
         <header className="relative z-30 h-[var(--bar)] border-b border-hairline bg-surface/70 backdrop-blur pl-3 md:pl-6 pr-16 md:pr-20 flex items-center gap-2">
           {/* On a phone the side menu folds into this button. */}

@@ -5,7 +5,6 @@ import { checkCode, requestCode } from "../actions";
 const ERRORS: Record<string, string> = {
   code: "That code didn't work. Check it, or ask for a new one below.",
   send: "We couldn't send the code email just now. Wait a minute, then press “Send a new code” below.",
-  device: "Sign-in couldn't be completed on this device. Please contact your studio administrator.",
 };
 
 export default async function VerifyPage({ searchParams }: { searchParams: Promise<{ email?: string; error?: string; new?: string }> }) {

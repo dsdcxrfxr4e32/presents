@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/session";
+import { getSession, getWaiting } from "@/lib/session";
+import { ELSEWHERE } from "@/lib/elsewhere";
 import { ROOT_DOMAIN } from "@/lib/hosts";
 import { requestCode } from "./login/actions";
 import { Logo, LOGO_NAVY } from "@/components/logo";
@@ -13,6 +14,7 @@ export const metadata = { title: "presents.design" };
  */
 export default async function Home() {
   if (await getSession()) redirect("/app");
+  if (await getWaiting()) redirect(ELSEWHERE);
   return (
     <main className="min-h-screen px-6 py-12 grid place-items-center" data-front>
       <div className="w-full max-w-[880px]">

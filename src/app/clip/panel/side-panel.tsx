@@ -17,7 +17,7 @@ type Ready = Extract<ClipRead, { ok: true }>;
 type Stage =
   | { kind: "idle" }
   | { kind: "reading"; host: string }
-  | { kind: "stopped"; error: string; signedOut?: boolean }
+  | { kind: "stopped"; error: string; signedOut?: boolean; elsewhere?: boolean }
   | { kind: "review"; read: Ready; error?: string; saving?: boolean }
   | { kind: "done"; title: string; imageUrl: string | null; projectId: string | null; where: string; note: string | null };
 
@@ -61,7 +61,7 @@ export function SidePanel() {
     let read: ClipRead;
     try { read = await readClip({ url, html }); } catch { read = { ok: false, error: "presents couldn't be reached. Check your connection and press the button again." }; }
     if (mine !== turn.current) return;
-    if (!read.ok) { setStage({ kind: "stopped", error: read.error, signedOut: read.signedOut }); return; }
+    if (!read.ok) { setStage({ kind: "stopped", error: read.error, signedOut: read.signedOut, elsewhere: read.elsewhere }); return; }
     const last = recall(LAST_PROJECT);
     pickProject(read.projects.some((p) => p.id === last) ? last : read.projects[0]?.id ?? "");
     setDraft(read.draft);
@@ -172,12 +172,12 @@ export function SidePanel() {
 
       {stage.kind === "stopped" && (
         <div className="mt-6" data-panel-stopped>
-          <h1 className="font-display text-[26px] leading-[1.12] font-medium">{stage.signedOut ? "Sign in first" : "Nothing was read here"}</h1>
-          <p className="mt-2 text-sm text-ink-secondary" role="alert">{stage.signedOut ? "Sign in to presents in a new tab, then come back here." : stage.error}</p>
-          {stage.signedOut && (
+          <h1 className="font-display text-[26px] leading-[1.12] font-medium">{stage.elsewhere ? "Open on another computer" : stage.signedOut ? "Sign in first" : "Nothing was read here"}</h1>
+          <p className="mt-2 text-sm text-ink-secondary" role="alert">{stage.elsewhere ? "This login is open on another computer. Open presents in a new tab, choose to continue here, then come back." : stage.signedOut ? "Sign in to presents in a new tab, then come back here." : stage.error}</p>
+          {(stage.signedOut || stage.elsewhere) && (
             <div className="mt-4 flex flex-wrap gap-2.5">
-              <a className="btn-primary" href="/login" target="_blank" rel="noreferrer">Sign in</a>
-              <button type="button" className="btn-quiet min-h-[40px]" onClick={again} data-panel-again>I have signed in</button>
+              <a className="btn-primary" href="/login" target="_blank" rel="noreferrer">{stage.elsewhere ? "Open presents" : "Sign in"}</a>
+              <button type="button" className="btn-quiet min-h-[40px]" onClick={again} data-panel-again>{stage.elsewhere ? "I continue here" : "I have signed in"}</button>
             </div>
           )}
         </div>

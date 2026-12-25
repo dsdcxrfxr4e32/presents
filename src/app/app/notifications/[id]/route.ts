@@ -3,7 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
 import { safeActionUrl } from "@/lib/notifications";
-import { getSession } from "@/lib/session";
+import { getSession, signInPath } from "@/lib/session";
 
 /**
  * Opens a notification: marks it read and goes to what it is about. The list links here with plain anchors, so
@@ -13,7 +13,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const s = await getSession();
   const to = (path: string) => NextResponse.redirect(new URL(path, req.url), 303);
-  if (!s) return to("/login");
+  if (!s) return to(await signInPath());
   if (!z.string().uuid().safeParse(id).success) return to("/app/notifications");
   const n = schema.notifications;
   const url = await withTenantContext(s.firm.id, async (tx) => {

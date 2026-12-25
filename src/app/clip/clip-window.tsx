@@ -11,7 +11,7 @@ type Stage =
   | { kind: "waiting" }
   | { kind: "idle" }
   | { kind: "reading"; host: string }
-  | { kind: "stopped"; error: string; signedOut?: boolean }
+  | { kind: "stopped"; error: string; signedOut?: boolean; elsewhere?: boolean }
   | { kind: "review"; read: Ready; error?: string; saving?: boolean }
   | { kind: "done"; title: string; project: ClipProject | null; note: string | null };
 
@@ -35,7 +35,7 @@ export function ClipWindow() {
       let read: ClipRead;
       try { read = await readClip({ url, html }); } catch { read = { ok: false, error: "presents couldn't be reached. Check your connection and press the button again." }; }
       if (!alive) return;
-      if (!read.ok) { setStage({ kind: "stopped", error: read.error, signedOut: read.signedOut }); return; }
+      if (!read.ok) { setStage({ kind: "stopped", error: read.error, signedOut: read.signedOut, elsewhere: read.elsewhere }); return; }
       const last = window.localStorage.getItem(LAST_PROJECT) ?? "";
       setProjectId(read.projects.some((p) => p.id === last) ? last : read.projects[0]?.id ?? "");
       setDraft(read.draft);
@@ -131,9 +131,10 @@ export function ClipWindow() {
 
       {stage.kind === "stopped" && (
         <div className="mt-3" data-clip-stopped>
-          <h1 className="page-title">{stage.signedOut ? "Sign in first" : "This page wasn't saved"}</h1>
+          <h1 className="page-title">{stage.elsewhere ? "Open on another computer" : stage.signedOut ? "Sign in first" : "This page wasn't saved"}</h1>
           <p className="notice mt-4" role="alert">{stage.error}</p>
           {stage.signedOut && <a className="btn-primary mt-4 inline-flex" href="/login" target="_blank" rel="noreferrer">Sign in to presents</a>}
+          {stage.elsewhere && <a className="btn-primary mt-4 inline-flex" href="/login" target="_blank" rel="noreferrer">Open presents</a>}
         </div>
       )}
 
