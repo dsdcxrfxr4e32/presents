@@ -1,7 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
+import { ELSEWHERE, nextPath } from "@/lib/elsewhere";
 import { issueOtp, verifyOtp } from "@/lib/otp";
-import { startSession, endSession } from "@/lib/session";
+import { continueHere, startSession, endSession } from "@/lib/session";
 
 const clean = (v: FormDataEntryValue | null) => String(v ?? "").trim().toLowerCase();
 
@@ -18,9 +19,13 @@ export async function checkCode(form: FormData) {
   const back = `/login/verify?email=${encodeURIComponent(email)}${form.get("fresh") === "1" ? "&new=1" : ""}`;
   const user = await verifyOtp(email, code);
   if (!user) redirect(`${back}&error=code`);
-  const res = await startSession(user);
-  if (!res.ok) redirect(`${back}&error=device`);
-  redirect("/app");
+  const { elsewhere } = await startSession(user);
+  redirect(elsewhere ? ELSEWHERE : "/app");
+}
+
+/** "Log off there, continue here": one click, no new code (founder, 25 Dec 2026). */
+export async function openHere(form: FormData) {
+  redirect((await continueHere()) ? nextPath(form.get("next")) : "/login");
 }
 
 export async function signOut() {

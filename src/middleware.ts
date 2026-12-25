@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { isShareName } from "@/lib/share-key";
+import { PATH_HEADER } from "@/lib/elsewhere";
 
 /**
  * {firm}.presents.design serves ONLY the two public surfaces (spec 5.6):
@@ -32,7 +33,10 @@ export function middleware(req: NextRequest) {
   }
 
   if (pathname.startsWith("/sites")) return new NextResponse("Not found", { status: 404 });
-  return NextResponse.next();
+  // The page she is on, so that "continue here" (src/lib/session.ts) brings her back to it. Always ours, never the caller's.
+  const headers = new Headers(req.headers);
+  headers.set(PATH_HEADER, pathname + req.nextUrl.search);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

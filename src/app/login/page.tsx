@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { AuthCard, Notice } from "@/components/auth-card";
+import { redirect } from "next/navigation";
+import { ELSEWHERE } from "@/lib/elsewhere";
+import { getWaiting } from "@/lib/session";
 import { requestCode } from "./actions";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
+  if (await getWaiting()) redirect(ELSEWHERE);
   return (
     <AuthCard title="Sign in" subtitle="No password: we email you a 6-digit code.">
       <Notice error={error === "email" ? "Please enter a valid email address." : undefined} />

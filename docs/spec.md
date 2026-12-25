@@ -130,6 +130,7 @@ This platform is a **multi-tenant, desktop-first FF&E procurement and specificat
 | `created_at` | `timestamptz` | `Date` | NO | `now()` | |
 
 - **Indexes:** `UNIQUE(token_hash)`, `INDEX(user_id, revoked_at)`.
+- **Changed by the founder, 25 Dec 2026:** a second computer is no longer blocked and no alert is emailed. The person sees that the login is open on another computer and may log it off and continue, with no new code (`paused_at`, `src/lib/session.ts`, `/login/elsewhere`). What follows is the earlier rule.
 - **Single-Device Enforcement:** At most one active session per `user_id` on one machine. A second login attempt from another device is **silently blocked**, and the platform admin (founder) receives an email alert containing `firm.name`, `user.email`/`full_name`, and both `geo_location`s; only the founder decides whether to allow it `[LOCKED: OD-17]`.
 
 #### 2.2.5 `user_module_permissions`
@@ -1189,7 +1190,7 @@ All architectural, product, and workflow decisions below are **LOCKED** by the f
 
 | ID | Topic | Affected Sections | Status | Locked Founder Decision |
 | :--- | :--- | :--- | :--- | :--- |
-| **OD-17** | Single-Device Enforcement & Anti-Sharing Login Control | §2.2.4, §4.1, §5.1 | **LOCKED** | **6-digit code to company email per user** — each person must have their own email (**no shared credentials**; billing/anti-sharing control). **One account logged in on one machine only:** a second login attempt from another device is **silently blocked**, and the **founder (platform admin) receives an email alert** containing firm name, user, and both locations; only the founder decides whether to allow it. |
+| **OD-17** | Single-Device Enforcement & Anti-Sharing Login Control | §2.2.4, §4.1, §5.1 | **CHANGED 25 Dec 2026** (see §2.2.4) | **6-digit code to company email per user** — each person must have their own email (**no shared credentials**; billing/anti-sharing control). **One account logged in on one machine only:** a second login attempt from another device is **silently blocked**, and the **founder (platform admin) receives an email alert** containing firm name, user, and both locations; only the founder decides whether to allow it. |
 | **OD-18** | Card Activity Log Granularity | §2.4.6, §4.2 | **LOCKED** | The activity log on every card records **every view AND every action that changed something** (viewable per-project or firm-wide). |
 | **OD-19** | Custom Document Tags & Selection Groups Scope | §2.3.4, §2.6.6 | **LOCKED** | Custom document tags and custom selection groups are **firm-only forever** — **no platform-wide suggestions** or cross-firm sharing. |
 | **OD-20** | AI Alternatives Shortlist Cap | §2.6.8, §4.4, §7.4 | **LOCKED** | The AI "Find Alternatives" review tray shortlist is strictly **capped at 3 results** (searching the firm's supplier master list first, then open web; nothing saved until accepted). |

@@ -31,7 +31,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     <div className="max-w-[1040px] space-y-8">
       <div>
         <h1 className="page-title">Settings</h1>
-        <p className="text-sm text-ink-secondary mt-1">Everyone signs in with their own work email, on one device at a time.</p>
+        <p className="text-sm text-ink-secondary mt-1">Everyone signs in with their own work email, on one computer at a time.</p>
       </div>
       <SettingsTabs current="team" />
       <Notice error={error ? MSG[error] : undefined} ok={ok ? MSG[ok] : undefined} />

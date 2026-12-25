@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { uuidv7 } from "uuidv7";
 import { withTenantContext, schema } from "@/db";
-import { getSession } from "@/lib/session";
+import { getSession, getWaiting } from "@/lib/session";
 import { can } from "@/lib/access";
 import { linkCard, logCard } from "@/lib/cards";
 import { storeImage } from "@/lib/storage";
@@ -29,20 +29,22 @@ import type { CaptureDraft } from "@/lib/capture/types";
 export type ClipArea = { id: string; name: string };
 export type ClipProject = { id: string; name: string; areas?: ClipArea[] };
 export type ClipRead =
-  | { ok: false; signedOut?: true; error: string }
+  | { ok: false; signedOut?: true; elsewhere?: true; error: string }
   | { ok: true; draft: CaptureDraft; known: { cardId: string; title: string; imageUrl: string | null } | null; projects: ClipProject[]; note: string | null };
 export type ClipSaved =
   | { ok: false; error: string }
   | { ok: true; cardId: string; project: ClipProject | null; area?: string | null; note: string | null };
 
 const SIGNED_OUT = { ok: false as const, signedOut: true as const, error: "Sign in to presents first, then press the button again." };
+const ELSEWHERE_NOW = { ok: false as const, elsewhere: true as const, error: "This login is open on another computer. Open presents here and choose to continue, then press the button again." };
+const noSession = async () => ((await getWaiting()) ? ELSEWHERE_NOW : SIGNED_OUT);
 const NO_PERMISSION = { ok: false as const, error: "You don't have permission to add products. Ask your studio admin." };
 type Session = NonNullable<Awaited<ReturnType<typeof getSession>>>;
 const UNSORTED = { name: "Unsorted", slug: "unsorted" };
 
 export async function readClip(input: { url: string; html: string }): Promise<ClipRead> {
   const s = await getSession();
-  if (!s) return SIGNED_OUT;
+  if (!s) return noSession();
   if (!(await can(s, "capture", "canCreate"))) return NO_PERMISSION;
   const url = String(input?.url ?? "").trim();
   const html = String(input?.html ?? "").slice(0, CLIP_HTML_LIMIT);
@@ -112,7 +114,7 @@ function money(raw: string): string | null | undefined {
  */
 export async function saveClip(form: FormData): Promise<ClipSaved> {
   const s = await getSession();
-  if (!s) return SIGNED_OUT;
+  if (!s) return noSession();
   const projectId = String(form.get("projectId") ?? "");
   const newArea = String(form.get("newArea") ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   let zoneId = UUID.safeParse(form.get("zoneId")).success ? String(form.get("zoneId")) : null;

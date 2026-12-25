@@ -137,6 +137,8 @@ export const sessions = pgTable("sessions", {
   isFounderApproved: boolean("is_founder_approved").notNull().default(false),
   expiresAt: ts("expires_at").notNull(),
   revokedAt: ts("revoked_at"),
+  /** Set while the same login is open on another computer; one click there or here swaps them (src/lib/session.ts). */
+  pausedAt: ts("paused_at"),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex("sessions_token_uq").on(t.tokenHash),
