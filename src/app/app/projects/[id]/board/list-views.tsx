@@ -3,7 +3,7 @@ import { boxOf, px } from "@/lib/ui-scale";
 import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { AltButton } from "./alt-button";
 import { formatMoney } from "@/lib/money";
 import { TILE_W, type Frame, type Item, type Placement } from "@/lib/board-geometry";
@@ -118,7 +118,7 @@ function useAtCell(onAway: () => void, onEscape: () => void) {
   const told = useRef({ onAway, onEscape }); told.current = { onAway, onEscape };
   // Fixed to the screen under its cell, so the table's own scrolling never cuts it and it follows its cell; it opens upwards near the foot of the page.
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = box.current, anchor = el?.parentElement;
     if (!el || !anchor) return;
     // It follows its cell when the page or the table scrolls.
@@ -190,8 +190,88 @@ function QtyPop({ title, value, onSave, onClose }: { title: string; value: numbe
   );
 }
 
+/** What the client said on an older link beside a yes or a no. */
+const REMARK: Record<string, string> = { price: "Unsure about the price", cheaper: "Wants something cheaper" };
+
+/**
+ * Everything written about a product, on one line (founder, 25 Dec 2026, his pick of three): the studio's note for this
+ * project, then the client's words with their day, then the days of the supplier's quote. What doesn't fit ends in "…",
+ * and a click opens a small window with all of it, where the note is typed and a quote's day is set.
+ */
+function NotesCell({ item: it, open, onOpen, onClose, onTab, onSave, onQuoteDay }: {
+  item: Item; open: boolean; onOpen: () => void; onClose: () => void; onTab: (m: Move) => void;
+  onSave: ((text: string) => Promise<boolean>) | null; onQuoteDay: ((value: string) => void) | null;
+}) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const client = it.standing?.client ?? null, said = it.clientNote, q = it.standing?.quote, k = quoteKey(it);
+  const mine = saving ?? it.notes ?? "";
+  const remark = client?.via === "link" ? REMARK[client.answer] : undefined;
+  const at = client?.at ?? said?.at;
+  const quote = k === "received" ? `${day(q!.receivedOn!)}${q!.askedOn ? `, asked ${day(q!.askedOn)}` : ""}` : k === "asked" && q?.askedOn ? `asked ${day(q.askedOn)}` : null;
+  const save = (text: string) => { const next = text.trim(); if (!onSave || next === (it.notes ?? "").trim()) return; setSaving(next); void onSave(next).finally(() => setSaving(null)); };
+  const parts = [
+    mine && <span key="mine" className="min-w-[120px] shrink-[3] truncate" data-note-mine>{mine}</span>,
+    at && <span key="client" className="min-w-[110px] truncate" data-client-when>{said || remark
+      ? <><b className="font-semibold">Client, {day(at)}:</b> {remark}{remark && said ? ". " : ""}{said && <span data-client-note>&ldquo;{said.body}&rdquo;</span>}</>
+      : <><b className="font-semibold">Client:</b> {day(at)}</>}</span>,
+    quote && <span key="quote" className="shrink-0 whitespace-nowrap" data-quote-when><b className="font-semibold">Quote:</b> {quote}</span>,
+  ].filter(Boolean) as React.ReactElement[];
+  if (!parts.length && !onSave) return null;
+  return (
+    <span className="relative block">
+      <button type="button" onClick={onOpen} data-cell="notes" aria-haspopup="dialog" aria-label={`Notes on ${it.title}. Click to read them all${onSave ? " or write" : ""}`}
+        className={`flex w-[calc(100%+16px)] min-h-[32px] items-center rounded-[8px] px-2 -mx-2 py-1 border text-left whitespace-nowrap overflow-hidden hover:border-hairline hover:bg-surface focus-visible:border-strong ${open ? "border-strong bg-surface" : "border-transparent"}`}>
+        {parts.length ? parts.flatMap((p, i) => (i ? [<span key={`bar${i}`} aria-hidden className="mx-2.5 h-3.5 w-px shrink-0 bg-[var(--border-strong)]" />, p] : [p])) : <span className="text-ink-muted">Add a note</span>}
+      </button>
+      {open && <NotesPop item={it} mine={mine} remark={remark} onSave={onSave ? save : null} onClose={onClose} onTab={onTab} onQuoteDay={onQuoteDay} />}
+    </span>
+  );
+}
+
+function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }: {
+  item: Item; mine: string; remark?: string; onSave: ((text: string) => void) | null; onClose: () => void; onTab: (m: Move) => void; onQuoteDay: ((value: string) => void) | null;
+}) {
+  const [text, setText] = useState(mine);
+  const keep = () => { onSave?.(text); onClose(); };
+  const { box, style } = useAtCell(keep, onClose);
+  const placed = !("visibility" in style);
+  useLayoutEffect(() => { if (!placed) return; const t = box.current?.querySelector("textarea"); t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }, [placed, box]);
+  const client = it.standing?.client ?? null, said = it.clientNote, q = it.standing?.quote, k = quoteKey(it);
+  const head = "text-[13px] text-ink-secondary";
+  const when = (key: "received" | "asked", iso: string, byApp: boolean | undefined) => (onQuoteDay && !byApp && k === key
+    ? <DayCell value={iso} label={key === "received" ? "The day the quote came" : "The day the supplier was asked"} onSave={(d) => onQuoteDay(`${key}:${d}`)} /> : day(iso));
+  return (
+    <div ref={box} role="dialog" aria-label={`Notes on ${it.title}`} data-notes-pop style={style} className="fixed z-50 w-[420px] max-w-[calc(100vw-16px)] rounded-[18px] border border-hairline bg-surface shadow-lift p-4 text-left text-[15px] leading-snug whitespace-normal">
+      {onSave ? (
+        <form onSubmit={(e) => { e.preventDefault(); keep(); }}>
+          <label className="block"><span className={head}>Your note for this project</span>
+            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={2000} placeholder="Add a note" data-cell-input="notes" className="input mt-1 w-full h-auto py-2 px-2.5 text-[15px] leading-snug resize-none [field-sizing:content] min-h-[76px] max-h-[260px]"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); keep(); }
+                else if (e.key === "Tab") { e.preventDefault(); onSave(text); onTab(e.shiftKey ? "left" : "right"); }
+              }} /></label>
+          <button type="submit" className="btn-primary mt-2 w-full justify-center">Done</button>
+        </form>
+      ) : mine && <><p className={head}>Note for this project</p><p className="mt-1 whitespace-pre-line">{mine}</p></>}
+      {(client || said) && (
+        <div className="mt-3 border-t border-hairline pt-3 first:mt-0 first:border-0 first:pt-0" data-pop-client>
+          <p className={`${head} num`}>Client, {day((client?.at ?? said?.at)!)}{client?.via === "link" ? ", on a link" : ""}</p>
+          <p className="mt-1">{CLIENT_STATUS[clientKey(it)]}{remark ? `. ${remark}` : ""}</p>
+          {said && <p className="mt-1 max-h-[200px] overflow-y-auto whitespace-pre-line">&ldquo;{said.body}&rdquo;{said.more > 0 && <span className="ml-1.5 text-ink-secondary num">and {said.more} more</span>}</p>}
+        </div>
+      )}
+      {(k === "received" || k === "asked") && (q?.receivedOn || q?.askedOn) && (
+        <div className="mt-3 border-t border-hairline pt-3 first:mt-0 first:border-0 first:pt-0 num" data-pop-quote>
+          <p className={head}>Supplier quote</p>
+          <p className="mt-1">{k === "received" && q!.receivedOn && <>Came {when("received", q!.receivedOn, q!.appReceived)}{q!.askedOn && ", "}</>}{q!.askedOn && <>{k === "received" ? "asked" : "Asked"} {when("asked", q!.askedOn, q!.appAsked)}</>}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The least a column takes, so the headings keep their places when every area is folded away. */
-const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, profit: 105, notes: 190, client: 216, orderedby: 216, ostatus: 216, ready: 216 };
+const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, profit: 105, notes: 620, client: 216, orderedby: 216, ostatus: 216, ready: 216 };
 
 /** A heading stays on top while the lines scroll under it. */
 const FROZEN = "sticky top-0 z-20 bg-subtle shadow-[inset_0_-1px_0_var(--border-hairline)]";
@@ -269,7 +349,7 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
   if (!active) {
     return (
       <button type="button" onClick={onStart} data-cell={field} aria-label={`${label}: ${value || "empty"}. Click to change`}
-        className={`block w-[calc(100%+16px)] min-h-[32px] rounded-[8px] px-2 -mx-2 py-1 border border-transparent hover:border-hairline hover:bg-surface focus-visible:border-strong cursor-text ${align === "right" ? "text-right" : "text-left"}`}>
+        className={`block w-[calc(100%+16px)] min-h-[32px] rounded-[8px] px-2 -mx-2 py-1 border border-transparent hover:border-hairline hover:bg-surface focus-visible:border-strong cursor-text truncate min-w-0 ${align === "right" ? "text-right" : "text-left"}`}>
         {saving != null ? <span className="text-ink-muted">{saving || "\u00a0"}</span> : value ? children : <span className="text-ink-muted">{placeholder}</span>}
       </button>
     );
@@ -336,6 +416,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const areaShown = onlyArea && zones.some((z) => z.id === onlyArea) ? onlyArea : null;
   // And for where a product stands: its price, the client, the order (founder, 24 Dec 2026).
   const [only, setOnly] = useState<{ price: string | null; client: string | null; order: string | null; who: string | null; quote: string | null }>({ price: null, client: null, order: null, who: null, quote: null });
+  const [notesFor, setNotesFor] = useState<string | null>(null);
   const [quoteFor, setQuoteFor] = useState<string | null>(null);
   const [orderFor, setOrderFor] = useState<string | null>(null);
   const [whoFor, setWhoFor] = useState<string | null>(null);
@@ -442,13 +523,15 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const cellsOf = (it: Item) => {
     const inZones = placements.filter((p) => p.linkId === it.linkId).map((p) => p.zoneId);
     const areas = [...inZones].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0)).map((z) => zoneName.get(z)).filter(Boolean);
+    // One line per product (founder, 25 Dec 2026): the first area, or the one the list is showing, and "+1" for the rest.
+    const shownAreas = zones.filter((z) => inZones.includes(z.id)).sort((a, b) => Number(b.id === areaShown) - Number(a.id === areaShown));
     const cost = it.standing?.cost ?? null;
     const profit = it.clientPrice != null && cost != null ? Number(it.clientPrice) - Number(cost) : null;
     const client = it.standing?.client ?? null;
     const qty = Number(it.quantity);
     const rough = it.clientPrice && it.roughPct ? Number(it.roughPct) : null;
     const mark = (field: string, what: string) => (it.checks?.includes(field) ? (
-      <span className="block mt-1">
+      <span className="inline-flex shrink-0">
         {onSeen
           ? <button type="button" className="pill pill-yellow hover:opacity-80" data-check={field} onClick={() => onSeen(it.linkId, field)}
               title={`The sheet didn't say ${what} clearly. Click when it is right, or change it.`} aria-label={`Check ${what} of ${it.title}. Click when it is right.`}>Check</button>
@@ -469,10 +552,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             className="relative h-[148px] w-[148px] shrink-0 rounded-[10px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
             {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className="object-contain p-1 mix-blend-multiply" />}
           </Link>
-          <span className="min-w-0 flex-1 font-display text-[20px] leading-tight" data-title>
+          <span className="flex min-w-0 flex-1 items-center gap-2 font-display text-[20px] leading-tight" data-title title={it.title}>
             {onEdit
               ? <EditCell {...cell(it, "title")} label="Name" value={it.title} placeholder="Name">{!more && Number(it.quantity) > 1 && <span className="num text-ink-muted" data-row-qty>{Number(it.quantity)} × </span>}{it.title}</EditCell>
-              : <span className="block py-1">{it.title}</span>}
+              : <span className="block min-w-0 truncate py-1">{it.title}</span>}
             {mark("name", "the name")}
           </span>
           {!phone && <>{link}{mark("link", "the link")}</>}
@@ -482,13 +565,15 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         <>
           {inZones.length ? (
             <span className="flex items-center gap-1 py-1">
-              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {zones.filter((z) => inZones.includes(z.id)).map((z) => (
+              <span className="flex min-w-0 items-center gap-1.5">
+              {shownAreas.slice(0, 1).map((z) => (
                 <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "pill-on" : "pill-neutral hover:bg-hover"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
                   title={areaShown === z.id ? "Show every area again" : `Show only ${z.name}`} onClick={() => setOnlyArea(areaShown === z.id ? null : z.id)}>
                   <span className="truncate">{z.name}</span>
                 </button>
               ))}
+              {shownAreas.length > 1 && <button type="button" className="shrink-0 h-8 px-1.5 rounded-[8px] text-[14px] text-ink-secondary num hover:bg-hover hover:text-ink" data-more-areas title={shownAreas.slice(1).map((z) => z.name).join(", ")}
+                aria-label={`Also in ${shownAreas.slice(1).map((z) => z.name).join(", ")}`} onClick={() => setAreaFor(it.linkId)}>+{shownAreas.length - 1}</button>}
               </span>
               <button type="button" onClick={() => setAreaFor(areaFor === it.linkId ? null : it.linkId)} aria-expanded={areaFor === it.linkId} data-area-open aria-label="Change the areas" title="Change the areas"
                 className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 hover:bg-hover hover:text-ink">✎</button>
@@ -514,15 +599,15 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             </>
           )}
         </>
-      ) : <span className="block py-1">{areas.length ? areas.join(", ") : <span className="text-ink-muted">Not in an area yet</span>}</span>,
+      ) : <span className="block truncate py-1">{areas.length ? areas.join(", ") : <span className="text-ink-muted">Not in an area yet</span>}</span>,
       areaCheck: mark("area", "the area"),
-      quantity: <>{onEdit
-        ? <span className="relative block">
+      quantity: <span className="flex items-center gap-2">{mark("quantity", "the quantity")}{onEdit
+        ? <span className="relative block min-w-0 flex-1">
             <button type="button" onClick={() => cell(it, "quantity").onStart()} data-cell="quantity" aria-haspopup="dialog" aria-label={`Quantity: ${qty}. Click to change`}
               className={`block w-[calc(100%+16px)] min-h-[32px] rounded-[8px] px-2 -mx-2 py-1 border hover:border-hairline hover:bg-surface focus-visible:border-strong ${cell(it, "quantity").active ? "border-strong bg-surface" : "border-transparent"} ${side === "right" ? "text-right" : "text-left"}`}>{qty}</button>
             {cell(it, "quantity").active && <QtyPop title={it.title} value={qty} onClose={() => setEditing(null)} onSave={(v) => void onEdit(it.linkId, "quantity", v)} />}
           </span>
-        : <span className="block py-1">{qty}</span>}{mark("quantity", "the quantity")}</>,
+        : <span className="block flex-1 py-1">{qty}</span>}</span>,
       supplier: it.supplierName && !(onEdit && cell(it, "supplier").active) ? (
         <span className="flex items-center gap-1.5 py-1">
           <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "pill-on" : "pill-neutral hover:bg-hover"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
@@ -539,10 +624,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       // presents and a quote that came through it fill this by themselves; the pencil notes the ones that went by email or phone.
       quote: (() => {
         const k = quoteKey(it), q = it.standing?.quote, set = (v: string) => void onEdit?.(it.linkId, "quote", v);
-        const when = k === "received" ? q!.receivedOn : k === "asked" ? q!.askedOn : null;
-        const byHand = k === "received" ? !q!.appReceived : !q?.appAsked;
         return (
-          <span className="pill-cell">
             <span className="relative inline-flex items-center gap-1.5">
               <QuoteStatus item={it} on={only.quote === k} onPick={phone ? undefined : () => pick("quote", k)} />
               {onEdit && (
@@ -553,48 +635,37 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 options={(Object.entries(QUOTE_STATUS) as [string, string][]).filter(([v]) => v !== "none" || !(q?.appAsked || q?.appReceived))}
                 onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" || v === "unneeded" ? v : `${v}:${todayHere()}`); }} />}
             </span>
-            {when && (
-              <span className="under-pill flex flex-wrap items-center justify-center gap-x-1 mt-1 text-[12.5px] text-ink-muted num" data-quote-when>
-                {onEdit && byHand ? <DayCell value={when} label={k === "received" ? "The day the quote came" : "The day the supplier was asked"} onSave={(d) => set(`${k}:${d}`)} /> : day(when)}
-                {k === "received" && q!.askedOn && <span>· asked {day(q!.askedOn)}</span>}
-              </span>
-            )}
-          </span>
         );
       })(),
-      cost: <>{onEdit
+      cost: <span className="flex items-center gap-2">{mark("cost", "the supplier price")}<span className="block min-w-0 flex-1">{onEdit
         ? <EditCell {...cell(it, "cost")} label="Supplier price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
-        : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}{mark("cost", "the supplier price")}</>,
+        : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}</span></span>,
       // The shop's own price, as read from its page or typed on the card; the client's price stands beside it (founder, 24 Dec 2026).
       shop: <span className="block py-1">{it.publicPrice ? formatMoney(it.publicPrice, it.currency) : <span className="text-ink-muted">–</span>}</span>,
       price: (
-        <span className="pill-cell">
-          <span className="block">
-          {onEdit
-            ? <EditCell {...cell(it, "price")} label="Client price" value={it.clientPrice ? String(Number(it.clientPrice)) : ""} align={side} numeric placeholder="Add">{it.clientPrice ? `${rough ? "≈ " : ""}${formatMoney(it.clientPrice, it.currency)}` : null}</EditCell>
-            : <span className="block py-1">{it.clientPrice ? formatMoney(it.clientPrice, it.currency) : <span className="text-ink-muted">Not set</span>}</span>}
-          </span>
-          <span className="under-price">
-          {it.clientPrice && qty !== 1 && <span className="block text-[12.5px] text-ink-muted" data-line-total>{formatMoney(String(Number(it.clientPrice) * qty), it.currency)} for {qty}</span>}
-          {it.clientPrice && rough && onEdit && (
+        <span className="flex items-center justify-end gap-2 max-md:justify-start" title={it.clientPrice && qty !== 1 ? `${formatMoney(String(Number(it.clientPrice) * qty), it.currency)} for ${qty}` : undefined}>
+          {mark("price", "the price")}
+          {it.clientPrice && rough && (onEdit ? (
             // A rough price is typed, as in "900 ±15" (founder, 24 Dec 2026: no button to mark one). A tap here makes it a real price.
             <button type="button" data-rough={rough} onClick={() => void onEdit(it.linkId, "rough", "")}
               title={`A rough estimate, give or take ${rough}%. The client sees it as rough too. Click when it is the real price.`}
-              className="mt-0.5 inline-flex items-center h-[22px] max-md:h-7 px-2 rounded-full text-[12.5px] pill-yellow font-medium">
+              className="inline-flex shrink-0 items-center h-[22px] max-md:h-7 px-2 rounded-[8px] text-[12.5px] pill-yellow font-medium whitespace-nowrap">
               rough, ±{rough}%
             </button>
-          )}
-          {it.clientPrice && !onEdit && rough && <span className="block text-[12.5px] text-ink-muted">rough, ±{rough}%</span>}
-          {mark("price", "the price")}
+          ) : <span className="shrink-0 text-[12.5px] text-ink-muted whitespace-nowrap">rough, ±{rough}%</span>)}
+          <span className="block min-w-0 flex-1">
+          {onEdit
+            ? <EditCell {...cell(it, "price")} label="Client price" value={it.clientPrice ? String(Number(it.clientPrice)) : ""} align={side} numeric placeholder="Add">{it.clientPrice ? `${rough ? "≈ " : ""}${formatMoney(it.clientPrice, it.currency)}` : null}</EditCell>
+            : <span className="block py-1">{it.clientPrice ? formatMoney(it.clientPrice, it.currency) : <span className="text-ink-muted">Not set</span>}</span>}
           </span>
         </span>
       ),
       profit: profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}</> : "",
       linkCheck: mark("link", "the link"),
       link,
-      notes: onEdit
-        ? <EditCell {...cell(it, "notes")} label="Notes" value={it.notes ?? ""} placeholder="Add a note"><span className="line-clamp-3 whitespace-normal">{it.notes}</span></EditCell>
-        : <span className="block py-1 line-clamp-3">{it.notes}</span>,
+      notes: <NotesCell item={it} open={notesFor === it.linkId || cell(it, "notes").active} onOpen={() => (onEdit ? cell(it, "notes").onStart() : setNotesFor(it.linkId))}
+        onClose={() => { setNotesFor(null); if (onEdit) setEditing(null); }} onTab={(m) => move(it.linkId, "notes", m)}
+        onSave={onEdit ? (v) => onEdit(it.linkId, "notes", v) : null} onQuoteDay={onEdit ? (v) => void onEdit(it.linkId, "quote", v) : null} />,
       // Who places the order (founder, 24 Dec 2026): a click on the pill shows only those; the pencil, or the empty cell, sets it.
       orderedBy: (
         <span className="inline-flex items-center gap-1.5">
@@ -616,7 +687,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       // One pill with one of his five statuses (card pick, 24 Dec 2026). A click shows only those; the pencil sets by hand
       // what the client said on the phone or in a meeting. "Waiting for approval" comes by itself when a link is sent.
       client: (
-        <span className="pill-cell">
           <span className="relative inline-flex items-center gap-1.5">
             <ClientStatus item={it} on={only.client === clientKey(it)} onPick={phone ? undefined : () => pick("client", clientKey(it))} />
             {onAnswer && (
@@ -627,21 +697,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
               options={[["never", CLIENT_STATUS.none], ["asked", CLIENT_STATUS.sent], ["yes", CLIENT_STATUS.yes], ["price", CLIENT_STATUS.changes], ["no", CLIENT_STATUS.no]]}
               foot={onShow ? { text: clientKey(it) === "none" ? "Send to client…" : "Send to client again…", run: () => { setSayFor(null); onShow(it.linkId); } } : undefined}
               onClose={() => setSayFor(null)} onPick={(v) => { setSayFor(null); onAnswer(it.linkId, v as ClientAnswer | "asked" | "never"); }} />}
+            {mark("client", "what the client said")}
           </span>
-          <span className="under-pill">
-          {client && client.via === "link" && (client.answer === "price" || client.answer === "cheaper") && (
-            <span className="block mt-1 text-[12px] text-ink-secondary" data-client-remark={client.answer}>{client.answer === "price" ? "Unsure about the price" : "Wants something cheaper"}</span>
-          )}
-          {client && <span className="block mt-1 text-[12.5px] text-ink-muted num" data-client-when>{day(client.at)}{client.via === "link" ? ", on a link" : ""}</span>}
-          {mark("client", "what the client said")}
-          {it.clientNote && (
-            <span className="block mt-1.5 max-w-[240px] whitespace-normal text-[12px] leading-snug text-ink-secondary" data-client-note title={`${it.clientNote.by}, ${day(it.clientNote.at)}`}>
-              <span className="line-clamp-3">&ldquo;{it.clientNote.body}&rdquo;</span>
-              {it.clientNote.more > 0 && <span className="text-ink-muted num"> and {it.clientNote.more} more</span>}
-            </span>
-          )}
-          </span>
-        </span>
       ),
       // Like putting it in the basket (founder, 24 Dec 2026): one click, and the checkout at the foot of the list counts it.
       ready: (() => {
@@ -832,8 +889,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 return (
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-middle ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
-                    <td className="px-3 py-2.5 min-w-[424px]" style={wide("product")}>{c.product}</td>
-                    <td className="px-3 py-2.5 min-w-[130px]" data-areas style={wide("area")}><div className="relative">{c.area}{c.areaCheck}</div></td>
+                    <td className="px-3 py-2.5 min-w-[424px] max-w-[424px]" style={wide("product")}>{c.product}</td>
+                    <td className="px-3 py-2.5 min-w-[130px]" data-areas style={wide("area")}><div className="relative flex items-center gap-1.5">{c.area}{c.areaCheck}</div></td>
                     {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
                     {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
                     <td className="px-3 py-2.5 text-right num min-w-[100px] text-ink-secondary" data-shop-price style={wide("shop")}>{c.shop}</td>
@@ -845,7 +902,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ready")}>{c.ready}</td>}
-                    <td className="px-3 py-2.5 min-w-[130px] max-w-[320px] leading-snug" data-notes style={wide("notes")}>{c.notes}</td>
+                    <td className="px-3 py-2.5 w-full min-w-[620px] max-w-0" data-notes style={wide("notes")}>{c.notes}</td>
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
                 );
