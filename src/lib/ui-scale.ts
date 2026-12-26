@@ -1,6 +1,6 @@
 /**
- * The studio's pages are drawn at three quarters of their written size on a computer (founder, 24 Dec 2026: "this is how I
- * would like it to be displayed normally", of the browser at 75%). `.app-scale` in globals.css does it with CSS `zoom`.
+ * The studio's pages are drawn at 82.5% of their written size on a computer: the founder first chose 75% (24 Dec 2026), then
+ * found the letters tiny and showed the page 10% larger (26 Dec 2026). `.app-scale` in globals.css does it with CSS `zoom`.
  * The browser reports pointers and boxes in screen pixels, while `left`, `top` and `width` are written before the zoom,
  * so every sum that mixes the two goes through these helpers.
  */
