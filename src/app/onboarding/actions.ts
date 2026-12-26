@@ -10,6 +10,7 @@ import { ADDRESS_MAX, addressOf } from "@/lib/studio-address";
 import { RESERVED_SUBDOMAINS, ROOT_DOMAIN } from "@/lib/hosts";
 import { MODULES, DEFAULT_NOTIFICATION_EVENTS } from "@/lib/permissions";
 import { issueOtp } from "@/lib/otp";
+import { NEW_STUDIOS, NEW_STUDIOS_CLOSED } from "@/lib/features";
 
 export type OnboardingState = { error?: string; values?: Record<string, string> };
 
@@ -30,6 +31,7 @@ const usable = (slug: string) => slug.length >= 2 && !RESERVED_SUBDOMAINS.has(sl
  */
 export async function createWorkspace(_prev: OnboardingState, form: FormData): Promise<OnboardingState> {
   const values = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
+  if (!NEW_STUDIOS) return { error: NEW_STUDIOS_CLOSED, values };
   const parsed = Input.safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   const d = parsed.data;

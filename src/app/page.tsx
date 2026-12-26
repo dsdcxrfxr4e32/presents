@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSession, getWaiting } from "@/lib/session";
 import { ELSEWHERE } from "@/lib/elsewhere";
+import { NEW_STUDIOS } from "@/lib/features";
 import { ROOT_DOMAIN } from "@/lib/hosts";
 import { requestCode } from "./login/actions";
 import { Logo, LOGO_NAVY } from "@/components/logo";
@@ -10,7 +11,7 @@ export const metadata = { title: "presents.design" };
 
 /**
  * The front door (founder, 23 Dec 2026): whoever types presents.design sees one screen with two choices,
- * sign in or start a studio, and both happen right here.
+ * sign in or start a studio, and both happen right here. While NEW_STUDIOS is off, only signing in is offered.
  */
 export default async function Home() {
   if (await getSession()) redirect("/app");
@@ -24,10 +25,10 @@ export default async function Home() {
           For interior design studios. Drop in photos and links, get one tidy list, and send your client a link in your studio&apos;s name.
         </p>
 
-        <div className="mt-10 grid gap-5 md:grid-cols-2 items-start">
+        <div className={NEW_STUDIOS ? "mt-10 grid gap-5 md:grid-cols-2 items-start" : "mt-10 mx-auto max-w-[440px]"}>
           <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-8" data-front-signin>
             <h2 className="section-title">Sign in</h2>
-            <p className="mt-1.5 text-sm text-ink-secondary">Your studio is already here.</p>
+            <p className="mt-1.5 text-sm text-ink-secondary">{NEW_STUDIOS ? "Your studio is already here." : "For studios that already have an account."}</p>
             <form action={requestCode} className="mt-6 space-y-4">
               <label className="block">
                 <span className="field-label">Your work email</span>
@@ -38,11 +39,11 @@ export default async function Home() {
             </form>
           </section>
 
-          <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-8" data-front-start>
+          {NEW_STUDIOS && <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-8" data-front-start>
             <h2 className="section-title">Start your studio</h2>
             <p className="mt-1.5 text-sm text-ink-secondary">New here. Three answers and you are in.</p>
             <div className="mt-6"><StartStudioForm root={ROOT_DOMAIN} /></div>
-          </section>
+          </section>}
         </div>
       </div>
     </main>
