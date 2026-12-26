@@ -3,6 +3,7 @@ import { AuthCard, Notice } from "@/components/auth-card";
 import { redirect } from "next/navigation";
 import { ELSEWHERE } from "@/lib/elsewhere";
 import { getWaiting } from "@/lib/session";
+import { NEW_STUDIOS } from "@/lib/features";
 import { requestCode } from "./actions";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -18,9 +19,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </label>
         <button className="btn-primary w-full">Email me a code</button>
       </form>
-      <p className="mt-6 text-sm text-ink-secondary text-center">
-        New here? <Link href="/onboarding" className="text-ink underline underline-offset-4">Start your studio</Link>
-      </p>
+      {NEW_STUDIOS && (
+        <p className="mt-6 text-sm text-ink-secondary text-center">
+          New here? <Link href="/onboarding" className="text-ink underline underline-offset-4">Start your studio</Link>
+        </p>
+      )}
     </AuthCard>
   );
 }

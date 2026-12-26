@@ -15,3 +15,13 @@ export const FIND_ALTERNATIVES: boolean = process.env.FIND_ALTERNATIVES === "on"
  * their pages still open from links inside the app. To bring them back as an update, set LATER_STEPS to "on" and publish.
  */
 export const LATER_STEPS: boolean = process.env.LATER_STEPS === "on";
+
+/**
+ * New studios (founder, 26 Dec 2026): "For the time being, do not let any company sign in apart from the ones already
+ * signed in." While this is off, nobody can start a studio: the front door offers only signing in, /onboarding says so
+ * and `createWorkspace` refuses. Studios that already exist sign in as always and can still add their own colleagues.
+ * To open the door again, set the environment variable NEW_STUDIOS to "on" (or make this `true`) and publish.
+ */
+export const NEW_STUDIOS: boolean = process.env.NEW_STUDIOS === "on";
+
+export const NEW_STUDIOS_CLOSED = "presents.design isn't taking new studios just now.";
