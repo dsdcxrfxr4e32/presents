@@ -3,10 +3,10 @@ import { and, asc, count, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { withTenantContext, schema } from "@/db";
 import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
-import { ProductCard } from "@/components/product-card";
 import { everyWord, productFields, searchTerms } from "@/lib/search";
 import { countUnused, listUnused } from "@/lib/unused";
 import { UnusedList } from "./unused-list";
+import { ChooseGrid } from "./choose-grid";
 
 export const metadata = { title: "Library · presents.design" };
 
@@ -154,18 +154,16 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
           {!q && !data.group && !archive && perms.capture.canCreate && <Link href={addHref} className="btn-quiet mt-6">Add a product by hand</Link>}
         </div>
       ) : (
-        <div className="mt-6 grid gap-5 grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
-          {data.cards.map(({ card, supplierName, groupName }) => (
-            <ProductCard key={card.id}
-              href={data.project ? `/app/library/${card.id}?to=${data.project.id}` : `/app/library/${card.id}`}
-              p={{
-                id: card.id, title: card.title, brand: card.brand, imageUrl: card.primaryImageBlobUrl,
-                supplierName, groupName, currency: card.currency, clientPrice: card.clientPrice, publicPrice: card.publicPrice,
-                needsCheck: Object.values(card.aiNeedsCheckFields ?? {}).some(Boolean), archived: card.status === "archived",
-                areaLabels: data.pastAreas.filter((a) => a.cardId === card.id).map((a) => `${a.code} · ${a.area}`),
-              }} />
-          ))}
-        </div>
+        <ChooseGrid archive={archive} canArchive={!data.project && perms.capture.canDelete} canDelete={!data.project && admin}
+          cards={data.cards.map(({ card, supplierName, groupName }) => ({
+            href: data.project ? `/app/library/${card.id}?to=${data.project.id}` : `/app/library/${card.id}`,
+            p: {
+              id: card.id, title: card.title, brand: card.brand, imageUrl: card.primaryImageBlobUrl,
+              supplierName, groupName, currency: card.currency, clientPrice: card.clientPrice, publicPrice: card.publicPrice,
+              needsCheck: Object.values(card.aiNeedsCheckFields ?? {}).some(Boolean), archived: card.status === "archived",
+              areaLabels: data.pastAreas.filter((a) => a.cardId === card.id).map((a) => `${a.code} · ${a.area}`),
+            },
+          }))} />
       )}
     </div>
   );

@@ -23,6 +23,9 @@ import { Shell, SideHide, SidePin, SideTips, SideProjects, SideShow, TopLogo } f
 const SIDE_PROJECTS = 30;
 
 
+/** The panel's menu is set in the headings' serif (founder, 27 Dec 2026, his pick of three: the sans was "too boring"). */
+const SIDE_ITEM = "rounded-[8px] px-3 py-1.5 font-display text-[25px] leading-[1.15] text-ink hover:bg-hover";
+
 const NAV = [
   { href: "/app", label: "Projects" },
   { href: "/app/library", label: "Library" },
@@ -56,7 +59,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
         <nav className="relative p-2 shrink-0 space-y-0.5">
           <SidePin />
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="flex items-center rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">
+            <Link key={n.href} href={n.href} className={`flex items-center ${SIDE_ITEM}`}>
               <span className="flex-1">{n.label}</span>
               {n.href === "/app/inbox" && toSort > 0 && (
                 <span className="min-w-[20px] h-[18px] px-1.5 rounded-full bg-[var(--pill-yellow-bg)] text-[var(--pill-yellow-ink)] text-[11px] font-semibold grid place-items-center num"
@@ -64,14 +67,15 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
               )}
             </Link>
           ))}
-          {user.role === "admin" && (
-            <Link href="/app/settings/studio" className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">Settings</Link>
-          )}
-          {isFounder(session) && (
-            <Link href="/app/platform" className="block rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink" data-platform-link>Platform</Link>
-          )}
         </nav>
         <SideProjects projects={projects} more={Math.max(0, open - projects.length)} unnamed={UNNAMED_PROJECT} />
+        {/* Settings stands at the foot of the panel (founder, 27 Dec 2026: "Settings should move to the bottom"), with his own Platform page. */}
+        {(user.role === "admin" || isFounder(session)) && (
+          <nav className="p-2 shrink-0 space-y-0.5 border-t border-hairline" aria-label="Studio" data-side-foot-nav>
+            {user.role === "admin" && <Link href="/app/settings/studio" className={`block ${SIDE_ITEM}`}>Settings</Link>}
+            {isFounder(session) && <Link href="/app/platform" className={`block ${SIDE_ITEM}`} data-platform-link>Platform</Link>}
+          </nav>
+        )}
         <SideTips />
         <div className="p-3 shrink-0 border-t border-hairline">
           <div className="mb-3 flex items-center gap-2.5 min-w-0" data-side-studio>
@@ -82,7 +86,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
             <img src={firm.logoBlobUrl} alt={firm.name} className="h-6 w-auto max-w-[180px] object-contain object-left dark:h-8 dark:rounded-[8px] dark:bg-matte dark:px-2.5 dark:py-1.5" />
           ) : (
             <>
-              <span className="h-6 w-6 rounded-[7px] grid place-items-center text-[11px] font-semibold text-white dark:ring-1 dark:ring-[var(--border-strong)]" style={{ background: firm.brandPrimaryColor }}>{firm.name.slice(0, 1)}</span>
+              <span className="h-6 w-6 rounded-[7px] grid place-items-center text-[11px] font-semibold text-white dark:ring-1 dark:ring-[var(--border-strong)]" style={{ background: LOGO_INK }}>{firm.name.slice(0, 1)}</span>
               <span className="font-display text-[16px] leading-none truncate">{firm.name}</span>
             </>
           )}

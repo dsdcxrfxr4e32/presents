@@ -21,9 +21,8 @@ export const idleSince = sql<Date>`greatest(${c.createdAt}, coalesce(${c.offProj
 
 const tied = (table: string, column: string) => sql`not exists (select 1 from ${sql.raw(table)} t where t.${sql.raw(column)} = ${c.id})`;
 
-export const unusedWhere = () => and(
-  eq(c.status, "active"),
-  sql`${idleSince} < now() - interval '${sql.raw(String(UNUSED_MONTHS))} months'`,
+/** Nothing in the studio's past or present points at the product: no project, client link, quote or final list. */
+export const neverUsedWhere = () => and(
   tied("project_links", "product_card_id"),
   tied("presentation_items", "product_card_id"),
   tied("card_client_comments", "product_card_id"),
@@ -34,6 +33,12 @@ export const unusedWhere = () => and(
   tied("ai_alternative_candidates", "accepted_card_id"),
   tied("product_cards", "source_card_id"),
   tied("product_cards", "alternative_of_card_id"),
+);
+
+export const unusedWhere = () => and(
+  eq(c.status, "active"),
+  sql`${idleSince} < now() - interval '${sql.raw(String(UNUSED_MONTHS))} months'`,
+  neverUsedWhere(),
 );
 
 export async function countUnused(tx: Tx) {

@@ -14,6 +14,7 @@ export const IconPencil = (p: P) => <Svg {...p}><path d="M10.6 2.9l2.5 2.5M2.75 
 export const IconOut = (p: P) => <Svg {...p}><path d="M5 11L11 5M6 5h5v5" /></Svg>;
 export const IconBack = (p: P) => <Svg {...p}><path d="M13 8H3M7 4L3 8l4 4" /></Svg>;
 export const IconClose = (p: P) => <Svg {...p}><path d="M4 4l8 8M12 4l-8 8" /></Svg>;
+export const IconCheck = (p: P) => <Svg {...p}><path d="M3.5 8.5l3 3 6-7" /></Svg>;
 export const IconNext = (p: P) => <Svg {...p}><path d="M6 3.5L10.5 8 6 12.5" /></Svg>;
 export const IconUp = (p: P) => <Svg {...p}><path d="M8 13V3M4 7l4-4 4 4" /></Svg>;
 export const IconDown = (p: P) => <Svg {...p}><path d="M8 3v10M4 9l4 4 4-4" /></Svg>;
