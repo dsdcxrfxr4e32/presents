@@ -136,7 +136,7 @@ export function SideProjects({ projects, more, unnamed }: { projects: { id: stri
           return (
             <li key={p.id}>
               <Link href={`/app/projects/${p.id}/board`} title={p.name} aria-current={here ? "page" : undefined} data-side-project={p.id}
-                className={`block truncate rounded-[8px] px-3 py-[7px] text-[13.5px] ${here ? "bg-hover text-ink font-medium" : p.name === unnamed ? "text-ink-muted hover:bg-hover hover:text-ink" : "text-ink-secondary hover:bg-hover hover:text-ink"}`}>
+                className={`block truncate rounded-[8px] px-3 py-[6px] font-display text-[21px] leading-[1.2] ${here ? "bg-hover text-ink" : p.name === unnamed ? "text-ink-muted hover:bg-hover hover:text-ink" : "text-ink-secondary hover:bg-hover hover:text-ink"}`}>
                 {p.name}
               </Link>
             </li>

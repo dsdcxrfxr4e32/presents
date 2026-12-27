@@ -20,7 +20,7 @@ export type ProductCardData = {
 };
 
 /** The workspace product card (design reference 02): photo on a warm mat, serif name, quiet facts. */
-export function ProductCard({ p, href, mark }: { p: ProductCardData; href: string; /** A small label on the photo, such as where the product stands in a project. */ mark?: React.ReactNode }) {
+export function ProductCard({ p, href, mark, tickRoom }: { p: ProductCardData; href: string; /** The Library puts a tick at the photo's top left, so the "Check" label stands beside it. */ tickRoom?: boolean; /** A small label on the photo, such as where the product stands in a project. */ mark?: React.ReactNode }) {
   const price = p.clientPrice ?? p.publicPrice;
   return (
     <Link href={href} className="group block rounded-[24px] bg-surface border border-hairline shadow-card p-2.5 transition-shadow hover:shadow-lift">
@@ -30,7 +30,7 @@ export function ProductCard({ p, href, mark }: { p: ProductCardData; href: strin
         ) : (
           <span className="absolute inset-0 grid place-items-center font-display italic text-[17px] text-ink-muted">No photo yet</span>
         )}
-        {p.needsCheck && <span className="absolute left-3 top-3 pill pill-yellow">Check</span>}
+        {p.needsCheck && <span className={`absolute top-3 pill pill-yellow ${tickRoom ? "left-12" : "left-3"}`}>Check</span>}
         {p.archived && <span className="absolute right-3 top-3 pill">Archived</span>}
         {mark && <span className="absolute left-3 bottom-3 rounded-full bg-surface">{mark}</span>}
       </div>
