@@ -66,13 +66,13 @@ export default async function Home() {
           </div>
           <figure className="mt-14" data-front-glimpse>
             <Image
-              src="/front/pieces-wide.jpg" alt="A client page: two pieces, each with its picture, its price and a Yes or No."
-              width={2240} height={1615} sizes="(min-width: 968px) 920px, 100vw"
+              src="/front/pieces-wide-2.jpg" alt="A client page: two pieces, each with its picture, its price and a Yes or No."
+              width={2240} height={1560} sizes="(min-width: 968px) 920px, 100vw"
               className="hidden sm:block w-full h-auto"
             />
             <Image
-              src="/front/piece-phone.jpg" alt="A client page: one piece with its picture, its price and a Yes or No."
-              width={756} height={1351} sizes="100vw"
+              src="/front/piece-phone-2.jpg" alt="A client page: one piece with its picture, its price and a Yes or No."
+              width={756} height={1296} sizes="100vw"
               className="sm:hidden w-full h-auto"
             />
             <figcaption className="mt-4 text-center text-sm text-ink-secondary">What your client opens: each piece with its price, and a yes or no.</figcaption>
