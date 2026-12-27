@@ -319,10 +319,10 @@ export async function setAsideMany(input: z.input<typeof Base>): Promise<SelectR
 
 /* ---------- one cell of the list ---------- */
 
-const ROW_FIELDS = ["title", "supplier", "cost", "price", "rough", "quantity", "link", "notes", "orderedBy", "quote"] as const;
+const ROW_FIELDS = ["title", "supplier", "cost", "price", "rough", "quantity", "link", "notes", "orderedBy", "quote", "delivery"] as const;
 export type RowField = (typeof ROW_FIELDS)[number];
 /** What the row shows after the edit. Only the cells that changed are present. */
-export type RowPatch = { checks?: string[]; title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; orderedBy?: string | null; roughPct?: string | null };
+export type RowPatch = { checks?: string[]; title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; orderedBy?: string | null; deliveryDate?: string | null; roughPct?: string | null };
 export type RowResult =
   | { ok: true; standing: Record<string, Standing>; row: RowPatch; note?: string }
   | { ok: false; error: string };
@@ -501,6 +501,17 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
         await tx.update(L).set({ orderedBy: who, ...(who === "studio" ? { whoOrders: "firm" as const } : who === "client" ? { whoOrders: "client" as const } : {}), updatedAt: now }).where(eq(L.id, l.id));
         await log({ orderedBy: who });
         row.orderedBy = who;
+      }
+
+      // The estimated delivery day, set by hand over the one worked out from the lead time (founder, 27 Dec 2026). Empty takes it back.
+      if (field === "delivery") {
+        const on = value || null;
+        if (on && !/^20\d{2}-\d{2}-\d{2}$/.test(on)) throw new Refused("That isn't a day. Choose one from the calendar.");
+        if (on === (l.deliveryDate ?? null)) return { done: 0 };
+        if (on && l.orderDate && on < l.orderDate) throw new Refused("That day is before the order. Choose a later one.");
+        await tx.update(L).set({ deliveryDate: on, updatedAt: now }).where(eq(L.id, l.id));
+        await log({ delivery: on });
+        row.deliveryDate = on;
       }
       return { done: 1, note };
     });
