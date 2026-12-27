@@ -290,7 +290,7 @@ function ColHead({ k, className, right = false, widths, onWidth, children }: {
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
   return (
-    <th ref={ref} data-col={k} className={`${className} ${FROZEN} ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
+    <th ref={ref} data-col={k} data-stick={k === "product" ? "product" : undefined} className={`${className} ${FROZEN} ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
       {children}
       <span role="separator" aria-orientation="vertical" aria-label="Drag to set the column's width" title="Drag to set the width. Double click to reset." data-col-edge={k}
         onPointerDown={start} onDoubleClick={() => onWidth(k, null)}
@@ -844,11 +844,11 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         {top}
         {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
         <div className="rounded-[20px] bg-surface border border-hairline shadow-card min-h-0 overflow-auto overscroll-x-contain" data-list-scroll>
-          <table className="list-table w-full text-[15px]">
+          <table className="list-table w-full text-[15px]" data-stick-choose={onToggle ? "" : undefined}>
             <thead className="text-left text-[14px] text-ink bg-subtle">
               <tr>
                 {onToggle && (
-                  <th className={`pl-4 py-2.5 w-8 ${FROZEN}`}>
+                  <th data-stick="choose" className={`pl-4 py-2.5 w-8 ${FROZEN}`}>
                     <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={allChosen} disabled={!items.length} aria-label="Choose every product" data-choose-all="list"
                       onChange={() => onChooseMany?.(items.map((it) => it.linkId))} />
                   </th>
@@ -888,8 +888,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 const c = cellsOf(it);
                 return (
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-middle ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
-                    {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
-                    <td className="px-3 py-2.5 min-w-[424px] max-w-[424px]" style={wide("product")}>{c.product}</td>
+                    {onToggle && <td data-stick="choose" className="pl-4 py-3.5">{c.choose}</td>}
+                    <td data-stick="product" className="px-3 py-2.5 min-w-[424px] max-w-[424px]" style={wide("product")}>{c.product}</td>
                     <td className="px-3 py-2.5 min-w-[130px]" data-areas style={wide("area")}><div className="relative flex items-center gap-1.5">{c.area}{c.areaCheck}</div></td>
                     {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
                     {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
