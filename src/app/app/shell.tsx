@@ -160,7 +160,7 @@ const TIPS: { how: string; what: string }[] = [
 ];
 
 /**
- * The canvas tips (founder, 27 Dec 2026: "maybe remove and have a tips section somewhere on the left bar that auto hides";
+ * The board tips (founder, 27 Dec 2026: "maybe remove and have a tips section somewhere on the left bar that auto hides";
  * his pick of three): a line at the foot of the panel, above the studio's name, that opens a card beside the panel.
  * The paragraph that stood at the bottom of the canvas is gone. Nothing shows until the line is pressed.
  */
@@ -182,13 +182,13 @@ export function SideTips() {
     <div ref={box} className="relative shrink-0 border-t border-hairline" data-side-tips>
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={shown} data-side-tips-line
         className={`flex w-full items-center px-5 py-3 text-left text-sm hover:bg-hover hover:text-ink ${shown ? "bg-hover text-ink" : "text-ink-secondary"}`}>
-        <span className="flex-1">Tips for the canvas</span>
+        <span className="flex-1">Tips for the board</span>
         <IconNext className="text-ink-muted" />
       </button>
       {shown && (
-        <div role="dialog" aria-label="Tips for the canvas" data-side-tips-card
+        <div role="dialog" aria-label="Tips for the board" data-side-tips-card
           className="absolute bottom-0 left-full z-10 ml-3 w-[520px] rounded-[16px] border border-hairline bg-surface px-5 pb-2 pt-4 shadow-lift">
-          <p className="font-display text-[24px] leading-tight text-ink">Tips for the canvas</p>
+          <p className="font-display text-[24px] leading-tight text-ink">Tips for the board</p>
           <dl className="mt-2">
             {TIPS.map((t) => (
               <div key={t.how} className="flex gap-3 border-t border-hairline py-2.5 text-sm">
