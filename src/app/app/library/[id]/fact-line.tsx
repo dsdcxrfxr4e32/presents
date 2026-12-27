@@ -5,7 +5,7 @@ import { IconPencil } from "@/components/icons";
 import { setField, type EditField } from "../field-actions";
 
 /**
- * One line of a product's facts with a pencil at its right (founder, 27 Dec 2026: "I need edit buttons right next to
+ * One line of a product's facts with a pencil at its right, shown while the pointer is on that line (founder, 27 Dec 2026: "I need edit buttons right next to
  * every field", because Edit product at the foot is "easy to miss"). The pencil turns the line into a field with Save
  * and Cancel; Enter saves, Escape leaves it as it was.
  */
@@ -28,7 +28,7 @@ export function FactLine({ label, children, empty, cardId, field, raw, from, opt
   });
   const money = field === "publicPrice" || field === "tradePrice" || field === "clientPrice";
   return (
-    <div className={`px-5 flex items-center gap-4 ${open ? "bg-subtle py-2" : "py-1.5"}`} data-fact-empty={empty ? "" : undefined} data-fact={field}>
+    <div className={`group/fact px-5 flex items-center gap-4 ${open ? "bg-subtle py-2" : "py-1.5"}`} data-fact-empty={empty ? "" : undefined} data-fact={field}>
       <dt className={`w-[120px] shrink-0 text-ink-muted ${empty && !open ? "opacity-55" : ""}`}>{label}</dt>
       {open ? (
         <dd className="flex-1 min-w-0">
@@ -52,7 +52,7 @@ export function FactLine({ label, children, empty, cardId, field, raw, from, opt
         <>
           <dd className="flex-1 min-w-0 py-1.5">{children}</dd>
           <button ref={pencil} type="button" onClick={() => { setValue(raw); setOpen(true); }} aria-label={`Edit ${label.toLowerCase()}`} title={`Edit ${label.toLowerCase()}`}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] text-ink-muted hover:bg-hover hover:text-ink" data-fact-edit>
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] text-ink-muted opacity-0 transition-opacity hover:bg-hover hover:text-ink focus-visible:opacity-100 group-hover/fact:opacity-100" data-fact-edit>
             <IconPencil size={15} />
           </button>
         </>

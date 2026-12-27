@@ -1,5 +1,5 @@
 import { EscapeBack } from "@/components/escape-back";
-import { IconBack } from "@/components/icons";
+import { IconBack, IconNext, IconPencil } from "@/components/icons";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -150,12 +150,18 @@ export default async function CardPage({ params, searchParams }: { params: Promi
       <Notice error={sp.error ? ERR[sp.error] ?? "Something went wrong." : undefined} ok={okWithPhotos} />
 
       <div className="space-y-7">
-        <section className="space-y-3">
+        <section className="group/photos relative space-y-3" data-product-photos>
           {/* One box only: the photo itself, in its own shape (founder, 27 Dec 2026: "three box in a box. It doesn't make sense."). */}
           {photos[0] ? (
             <Image src={photos[0]} alt={card.title} width={0} height={0} priority sizes="(max-width: 1024px) 100vw, 640px" className="block h-auto max-h-[760px] w-full rounded-[20px] border border-hairline bg-white object-contain shadow-card" data-product-cover />
           ) : (
             <div className="grid aspect-[4/3] place-items-center rounded-[20px] border border-hairline bg-surface font-display italic text-[19px] text-ink-muted shadow-card">No photo yet</div>
+          )}
+          {perms.capture.canEdit && !archived && (
+            <Link replace href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} aria-label="Edit the photos" title="Edit the photos"
+              className="absolute right-3 top-3 !mt-0 grid h-9 w-9 place-items-center rounded-full border border-hairline bg-surface text-ink-secondary opacity-0 shadow-card transition-opacity hover:text-ink focus-visible:opacity-100 group-hover/photos:opacity-100" data-photos-edit>
+              <IconPencil size={16} />
+            </Link>
           )}
           {photos.length > 1 && (
             <ul className="grid grid-cols-4 sm:grid-cols-6 gap-2">
@@ -354,12 +360,17 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           )}
         </section>
 
-        <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
-          <div className="p-5 border-b border-hairline">
-            <h2 className="section-title">Activity</h2>
-            <p className="text-xs text-ink-muted mt-0.5">Every view and change, newest first.</p>
-          </div>
-          <ol className="divide-y divide-[var(--border-hairline)]">
+        {/* Folded until asked for (founder, 27 Dec 2026: "so it doesn't spam the screen. And it should by default be collapsed."). */}
+        <details className="group/act rounded-[24px] bg-surface border border-hairline shadow-card overflow-hidden" data-activity>
+          <summary className="flex cursor-pointer list-none items-center gap-3 p-5 [&::-webkit-details-marker]:hidden">
+            <span className="flex-1 min-w-0">
+              <span className="section-title block">Activity</span>
+              <span className="block text-xs text-ink-muted mt-0.5">Every view and change, newest first.</span>
+            </span>
+            <span className="num text-sm text-ink-muted">{data.activity.length}</span>
+            <span className="grid h-8 w-8 place-items-center text-ink-muted transition-transform group-open/act:rotate-90"><IconNext size={16} /></span>
+          </summary>
+          <ol className="divide-y divide-[var(--border-hairline)] border-t border-hairline">
             {data.activity.map(({ log, code }) => (
               <li key={log.id} className="px-5 py-2.5 flex gap-3 text-sm">
                 <span className="flex-1 min-w-0">
@@ -370,7 +381,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
               </li>
             ))}
           </ol>
-        </section>
+        </details>
       </div>
     </div>
   );
