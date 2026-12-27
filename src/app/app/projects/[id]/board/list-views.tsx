@@ -818,7 +818,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <><dt className={label}>Quantity</dt><dd className="num" data-quantity>{c.quantity}</dd></>}
                     {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd><dt className={label}>Supplier quote</dt><dd className="py-1">{c.quote}</dd></>}
                     {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
-                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Order Responsible</dt><dd className="py-1">{c.orderedBy}</dd><dt className={label}>Order status</dt><dd className="py-1">{c.order}</dd><dt className={label}>Proceed to Checkout</dt><dd className="py-1">{c.ready}</dd></>}
+                    {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Ordered By</dt><dd className="py-1">{c.orderedBy}</dd><dt className={label}>Order status</dt><dd className="py-1">{c.order}</dd><dt className={label}>Proceed to Checkout</dt><dd className="py-1">{c.ready}</dd></>}
                   </dl>
                   {c.tools && <div className="mt-1">{c.tools}</div>}
                 </li>
@@ -865,7 +865,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Client price</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
-                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Order Responsible</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Proceed to Checkout</ColHead></>}
+                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Proceed to Checkout</ColHead></>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 {tools && <th className={`px-4 py-2.5 ${FROZEN}`}><span className="sr-only">Actions</span></th>}
               </tr>
