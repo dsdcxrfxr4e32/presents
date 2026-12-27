@@ -99,7 +99,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
       : [];
     const activity = await tx.select({ log: schema.cardActivityLogs, code: schema.projects.projectCode })
       .from(schema.cardActivityLogs).leftJoin(schema.projects, eq(schema.projects.id, schema.cardActivityLogs.projectId))
-      .where(eq(schema.cardActivityLogs.productCardId, id)).orderBy(desc(schema.cardActivityLogs.createdAt), desc(schema.cardActivityLogs.id)).limit(60);
+      .where(eq(schema.cardActivityLogs.productCardId, id)).orderBy(desc(schema.cardActivityLogs.createdAt), desc(schema.cardActivityLogs.id)).limit(400);
     // Client notes show on the card everywhere in the workspace (spec 4.7), with the presentation they came from.
     const c = schema.cardClientComments;
     const clientNotes = await tx.select({
@@ -139,6 +139,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   const fromTab: FromTab = sp.at && sp.at in FROM_TABS ? (sp.at as FromTab) : "overview";
   const ok = sp.ok ? OK[sp.ok] : undefined;
   const okWithPhotos = ok && sp.photos === "failed" ? `${ok} Some photos couldn't be copied from the shop; add them again from your computer.` : ok;
+  const activity = data.activity.flatMap(({ log, code }) => { const m = kept(log.eventType, log.metadata); return m ? [{ log, code, m }] : []; }).slice(0, 60);
   const money = (v: string | null) => (v ? formatMoney(v, card.currency) : null);
   // The price before the one it has now, and the list behind "Price history".
   const before = data.prices.find((p) => p.currency === card.currency && card.tradePrice != null && Number(p.price) !== Number(card.tradePrice));
@@ -370,27 +371,27 @@ export default async function CardPage({ params, searchParams }: { params: Promi
         </section>
 
         {/* Folded until asked for (founder, 27 Dec 2026: "so it doesn't spam the screen. And it should by default be collapsed."). */}
-        <details className="group/act rounded-[24px] bg-surface border border-hairline shadow-card overflow-hidden" data-activity>
+        {activity.length > 0 && <details className="group/act rounded-[24px] bg-surface border border-hairline shadow-card overflow-hidden" data-activity>
           <summary className="flex cursor-pointer list-none items-center gap-3 p-5 [&::-webkit-details-marker]:hidden">
             <span className="flex-1 min-w-0">
               <span className="section-title block">Activity</span>
-              <span className="block text-xs text-ink-muted mt-0.5">Every view and change, newest first.</span>
+              <span className="block text-xs text-ink-muted mt-0.5">Prices, quotes, the client&apos;s answers and orders, newest first.</span>
             </span>
-            <span className="num text-sm text-ink-muted">{data.activity.length}</span>
+            <span className="num text-sm text-ink-muted">{activity.length}</span>
             <span className="grid h-8 w-8 place-items-center text-ink-muted transition-transform group-open/act:rotate-90"><IconNext size={16} /></span>
           </summary>
           <ol className="divide-y divide-[var(--border-hairline)] border-t border-hairline">
-            {data.activity.map(({ log, code }) => (
+            {activity.map(({ log, code, m }) => (
               <li key={log.id} className="px-5 py-2.5 flex gap-3 text-sm">
                 <span className="flex-1 min-w-0">
                   <span className="text-ink">{log.actorLabel}</span>{" "}
-                  <span className="text-ink-secondary">{describe(log.eventType, log.metadata, code)}</span>
+                  <span className="text-ink-secondary">{describe(log.eventType, m, code)}</span>
                 </span>
                 <LocalTime iso={log.createdAt.toISOString()} className="text-xs text-ink-muted whitespace-nowrap" />
               </li>
             ))}
           </ol>
-        </details>
+        </details>}
       </div>
     </div>
   );
@@ -418,6 +419,27 @@ function trackingText(type: string, m: Record<string, unknown>, code: string | n
 }
 
 const quoted = (v: unknown) => (typeof v === "string" && v ? `\u201c${v}\u201d` : "for the client");
+
+const PRICE_FIELDS = ["publicPrice", "tradePrice", "clientPrice"];
+const KEPT_ROWS = ["supplier", "cost", "price", "rough", "quantity", "quote"];
+const KEPT_TYPES = ["linked", "approved", "rejected", "boq_added", "substituted", "rfq_sent", "quote_received", "ordered", "shipped", "delivered"];
+
+/**
+ * What Activity shows (founder, 27 Dec 2026: "we spam it with too much information. Like, why should we care that
+ * someone viewed it?"; his pick of three, "Only money and decisions"): prices, quotes, the client's answers, ready to
+ * order, orders, the final list, and being added to or taken off a project. Views, moves between areas, edits of
+ * details and photos and trips to the Library Archive are still saved and no longer shown. Returns the line's details,
+ * trimmed to its prices, or null when the line is left out.
+ */
+function kept(type: string, m: Record<string, unknown>): Record<string, unknown> | null {
+  if (KEPT_TYPES.includes(type)) return m;
+  if (type !== "updated") return null;
+  if (typeof m.tracking === "string" || m.clientAnswer || m.approvalTakenBack || typeof m.clientPrice === "string" || m.setAside
+    || m.clientCleared || typeof m.removedFromBoq === "number" || Array.isArray(m.boqFields) || m.removedFromProject) return m;
+  if (typeof m.row === "string") return KEPT_ROWS.includes(m.row) ? m : null;
+  const prices = Array.isArray(m.fields) ? m.fields.filter((x) => PRICE_FIELDS.includes(String(x))) : [];
+  return prices.length ? { fields: prices } : null;
+}
 
 function describe(type: string, m: Record<string, unknown>, code: string | null): string {
   switch (type) {
