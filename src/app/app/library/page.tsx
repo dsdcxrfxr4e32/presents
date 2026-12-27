@@ -65,9 +65,14 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
         .where(inArray(schema.projectLinks.productCardId, cards.map((x) => x.card.id)))
         .orderBy(asc(schema.projects.projectCode), asc(schema.zones.name))
       : [];
+    // The open projects the chosen products can be added to, the one touched last first.
+    const openProjects = !archive && !pickFor && perms.capture.canCreate
+      ? await tx.select({ id: schema.projects.id, name: schema.projects.name }).from(schema.projects)
+        .where(inArray(schema.projects.status, ["active", "upcoming"])).orderBy(desc(schema.projects.updatedAt)).limit(40)
+      : [];
     const unusedCount = admin ? await countUnused(tx) : 0;
     const unused = unusedView ? await listUnused(tx) : [];
-    return { groups, group, cards, byGroup, active, archived, project, pastAreas, unusedCount, unused };
+    return { groups, group, cards, byGroup, active, archived, project, pastAreas, unusedCount, unused, openProjects };
   });
 
   const total = data.byGroup.reduce((a, g) => a + g.n, 0);
@@ -154,7 +159,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
           {!q && !data.group && !archive && perms.capture.canCreate && <Link href={addHref} className="btn-quiet mt-6">Add a product by hand</Link>}
         </div>
       ) : (
-        <ChooseGrid archive={archive} canArchive={!data.project && perms.capture.canDelete} canDelete={!data.project && admin}
+        <ChooseGrid archive={archive} projects={data.openProjects} canArchive={!data.project && perms.capture.canDelete} canDelete={!data.project && admin}
           cards={data.cards.map(({ card, supplierName, groupName }) => ({
             href: data.project ? `/app/library/${card.id}?to=${data.project.id}` : `/app/library/${card.id}`,
             p: {
