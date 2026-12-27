@@ -28,7 +28,7 @@ export function FactLine({ label, children, empty, cardId, field, raw, from, opt
   });
   const money = field === "publicPrice" || field === "tradePrice" || field === "clientPrice";
   return (
-    <div className={`group/fact px-5 flex items-center gap-4 ${open ? "bg-subtle py-2" : "py-1.5"}`} data-fact-empty={empty ? "" : undefined} data-fact={field}>
+    <div className={`group/fact px-5 flex items-center has-[[data-price-list]]:items-start has-[[data-price-list]]:[&>dt]:pt-1.5 gap-4 ${open ? "bg-subtle py-2" : "py-1.5"}`} data-fact-empty={empty ? "" : undefined} data-fact={field}>
       <dt className={`w-[120px] shrink-0 text-ink-muted ${empty && !open ? "opacity-55" : ""}`}>{label}</dt>
       {open ? (
         <dd className="flex-1 min-w-0">
