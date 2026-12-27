@@ -319,10 +319,10 @@ export async function setAsideMany(input: z.input<typeof Base>): Promise<SelectR
 
 /* ---------- one cell of the list ---------- */
 
-const ROW_FIELDS = ["title", "supplier", "cost", "price", "rough", "quantity", "link", "notes", "orderedBy", "quote", "delivery"] as const;
+const ROW_FIELDS = ["title", "supplier", "cost", "price", "rough", "quantity", "link", "notes", "orderedBy", "quote", "delivery", "notOrdered"] as const;
 export type RowField = (typeof ROW_FIELDS)[number];
 /** What the row shows after the edit. Only the cells that changed are present. */
-export type RowPatch = { checks?: string[]; title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; orderedBy?: string | null; deliveryDate?: string | null; roughPct?: string | null };
+export type RowPatch = { checks?: string[]; title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; orderedBy?: string | null; deliveryDate?: string | null; notOrderedSaid?: boolean; roughPct?: string | null };
 export type RowResult =
   | { ok: true; standing: Record<string, Standing>; row: RowPatch; note?: string }
   | { ok: false; error: string };
@@ -512,6 +512,14 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
         await tx.update(L).set({ deliveryDate: on, updatedAt: now }).where(eq(L.id, l.id));
         await log({ delivery: on });
         row.deliveryDate = on;
+      }
+      // "Not ordered" said by hand, apart from the "–" a product starts with (founder, 27 Dec 2026). Empty takes it back.
+      if (field === "notOrdered") {
+        const said = value === "yes";
+        if (said === Boolean(l.notOrderedSaid)) return { done: 0 };
+        await tx.update(L).set({ notOrderedSaid: said, updatedAt: now }).where(eq(L.id, l.id));
+        await log({ notOrdered: said });
+        row.notOrderedSaid = said;
       }
       return { done: 1, note };
     });

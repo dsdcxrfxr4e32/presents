@@ -1,0 +1,1 @@
+ALTER TABLE "project_links" ADD COLUMN "not_ordered_said" boolean DEFAULT false NOT NULL;

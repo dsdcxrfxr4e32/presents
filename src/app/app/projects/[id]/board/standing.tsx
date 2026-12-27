@@ -34,7 +34,7 @@ export function StepPill({ item }: { item: Item }) {
  */
 export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier price in, no client price", priced: "Priced" } as const;
 // His words (24 Dec 2026), in the order a product moves through them. The studio's own yes is a column of its own, "Ready to order".
-export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval", yes: "Client Approved", changes: "Wants changes", no: "Client Rejected" } as const;
+export const CLIENT_STATUS = { none: "Not seen yet", sent: "Approval Pending", yes: "Client Approved", changes: "Wants changes", no: "Client Rejected" } as const;
 /** The supplier's quote (founder, 24 Dec 2026): whether it was asked for, whether it came, and when. */
 export const QUOTE_STATUS = { none: "Not requested yet", asked: "Pending", received: "Quotation Received", unneeded: "Not needed" } as const;
 export type QuoteKey = keyof typeof QUOTE_STATUS;
@@ -80,12 +80,13 @@ export function QuoteStatus({ item, on, onPick }: Pick) {
 /** Order status says only whether it is ordered; where the goods are stands in "Delivery Status" (founder, 27 Dec 2026: "Delivery Status column insert"). */
 export const DELIVERY_STATES = ["in_production", "in_transit", "delivered", "issue"] as const;
 export const deliveryKey = (item: Item): string => { const t = orderKey(item); return (DELIVERY_STATES as readonly string[]).includes(t) ? t : ""; };
-export const orderSeenKey = (item: Item): "not_ordered" | "ready" | "ordered" => (orderKey(item) !== "not_ordered" ? "ordered" : item.standing?.approved ? "ready" : "not_ordered");
-export const ORDER_SEEN: Record<string, string> = { not_ordered: "Not ordered", ready: "Ready to order", ordered: "Ordered" };
+export const orderSeenKey = (item: Item): "none" | "not_ordered" | "ready" | "ordered" => (orderKey(item) !== "not_ordered" ? "ordered" : item.standing?.approved ? "ready" : item.notOrderedSaid ? "not_ordered" : "none");
+export const ORDER_SEEN: Record<string, string> = { none: "–", not_ordered: "Not ordered", ready: "Ready to order", ordered: "Ordered" };
 const ORDER_SEEN_PILL: Record<string, string> = { not_ordered: "pill pill-neutral", ready: "pill pill-waiting", ordered: "pill pill-approved" };
 const DELIVERY_PILL: Record<string, string> = { in_production: "pill pill-waiting", in_transit: "pill pill-waiting", delivered: "pill pill-approved", issue: "pill pill-rejected" };
 export function OrderStatus({ item, on, onPick }: Pick) {
   const k = orderSeenKey(item);
+  if (k === "none") return <span className="text-ink-muted" data-order-status="none">–</span>;
   return <StatusPill className={ORDER_SEEN_PILL[k]} text={ORDER_SEEN[k]} on={on} onPick={onPick} attrs={k === "ready" ? { "data-order-status": k, "data-ready": "yes" } : { "data-order-status": k }} />;
 }
 export function DeliveryStatus({ item, on, onPick }: Pick) {
