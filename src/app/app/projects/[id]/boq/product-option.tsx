@@ -24,7 +24,7 @@ export function ProductOption({ o, type, name, checked }: { o: Option; type: "ch
         <span className="block text-sm num">{o.price ? formatMoney(o.price, o.currency) : <span className="text-ink-muted">No client price yet</span>}</span>
         <span className="block text-xs text-ink-muted num">Quantity {Number(o.quantity)}</span>
       </span>
-      {o.status === "approved" && <span className="pill pill-green shrink-0">Client approved</span>}
+      {o.status === "approved" && <span className="pill pill-green shrink-0">Client Approved</span>}
     </label>
   );
 }

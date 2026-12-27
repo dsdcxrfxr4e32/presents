@@ -34,9 +34,9 @@ export function StepPill({ item }: { item: Item }) {
  */
 export const PRICE_STATUS = { none: "No price yet", asked: "Waiting for supplier", cost_in: "Supplier price in, no client price", priced: "Priced" } as const;
 // His words (24 Dec 2026), in the order a product moves through them. The studio's own yes is a column of its own, "Ready to order".
-export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval", yes: "Client approved", changes: "Wants changes", no: "Client rejected" } as const;
+export const CLIENT_STATUS = { none: "Not seen yet", sent: "Waiting for approval", yes: "Client Approved", changes: "Wants changes", no: "Client Rejected" } as const;
 /** The supplier's quote (founder, 24 Dec 2026): whether it was asked for, whether it came, and when. */
-export const QUOTE_STATUS = { none: "Not requested yet", asked: "Pending", received: "Received", unneeded: "Not needed" } as const;
+export const QUOTE_STATUS = { none: "Not requested yet", asked: "Pending", received: "Quotation Received", unneeded: "Not needed" } as const;
 export type QuoteKey = keyof typeof QUOTE_STATUS;
 const QUOTE_TONE: Record<QuoteKey, string> = { none: "pill-neutral", asked: "pill-waiting", received: "pill-approved", unneeded: "pill-neutral" };
 export const quoteKey = (item: Item): QuoteKey => item.standing?.quote.state ?? "none";
