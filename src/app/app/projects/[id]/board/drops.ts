@@ -1,5 +1,6 @@
 "use client";
 import { isSheetFile } from "@/lib/sheet-read";
+import { SHEET_IMPORT } from "@/lib/sheet-switch";
 
 /** What a person dropped or pasted onto a board: pictures, web links, or a product dragged from the library panel. */
 export type Dropped = { files: File[]; urls: string[]; cardId: string | null; /** A studio's own Excel or CSV sheet, dropped as it is. */ sheet?: File | null };
@@ -63,7 +64,7 @@ export function readDrop(dt: DataTransfer): Promise<Dropped> {
     const files = loose.filter(isImage);
     for (const e of entries) await walk(e, files);
     const urls = files.length || cardId ? [] : httpUrls(uriList ? uriList.split(/\r?\n/).filter((l) => !l.startsWith("#")).join("\n") : plain);
-    return { files: files.slice(0, MAX_PICTURES), urls: [...new Set(urls)].slice(0, MAX_LINKS), cardId, sheet: files.length ? null : loose.find(isSheetFile) ?? null };
+    return { files: files.slice(0, MAX_PICTURES), urls: [...new Set(urls)].slice(0, MAX_LINKS), cardId, sheet: !SHEET_IMPORT || files.length ? null : loose.find(isSheetFile) ?? null };
   })();
 }
 

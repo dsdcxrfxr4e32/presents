@@ -1,4 +1,5 @@
 "use client";
+import { SHEET_IMPORT } from "@/lib/sheet-switch";
 import { boxOf, px } from "@/lib/ui-scale";
 import { IconClose, IconOut, IconPencil } from "@/components/icons";
 import { productHref } from "@/lib/links";
@@ -780,7 +781,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         disabled={addBusy} maxLength={2000} aria-label={`New line in ${zone.name}: type a name or paste a link`} enterKeyHint="done" data-add-row-in={zone.id}
         placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="h-8 max-md:h-11 flex-1 min-w-0 max-w-[520px] px-2 -mx-2 rounded-[8px] bg-transparent text-[13px] placeholder:text-ink-muted hover:bg-hover focus:bg-surface focus:outline-none focus:ring-1 focus:ring-[var(--border-strong)]" data-add-row-input />
       {addBusy && addingIn === zone.id && <span className="text-[12px] text-ink-muted">Adding…</span>}
-      {last && onPickSheet && !phone && !addBusy && <button type="button" className="text-[12px] text-ink-muted hover:text-ink underline underline-offset-4 whitespace-nowrap" onClick={onPickSheet} data-pick-sheet>or bring in an Excel sheet</button>}
+      {SHEET_IMPORT && last && onPickSheet && !phone && !addBusy && <button type="button" className="text-[12px] text-ink-muted hover:text-ink underline underline-offset-4 whitespace-nowrap" onClick={onPickSheet} data-pick-sheet>or bring in an Excel sheet</button>}
     </form>
   );
   const totalText = <>Total{unpriced > 0 && <>. <span className="num">{unpriced}</span> {unpriced === 1 ? "product has" : "products have"} no price yet and {unpriced === 1 ? "is" : "are"} left out</>}</>;

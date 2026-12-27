@@ -26,7 +26,7 @@ import { Submit } from "@/components/submit";
 export const metadata = { title: "Product · presents.design" };
 
 const OK: Record<string, string> = {
-  created: "Saved to the library.", updated: "Changes saved.", checked: "Checks cleared.", archived: "Moved to the office archive.",
+  created: "Saved to the library.", updated: "Changes saved.", checked: "Checks cleared.", archived: "Moved to the Library Archive.",
   restored: "Back in the library.", linked: "Added to the project.", unlinked: "Removed from the project.",
 };
 const ERR: Record<string, string> = {
@@ -138,7 +138,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
       <div className="flex items-center gap-3">
         {cameFrom && <EscapeBack href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} />}
         {cameFrom && <Link href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} className="text-xs text-ink-muted hover:text-ink" data-back-to-project><IconBack /> {cameFrom.code} {cameFrom.name}</Link>}
-        <Link href={archived ? "/app/library?view=archive" : "/app/library"} className="text-xs text-ink-muted hover:text-ink">{!cameFrom && <><IconBack /> </>}{archived ? "Office archive" : "Library"}</Link>
+        <Link href={archived ? "/app/library?view=archive" : "/app/library"} className="text-xs text-ink-muted hover:text-ink">{!cameFrom && <><IconBack /> </>}{archived ? "Library Archive" : "Library"}</Link>
         {pickFor && <Link href={`/app/projects/${pickFor.id}`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> {pickFor.code} {pickFor.name}</Link>}
       </div>
       <Notice error={sp.error ? ERR[sp.error] ?? "Something went wrong." : undefined} ok={okWithPhotos} />
@@ -229,7 +229,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
               archived ? (
                 <form action={restoreCard}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">Restore to the library</button></form>
               ) : (
-                <form action={archiveCard}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">Move to the office archive</button></form>
+                <form action={archiveCard}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">Move to the Library Archive</button></form>
               )
             )}
           </div>
@@ -457,7 +457,7 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       return `${what}${price}${m.inUse ? ", now the price in use" : ", while a newer quote stays in use"}`;
     }
     case "ordered": case "shipped": case "delivered": return trackingText(type, m, code);
-    case "archived": return `moved it to the office archive${m.fromProject && code ? ` from the archive of ${code}` : ""}`;
+    case "archived": return `moved it to the Library Archive${m.fromProject && code ? ` from the archive of ${code}` : ""}`;
     case "restored": return m.putBack ? `put it back on the board${code ? ` of ${code}` : ""}` : "restored it to the library";
     default: return type.replace(/_/g, " ");
   }

@@ -35,7 +35,7 @@ const ERR: Record<string, string> = {
   missing: "That alternative or its original is no longer here. Reload the tray.",
   decided: "Someone already decided on that one. The tray shows where it stands now.",
   archived: "This project is completed, so nothing can be added to it.",
-  card_archived: "That library product was moved to the office archive, so it can't be added.",
+  card_archived: "That library product was moved to the Library Archive, so it can't be added.",
 };
 const ORIGIN: Record<CandidateDraft["origin"], string> = {
   library: "In your library",

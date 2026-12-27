@@ -40,7 +40,7 @@ export default async function EditCardPage({ params, searchParams }: { params: P
     return (
       <div className="max-w-[640px] mx-auto">
         <h1 className="page-title">{card.title}</h1>
-        <p className="mt-2 text-sm text-ink-secondary">This product is in the office archive. Restore it to the library before you edit it.</p>
+        <p className="mt-2 text-sm text-ink-secondary">This product is in the Library Archive. Restore it to the library before you edit it.</p>
         <Link href={`/app/library/${card.id}`} className="btn-quiet mt-4">Back to the product</Link>
       </div>
     );

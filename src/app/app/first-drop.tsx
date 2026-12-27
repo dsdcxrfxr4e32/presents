@@ -30,7 +30,7 @@ export function FirstDrop() {
 
   const take = useCallback(async (d: Dropped) => {
     if (busy.current) return;
-    if (!d.files.length && !d.urls.length && !d.sheet) { setNote("That wasn't a picture, a web link or a sheet. Try a photo, a screenshot, a product's page address or your Excel file."); return; }
+    if (!d.files.length && !d.urls.length && !d.sheet) { setNote("That wasn't a picture or a web link. Try a photo, a screenshot or a product's page address."); return; }
     busy.current = true;
     setStarting(true);
     setNote(null);
