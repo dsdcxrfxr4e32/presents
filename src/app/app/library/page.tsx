@@ -5,6 +5,8 @@ import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
 import { ProductCard } from "@/components/product-card";
 import { everyWord, productFields, searchTerms } from "@/lib/search";
+import { countUnused, listUnused } from "@/lib/unused";
+import { UnusedList } from "./unused-list";
 
 export const metadata = { title: "Library · presents.design" };
 
@@ -23,7 +25,11 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
       </div>
     );
   }
+  // The check of products unused for two months is the admin's alone (founder, 27 Dec 2026).
+  const admin = s.user.role === "admin";
+  const unusedView = admin && sp.view === "unused";
   const archive = sp.view === "archive";
+  const day = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }).format(d);
   const q = (sp.q ?? "").trim().slice(0, 100);
   const pickFor = sp.to && /^[0-9a-f-]{36}$/i.test(sp.to) ? sp.to : null;
 
@@ -59,13 +65,15 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
         .where(inArray(schema.projectLinks.productCardId, cards.map((x) => x.card.id)))
         .orderBy(asc(schema.projects.projectCode), asc(schema.zones.name))
       : [];
-    return { groups, group, cards, byGroup, active, archived, project, pastAreas };
+    const unusedCount = admin ? await countUnused(tx) : 0;
+    const unused = unusedView ? await listUnused(tx) : [];
+    return { groups, group, cards, byGroup, active, archived, project, pastAreas, unusedCount, unused };
   });
 
   const total = data.byGroup.reduce((a, g) => a + g.n, 0);
   const qs = (patch: Record<string, string | null>) => {
     const p = new URLSearchParams();
-    const merged = { group: data.group?.slug ?? null, q: q || null, view: archive ? "archive" : null, to: data.project?.id ?? null, ...patch };
+    const merged = { group: data.group?.slug ?? null, q: q || null, view: unusedView ? "unused" : archive ? "archive" : null, to: data.project?.id ?? null, ...patch };
     Object.entries(merged).forEach(([k, v]) => v && p.set(k, v));
     const str = p.toString();
     return `/app/library${str ? `?${str}` : ""}`;
@@ -85,12 +93,13 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
           <h1 className="page-title">Library</h1>
           <p className="mt-1 text-sm text-ink-secondary">Every product your studio has captured, ready to reuse in any project.</p>
         </div>
-        {perms.capture.canCreate && <Link href={addHref} className="btn-primary">Add product</Link>}
+        {perms.capture.canCreate && !unusedView && <Link href={addHref} className="btn-primary">Add product</Link>}
       </div>
 
       <div className="mt-7 flex items-center gap-6 border-b border-hairline">
-        {[["Library", null, data.active], ["Office archive", "archive", data.archived]].map(([label, view, n]) => {
-          const on = (view === "archive") === archive;
+        {[["Library", null, data.active], ["Office archive", "archive", data.archived],
+          ...(admin && (data.unusedCount > 0 || unusedView) ? [["Not used for 2 months", "unused", data.unusedCount]] : [])].map(([label, view, n]) => {
+          const on = view === (unusedView ? "unused" : archive ? "archive" : null);
           return (
             <Link key={String(label)} href={qs({ view: view as string | null, group: null })}
               className={`-mb-px border-b-2 px-1 pb-2.5 text-sm ${on ? "border-ink text-ink font-medium" : "border-transparent text-ink-secondary hover:text-ink"}`}>
@@ -98,15 +107,27 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
             </Link>
           );
         })}
-        <form action="/app/library" className="ml-auto mb-2 flex items-center gap-2">
+        {!unusedView && <form action="/app/library" className="ml-auto mb-2 flex items-center gap-2">
           {archive && <input type="hidden" name="view" value="archive" />}
           {data.group && <input type="hidden" name="group" value={data.group.slug} />}
           {data.project && <input type="hidden" name="to" value={data.project.id} />}
           <input className="input h-9 w-64" name="q" defaultValue={q} placeholder="Search name, brand, code, material" aria-label="Search the library" />
-        </form>
+        </form>}
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-2">
+      {unusedView && (
+        <>
+          <p className="mt-5 max-w-[760px] text-sm text-ink-secondary">
+            These products have been on no project for two months or more. Keep the ones you still want and delete the rest; a kept product is not shown here again for two months. Only you, as the admin, see this.
+          </p>
+          <UnusedList lines={data.unused.map((u) => ({
+            id: u.id, title: u.title, imageUrl: u.imageUrl, by: [...new Set([u.brand, u.supplierName].filter(Boolean))].join(" · ") || null,
+            why: u.keptAt && (!u.offProjectAt || u.keptAt > u.offProjectAt) ? `Kept on ${day(u.keptAt)}, not used since`
+              : u.offProjectAt ? `Last on a project ${day(u.offProjectAt)}` : `Added ${day(u.createdAt)}, never on a project`,
+          }))} />
+        </>
+      )}
+      {!unusedView && <div className="mt-5 flex flex-wrap gap-2">
         <Link href={qs({ group: null })} className={`rounded-full border px-3.5 py-1.5 text-[13px] ${!data.group ? "border-ink bg-ink text-ink-inverse" : "border-hairline bg-surface text-ink-secondary hover:text-ink"}`}>
           All <span className="num opacity-70">{total}</span>
         </Link>
@@ -120,9 +141,9 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
             </Link>
           );
         })}
-      </div>
+      </div>}
 
-      {data.cards.length === 0 ? (
+      {unusedView ? null : data.cards.length === 0 ? (
         <div className="mt-10 rounded-[24px] border border-dashed border-strong bg-surface/60 px-8 py-16 text-center">
           <p className="font-display text-[26px]">{q || data.group ? "Nothing matches" : archive ? "The office archive is empty" : "Your library is empty"}</p>
           <p className="mt-2 text-sm text-ink-secondary max-w-[440px] mx-auto">

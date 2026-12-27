@@ -3,6 +3,7 @@ import { withTenantContext } from "@/db";
 import { getPermissions } from "@/lib/access";
 import { repliesToSortCount } from "@/lib/inbox";
 import { unreadCount } from "@/lib/notifications";
+import { remindUnused } from "@/lib/unused";
 import { requireSession } from "@/lib/session";
 import { signOut } from "@/app/login/actions";
 import { CommandBar } from "@/components/command-bar";
@@ -37,7 +38,8 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
   const perms = await getPermissions(session);
   const seesQuotes = perms.quotes.canView || perms.rfq.canView;
   const { unread, toSort, projects, open } = await withTenantContext(firm.id, async (tx) => ({
-    unread: await unreadCount(tx, user.id),
+    // The admin hears through the bell, once every two months, that unused products wait in the Library.
+    unread: (user.role === "admin" ? await remindUnused(tx, { firmId: firm.id, userId: user.id }) : null, await unreadCount(tx, user.id)),
     toSort: seesQuotes ? await repliesToSortCount(tx) : 0,
     // The left panel lists the projects being worked on, the one touched last first. Finished ones stay on the Projects page.
     projects: await tx.select({ id: schema.projects.id, name: schema.projects.name }).from(schema.projects)
