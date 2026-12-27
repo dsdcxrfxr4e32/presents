@@ -276,8 +276,8 @@ function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }
 /** What the Order status pill says: a ready, not yet ordered product is its own answer, so a click on "Ready to order" shows the ready ones only (founder, 27 Dec 2026: "it selects all"). */
 const orderSeen = (it: Item): string => (orderKey(it) === "not_ordered" && it.standing?.approved ? "ready" : orderKey(it));
 const ORDER_SEEN: Record<string, string> = { ready: "Ready to order", ...TRACKING_LABEL };
-const COL_LABEL: Record<string, string> = { area: "Area", quantity: "Quantity", supplier: "Supplier", shop: "Retail price", quote: "Supplier quote", cost: "Supplier price", price: "Client price", profit: "Profit", client: "Client Status", orderedby: "Ordered By", ostatus: "Order status", delivery: "Estimated delivery", notes: "Notes for this project" };
-const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, profit: 105, notes: 620, client: 216, orderedby: 216, ostatus: 216, delivery: 264, ready: 216 };
+const COL_LABEL: Record<string, string> = { area: "Area", quantity: "Quantity", supplier: "Supplier", shop: "Retail price", quote: "Supplier quote", cost: "Supplier price", price: "Client price", total: "Total", profit: "Profit", client: "Client Status", orderedby: "Ordered By", ostatus: "Order status", delivery: "Estimated delivery", notes: "Notes for this project" };
+const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, total: 130, profit: 105, notes: 620, client: 216, orderedby: 216, ostatus: 216, delivery: 264, ready: 216 };
 
 /** A heading stays on top while the lines scroll under it. */
 const FROZEN = "sticky top-0 z-20 bg-subtle shadow-[inset_0_-1px_0_var(--border-hairline)]";
@@ -631,7 +631,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0) - hidden.filter((k) => (["area", "shop", "price", "client", "notes"].includes(k) || (more && ["quantity", "supplier", "quote", "orderedby", "ostatus", "delivery"].includes(k)) || (more && seeCost && ["cost", "profit"].includes(k)))).length;
+  const cols = 7 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0) - hidden.filter((k) => (["area", "shop", "price", "total", "client", "notes"].includes(k) || (more && ["quantity", "supplier", "quote", "orderedby", "ostatus", "delivery"].includes(k)) || (more && seeCost && ["cost", "profit"].includes(k)))).length;
   const th = "[font-family:var(--font-logo),serif] text-[18px] leading-[1.25] tracking-[-0.01em] font-semibold px-3 py-3 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -786,6 +786,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           </span>
         </span>
       ),
+      // Quantity times the client price (founder, 27 Dec 2026: "the total order column"); worked out, never typed.
+      total: it.clientPrice != null ? <>{formatMoney((Number(it.clientPrice) * qty).toFixed(2), it.currency)}</> : <span className="text-ink-muted">–</span>,
       profit: profit != null ? <>{formatMoney(profit.toFixed(2), it.currency)}</> : "",
       linkCheck: mark("link", "the link"),
       link,
@@ -1001,6 +1003,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && <ColHead k="quote" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier quote</ColHead>}
                 {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Supplier price</ColHead>}
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Client price</ColHead>
+                <ColHead k="total" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Total</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Profit</ColHead>}
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Client Status</ColHead>
                 {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Order status</ColHead><ColHead k="delivery" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Estimated delivery</ColHead></>}
@@ -1037,6 +1040,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && show("quote") && <td className="px-3 py-2.5 whitespace-nowrap" data-quote style={wide("quote")}>{c.quote}</td>}
                     {more && seeCost && show("cost") && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
                     {show("price") && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>}
+                    {show("total") && <td className="px-3 py-3.5 text-right num whitespace-nowrap font-medium" data-line-total style={wide("total")}>{c.total}</td>}
                     {more && seeCost && show("profit") && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
                     {show("client") && <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>}
                     {more && show("orderedby") && <td className="px-3 py-3 whitespace-nowrap" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
@@ -1056,7 +1060,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <tr>
                   <td colSpan={(onToggle ? 1 : 0) + 3 + (more ? 3 : 0) - ["area", "shop"].filter((k) => !show(k)).length - (more ? ["quantity", "supplier", "quote"].filter((k) => !show(k)).length : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
                   {more && seeCost && show("cost") && <td className="px-3 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
-                  {show("price") && <td className="px-3 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>}
+                  {show("price") && <td className="px-3 py-3 text-right num font-medium" data-total={show("total") ? undefined : "price"}>{show("total") ? "" : formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>}
+                  {show("total") && <td className="px-3 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>}
                   {more && seeCost && show("profit") && <td className="px-3 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
                   {(() => { const n = 2 + (more ? 3 : 0) + (tools ? 1 : 0) - ["client", "notes"].filter((k) => !show(k)).length - (more ? ["orderedby", "ostatus", "delivery"].filter((k) => !show(k)).length : 0); return n > 0 ? <td colSpan={n} /> : null; })()}
                 </tr>
