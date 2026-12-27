@@ -24,7 +24,7 @@ export async function sitePreview() {
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="2.5 0 76.3 16" width={572} height={120}>
           {LOGO_PATHS.map((d, i) => <path key={i} d={d} fill="#F1EAE1" />)}
         </svg>
-        <div style={{ marginTop: 44, fontSize: 44 }}>Interior designed for interior designers</div>
+        <div style={{ marginTop: 44, fontSize: 44 }}>Interior designed for Interior Designers</div>
       </div>
     ),
     { ...PREVIEW_SIZE, fonts: await fonts() },
