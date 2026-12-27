@@ -20,9 +20,9 @@ const FAMILY = "Cormorant, Didot";
 export async function sitePreview() {
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#1C2340", color: "#DCE3E6", fontFamily: FAMILY }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#161616", color: "#F1EAE1", fontFamily: FAMILY }}>
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="2.5 0 76.3 16" width={572} height={120}>
-          {LOGO_PATHS.map((d, i) => <path key={i} d={d} fill="#DCE3E6" />)}
+          {LOGO_PATHS.map((d, i) => <path key={i} d={d} fill="#F1EAE1" />)}
         </svg>
         <div style={{ marginTop: 44, fontSize: 44 }}>Interior designed for interior designers</div>
       </div>
@@ -35,7 +35,7 @@ export async function clientPreview({ studio, title }: { studio: string; title: 
   const long = title.length > 28;
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#F6F2EB", color: "#2D251F", borderTop: "10px solid #1C2340", fontFamily: FAMILY, padding: "0 80px", textAlign: "center" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "#F6F2EB", color: "#2D251F", borderTop: "10px solid #161616", fontFamily: FAMILY, padding: "0 80px", textAlign: "center" }}>
         <div style={{ fontSize: 30, letterSpacing: 12, display: "flex" }}>{forCaps(studio).toLocaleUpperCase("el")}</div>
         <div style={{ marginTop: 36, fontSize: long ? 68 : 92, lineHeight: 1.08, display: "flex", textAlign: "center" }}>{title}</div>
         <div style={{ marginTop: 34, fontSize: 30, color: "#6A5E54", display: "flex" }}>Prepared for you</div>

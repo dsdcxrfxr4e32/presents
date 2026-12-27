@@ -22,7 +22,7 @@ export default async function NotFound() {
     } catch { studio = null; }
   }
   return (
-    <main className="min-h-screen grid place-items-center px-7 py-14 text-center border-t-[5px]" style={{ borderTopColor: "#1C2340" }} data-not-found={slug ? "studio" : "site"}>
+    <main className="min-h-screen grid place-items-center px-7 py-14 text-center border-t-[5px]" style={{ borderTopColor: "#161616" }} data-not-found={slug ? "studio" : "site"}>
       <div className="max-w-[560px]">
         {slug
           ? studio && <p className="font-display uppercase tracking-[0.3em] text-[20px] text-ink">{forCaps(studio)}</p>
