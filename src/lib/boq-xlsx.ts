@@ -46,7 +46,7 @@ export async function boqWorkbook(i: XlsxInput): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "presents.design";
   wb.created = new Date();
-  const ws = wb.addWorksheet("BOQ", {
+  const ws = wb.addWorksheet("Final list", {
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 } },
     headerFooter: { oddFooter: "&L&8&K8A7F75Page &P of &N" },
   });

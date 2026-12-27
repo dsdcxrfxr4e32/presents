@@ -179,7 +179,7 @@ export function CaptureFlow(props: {
           ) : (
             <p className="mt-1 text-sm text-ink-secondary">
               {stage.source
-                ? "The card filler has read the details for you. Look them over, choose the photos, and save."
+                ? "presents has read the details for you. Look them over, choose the photos, and save."
                 : "Type the details you have. You can add the rest later."}
             </p>
           )}
@@ -206,7 +206,7 @@ export function CaptureFlow(props: {
 
   const highlightShot = !!stage.offerScreenshot;
   return (
-    <div className="max-w-[760px]">
+    <div className="max-w-[760px] mx-auto">
       {dropVeil}
       <p className="eyebrow">Add a product</p>
       <h1 className="page-title mt-2">Paste a product link</h1>

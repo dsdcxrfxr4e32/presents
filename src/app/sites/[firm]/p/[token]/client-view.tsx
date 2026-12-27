@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRef, useState } from "react";
 import { LocalTime } from "@/components/local-time";
+import { forCaps } from "@/lib/caps";
 import { StudioFooter as Footer, StudioMark, type Studio } from "@/components/studio-mark";
 import { brandColor } from "@/lib/brand";
 import { ANSWER_TAP, CLIENT_ANSWERS, type ClientAnswer } from "@/lib/item-steps";
@@ -146,16 +147,16 @@ export function ClientView(props: {
   const locked = phase === "sending";
 
   return (
-    <main className="min-h-dvh pb-40" style={brandStyle}>
+    <main className="min-h-dvh pb-40 touch-lg" style={brandStyle}>
       {band && <div className="h-[3px]" style={{ background: band }} />}
-      <header className="mx-auto max-w-[1180px] px-5 sm:px-10 pt-6 sm:pt-10 flex justify-end">
+      <header className="mx-auto max-w-[1180px] px-5 sm:px-10 pt-8 sm:pt-12 flex justify-center">
         <StudioMark studio={studio} />
       </header>
 
       <section className="mx-auto max-w-[760px] px-5 sm:px-10 pt-10 sm:pt-14 text-center">
         <p className="eyebrow">Prepared for you · <LocalTime iso={`${props.date}T12:00:00Z`} withTime={false} /></p>
         <h1 className="mt-4 font-display text-[36px] sm:text-[48px] leading-[1.06]">{props.description}</h1>
-        <p className="mt-5 text-[15px] sm:text-[16px] leading-relaxed text-ink-secondary">
+        <p className="mt-5 mx-auto max-w-[560px] text-[15px] sm:text-[16px] leading-relaxed text-ink-secondary">
           Tell us what you think of each piece with one tap, and add a note wherever you have a thought. The studio sees every answer as you give it.
           When you are done, send your choices and the presentation closes.
         </p>
@@ -163,10 +164,10 @@ export function ClientView(props: {
           {plural(items.length, "piece", "pieces")} · this link is open until <LocalTime iso={props.expiresAt} />
         </p>
         {canSwitch && (
-          <div className="mt-8 inline-flex rounded-full border border-strong bg-surface p-1 text-[13px]" role="group" aria-label="Group the pieces">
+          <div className="mt-8 inline-flex rounded-full border border-strong bg-surface p-1 text-[15px] sm:text-[13px]" role="group" aria-label="Group the pieces">
             {(["area", "category"] as const).map((k) => (
               <button key={k} type="button" aria-pressed={by === k} onClick={() => setBy(k)}
-                className={`h-8 px-4 rounded-full transition-colors ${by === k ? "bg-ink text-white" : "text-ink-secondary hover:text-ink"}`}>
+                className={`h-12 sm:h-8 px-5 sm:px-4 rounded-full transition-colors ${by === k ? "bg-ink text-white" : "text-ink-secondary hover:text-ink"}`}>
                 {k === "area" ? "By area" : "By category"}
               </button>
             ))}
@@ -178,7 +179,7 @@ export function ClientView(props: {
         <section key={group} className="mx-auto max-w-[1180px] px-4 sm:px-10 pt-14 sm:pt-20" data-group={group}>
           <div className="flex items-center gap-4 sm:gap-6">
             <span className="h-px flex-1 bg-[var(--border-strong)]" />
-            <h2 className="font-display uppercase tracking-[0.22em] text-[19px] sm:text-[22px] text-center">{group}</h2>
+            <h2 className="font-display uppercase tracking-[0.22em] text-[19px] sm:text-[22px] text-center">{forCaps(group)}</h2>
             <span className="h-px flex-1 bg-[var(--border-strong)]" />
           </div>
           <p className="mt-2 text-center text-[12px] text-ink-muted">{plural(list.length, "piece", "pieces")}</p>
@@ -271,12 +272,12 @@ function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, on
       )}
 
       <div className="px-2 sm:px-5 pt-6 text-center">
-        {item.groupName && <p className="eyebrow">{item.groupName}</p>}
-        <h3 className="mt-2 font-display uppercase tracking-[0.1em] text-[23px] sm:text-[27px] leading-[1.18]" data-piece-title>{item.title}</h3>
+        {item.groupName && <p className="eyebrow">{forCaps(item.groupName)}</p>}
+        <h3 className="mt-2 font-display text-[24px] sm:text-[26px] leading-[1.2]" data-piece-title>{item.title}</h3>
         {item.brand && <p className="mt-1.5 text-[13px] text-ink-secondary">by {item.brand}</p>}
         {item.alternativeTo && <p className="mt-1 text-[12px] text-ink-muted" data-alternative-to>An alternative to {item.alternativeTo}</p>}
         {also.length > 0 && <p className="mt-1 text-[12px] text-ink-muted">{by === "area" ? "Also for" : "For"} {also.join(", ")}</p>}
-        <p className="mt-6 text-[11px] tracking-[0.22em] uppercase text-ink-secondary" data-price-kind={item.clientPrice != null && item.roughPct ? "rough" : "price"}>{item.clientPrice != null && item.roughPct ? "Rough estimate" : "Client price"}</p>
+        <p className="mt-6 text-[12px] tracking-[0.2em] uppercase text-ink-secondary" data-price-kind={item.clientPrice != null && item.roughPct ? "rough" : "price"}>{item.clientPrice != null && item.roughPct ? "Rough estimate" : "Client price"}</p>
         {item.clientPrice != null ? (
           <>
             <p className="mt-1.5 font-display text-[30px] sm:text-[34px] leading-none num" data-price>{price(item.clientPrice, item.currency)}</p>
@@ -371,7 +372,7 @@ function Notes({ btn, notes, onNote, name, onName, onLoadName, locked }: {
           </div>
         </form>
       ) : (
-        <button type="button" className="w-full h-10 rounded-[12px] text-[14px] text-ink-secondary hover:text-ink hover:bg-hover disabled:opacity-50"
+        <button type="button" className="w-full h-12 sm:h-10 rounded-[12px] border border-strong text-[15px] sm:text-[14px] text-ink hover:bg-hover disabled:opacity-50"
           onClick={() => { onLoadName(); setOpen(true); }} disabled={locked} data-add-note>
           {notes.length ? "Add another note" : "Leave a note"}
         </button>

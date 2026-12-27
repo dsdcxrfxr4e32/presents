@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AuthCard, Notice } from "@/components/auth-card";
 import { checkCode, requestCode } from "../actions";
+
+export const metadata = { title: "Check your email · presents.design" };
 
 const ERRORS: Record<string, string> = {
   code: "That code didn't work. Check it, or ask for a new one below.",
@@ -9,6 +12,8 @@ const ERRORS: Record<string, string> = {
 
 export default async function VerifyPage({ searchParams }: { searchParams: Promise<{ email?: string; error?: string; new?: string }> }) {
   const { email = "", error, new: fresh } = await searchParams;
+  // Without an address there is nobody to send a code to: back to the start.
+  if (!email.trim()) redirect("/login");
   // Straight after starting a studio the email is certain to be ours, so the page can say so plainly.
   const started = fresh === "1";
   return (

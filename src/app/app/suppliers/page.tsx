@@ -38,7 +38,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
   const shown = q ? rows.filter((r) => [r.name, r.contactName, r.contactEmail, r.websiteUrl].some((v) => v?.toLowerCase().includes(q))) : rows;
 
   return (
-    <div className="max-w-[1180px] space-y-6">
+    <div className="max-w-[1180px] mx-auto space-y-6">
       <div className="flex items-end gap-4">
         <div className="flex-1">
           <h1 className="page-title">{archived ? "Archived suppliers" : "Suppliers"}</h1>

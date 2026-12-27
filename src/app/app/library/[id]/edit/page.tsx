@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconBack } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { asc, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
@@ -8,6 +9,8 @@ import { getPermissions } from "@/lib/access";
 import { checksFromColumns } from "@/lib/capture/fields";
 import { updateCard } from "../../actions";
 import { CardForm } from "../../card-form";
+
+export const metadata = { title: "Edit product · presents.design" };
 
 export default async function EditCardPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; at?: string }> }) {
   const { id } = await params;
@@ -35,7 +38,7 @@ export default async function EditCardPage({ params, searchParams }: { params: P
   const { card } = data;
   if (card.status === "archived") {
     return (
-      <div className="max-w-[640px]">
+      <div className="max-w-[640px] mx-auto">
         <h1 className="page-title">{card.title}</h1>
         <p className="mt-2 text-sm text-ink-secondary">This product is in the office archive. Restore it to the library before you edit it.</p>
         <Link href={`/app/library/${card.id}`} className="btn-quiet mt-4">Back to the product</Link>
@@ -46,7 +49,7 @@ export default async function EditCardPage({ params, searchParams }: { params: P
 
   return (
     <div className="max-w-[560px] mx-auto">
-      <Link replace href={`/app/library/${card.id}${back}`} className="text-xs text-ink-muted hover:text-ink">← {card.title}</Link>
+      <Link replace href={`/app/library/${card.id}${back}`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> {card.title}</Link>
       <h1 className="page-title mt-1 !text-[28px]">Edit product</h1>
       <p className="mt-1 text-[13px] text-ink-secondary">{from ? "Changes show in this project and in the library." : "Changes show in the library. Projects that already have it keep their own copy."}</p>
       <div className="mt-4">

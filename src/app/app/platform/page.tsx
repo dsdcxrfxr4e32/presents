@@ -28,7 +28,7 @@ export default async function PlatformPage() {
   ];
 
   return (
-    <div className="max-w-[1180px] space-y-6">
+    <div className="max-w-[1180px] mx-auto space-y-6">
       <div>
         <p className="eyebrow">Only your account sees this page</p>
         <h1 className="page-title mt-1">Platform</h1>

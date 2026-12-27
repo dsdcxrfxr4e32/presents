@@ -18,7 +18,7 @@ export const metadata = { title: "Project archive · presents.design" };
 
 const OK: Record<string, string> = {
   putback: "Back on the board.",
-  archived: "Moved to the office archive, under Library & Archive.",
+  archived: "Moved to the office archive, in the Library.",
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -145,12 +145,12 @@ export default async function ProjectArchivePage({ params, searchParams }: {
           ) : r.status === "rejected" ? (
             <p className="mt-2 text-sm" data-archive-story>
               {r.decline ? (
-                <>The client declined it{r.decline.at && <> on <LocalTime iso={r.decline.at.toISOString()} withTime={false} /></>} in the presentation {quoted(r.decline.presentation)}.</>
+                <>The client declined it{r.decline.at && <> on <LocalTime iso={r.decline.at.toISOString()} withTime={false} /></>} in the client link {quoted(r.decline.presentation)}.</>
               ) : "The client declined it."}
             </p>
           ) : (
             <p className="mt-2 text-sm" data-archive-story>
-              Replaced by {r.replacement ? <Link href={`/app/library/${r.replacement.cardId}`} className="underline underline-offset-4">{r.replacement.title}</Link> : "another product"} on the BOQ
+              Replaced by {r.replacement ? <Link href={`/app/library/${r.replacement.cardId}`} className="underline underline-offset-4">{r.replacement.title}</Link> : "another product"} on the final list
               {boqVersion ? <span className="num">, version {boqVersion}</span> : null}
               {r.swap && <>, by {r.swap.by} on <LocalTime iso={r.swap.at.toISOString()} withTime={false} /></>}.
             </p>
@@ -192,7 +192,7 @@ export default async function ProjectArchivePage({ params, searchParams }: {
   );
 
   return (
-    <div className="max-w-[1040px] space-y-6">
+    <div className="max-w-[1040px] mx-auto space-y-6">
       <ProjectHeader p={p} current="archive" />
 
       {ok && <p className="notice notice-ok" role="status" data-flash="ok">{ok}</p>}
@@ -204,8 +204,8 @@ export default async function ProjectArchivePage({ params, searchParams }: {
         <>
           <p className="text-sm text-ink-secondary" data-archive-intro>
             {rows.length
-              ? `${plural(rows.length, "product", "products")} out of play: off the board, the presentations and the quote requests, and kept here with their history.${editable ? " Put one back whenever minds change." : " This project is completed, so they stay as they are."}`
-              : "Nothing here yet. When you set a product aside on the board, the client declines one on a presentation, or one is replaced on the BOQ, it moves here with its history. Nothing is ever deleted."}
+              ? `${plural(rows.length, "product", "products")} out of play: off the board, the client links and the quote requests, and kept here with their history.${editable ? " Put one back whenever minds change." : " This project is completed, so they stay as they are."}`
+              : "Nothing here yet. When you set a product aside on the board, the client declines one in a client link, or one is replaced on the final list, it moves here with its history. Nothing is ever deleted."}
           </p>
           {setAsideRows.length > 0 && (
             <Section kind="set-aside" title="Set aside by the studio" items={setAsideRows}
@@ -213,10 +213,10 @@ export default async function ProjectArchivePage({ params, searchParams }: {
           )}
           {declined.length > 0 && (
             <Section kind="declined" title="Declined by the client" items={declined}
-              intro="Declined on a presentation. Move the ones worth keeping to the office archive, so the studio can use them in future projects." />
+              intro="Declined in a client link. Move the ones worth keeping to the office archive, so the studio can use them in future projects." />
           )}
           {replaced.length > 0 && (
-            <Section kind="replaced" title="Replaced on the BOQ" items={replaced} intro="Swapped for another product on the BOQ." />
+            <Section kind="replaced" title="Replaced on the final list" items={replaced} intro="Swapped for another product on the final list." />
           )}
         </>
       )}

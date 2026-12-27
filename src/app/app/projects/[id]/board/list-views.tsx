@@ -1,5 +1,6 @@
 "use client";
 import { boxOf, px } from "@/lib/ui-scale";
+import { IconClose, IconOut, IconPencil } from "@/components/icons";
 import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
@@ -290,7 +291,7 @@ function ColHead({ k, className, right = false, widths, onWidth, children }: {
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
   return (
-    <th ref={ref} data-col={k} className={`${className} ${FROZEN} ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
+    <th ref={ref} data-col={k} data-stick={k === "product" ? "product" : undefined} className={`${className} ${FROZEN} ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
       {children}
       <span role="separator" aria-orientation="vertical" aria-label="Drag to set the column's width" title="Drag to set the width. Double click to reset." data-col-edge={k}
         onPointerDown={start} onDoubleClick={() => onWidth(k, null)}
@@ -540,7 +541,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     ) : null);
     const link = it.sourceUrl ? (
         <a href={it.sourceUrl} target="_blank" rel="noopener noreferrer" title={`Open the page on ${hostOf(it.sourceUrl)}`} aria-label={`Open the page of ${it.title}`} data-open-link
-          className="h-7 w-7 shrink-0 grid place-items-center rounded-[8px] text-ink-muted hover:bg-hover hover:text-ink">↗</a>
+          className="h-7 w-7 shrink-0 grid place-items-center rounded-[8px] text-ink-muted hover:bg-hover hover:text-ink"><IconOut /></a>
       ) : null;
     return {
       choose: onToggle && (
@@ -576,7 +577,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 aria-label={`Also in ${shownAreas.slice(1).map((z) => z.name).join(", ")}`} onClick={() => setAreaFor(it.linkId)}>+{shownAreas.length - 1}</button>}
               </span>
               <button type="button" onClick={() => setAreaFor(areaFor === it.linkId ? null : it.linkId)} aria-expanded={areaFor === it.linkId} data-area-open aria-label="Change the areas" title="Change the areas"
-                className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 hover:bg-hover hover:text-ink">✎</button>
+                className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>
             </span>
           ) : (
             <button type="button" onClick={() => setAreaFor(areaFor === it.linkId ? null : it.linkId)} aria-expanded={areaFor === it.linkId} data-area-open
@@ -615,7 +616,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             <span className="truncate">{it.supplierName}</span>
           </button>
           {onEdit && <button type="button" data-cell="supplier" aria-label={`Supplier: ${it.supplierName}. Click to change`} title="Change the supplier" onClick={cell(it, "supplier").onStart}
-            className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink">✎</button>}
+            className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
         </span>
       ) : onEdit
         ? <EditCell {...cell(it, "supplier")} label="Supplier" value={it.supplierName ?? ""} listId="list-suppliers" placeholder="Add">{it.supplierName}</EditCell>
@@ -629,7 +630,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
               <QuoteStatus item={it} on={only.quote === k} onPick={phone ? undefined : () => pick("quote", k)} />
               {onEdit && (
                 <button type="button" aria-label="Set the supplier quote" title="Set the supplier quote" onClick={() => setQuoteFor(it.linkId)} data-quote-edit
-                  className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>
+                  className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>
               )}
               {onEdit && quoteFor === it.linkId && <PickMenu label={`The supplier's quote for ${it.title}`} name="quote-set" current={k}
                 options={(Object.entries(QUOTE_STATUS) as [string, string][]).filter(([v]) => v !== "none" || !(q?.appAsked || q?.appReceived))}
@@ -676,7 +677,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {onEdit && !it.orderedBy && <button type="button" className="border border-strong bg-surface text-[14px] font-medium text-ink-secondary hover:bg-hover" onClick={() => setWhoFor(it.linkId)} data-who-choose>Choose</button>}
           {onEdit && it.orderedBy && (
             <button type="button" aria-label="Change who orders" title="Change who orders" onClick={() => setWhoFor(it.linkId)} data-who-edit
-              className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink">✎</button>
+              className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>
           )}
           {onEdit && whoFor === it.linkId && <PickMenu label={`Who orders ${it.title}`} name="who-select" current={it.orderedBy ?? null} options={Object.entries(WHO_ORDERS)}
             onClose={() => setWhoFor(null)} onPick={(v) => { setWhoFor(null); void onEdit(it.linkId, "orderedBy", v); }} />}
@@ -691,7 +692,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             <ClientStatus item={it} on={only.client === clientKey(it)} onPick={phone ? undefined : () => pick("client", clientKey(it))} />
             {onAnswer && (
               <button type="button" aria-label="Set what the client said" title="Set what the client said" onClick={() => setSayFor(it.linkId)} data-client-edit
-                className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>
+                className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>
             )}
             {onAnswer && sayFor === it.linkId && <PickMenu label={`What the client said about ${it.title}`} name="client-set" current={SAID_OF[clientKey(it)] ?? null}
               options={[["never", CLIENT_STATUS.none], ["asked", CLIENT_STATUS.sent], ["yes", CLIENT_STATUS.yes], ["price", CLIENT_STATUS.changes], ["no", CLIENT_STATUS.no]]}
@@ -717,7 +718,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         <span className="relative inline-flex items-center gap-1.5">
           <OrderStatus item={it} on={only.order === orderKey(it)} onPick={phone ? undefined : () => pick("order", orderKey(it))} />
           {onOrderStatus && <button type="button" aria-label="Change the order status" title="Change the order status" onClick={() => setOrderFor(it.linkId)} data-order-edit
-            className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink">✎</button>}
+            className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
           {onOrderStatus && orderFor === it.linkId && <PickMenu label={`Order status of ${it.title}`} name="order-set" current={orderKey(it)} options={Object.entries(TRACKING_LABEL)}
             onClose={() => setOrderFor(null)} onPick={(v) => { setOrderFor(null); if (v !== orderKey(it)) onOrderStatus(it.linkId, v as Tracking); }} />}
         </span>
@@ -742,7 +743,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   // Supplier, client, order and who orders are filtered by a click on their pill in the list, so they have no box here (founder, 24 Dec 2026).
   // What a clicked pill is showing stands in the line above the list as a chip, and a click on the chip shows all again.
-  const chip = (key: "client" | "order" | "who" | "quote", label: string) => <>, <button type="button" className="pill pill-on align-middle" data-only={key} onClick={() => pick(key, only[key])} title="Show every product again">{label} <span aria-hidden>×</span></button></>;
+  const chip = (key: "client" | "order" | "who" | "quote", label: string) => <>, <button type="button" className="pill pill-on align-middle" data-only={key} onClick={() => pick(key, only[key])} title="Show every product again">{label} <IconClose /></button></>;
   const filters = (
     <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-list-filters>
       <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted" data-group-by={groupBy}>Group
@@ -767,7 +768,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <span aria-hidden>×</span></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <span aria-hidden>×</span></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", TRACKING_LABEL[only.order as keyof typeof TRACKING_LABEL])}{only.who && chip("who", `order responsible: ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <IconClose /></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <IconClose /></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", TRACKING_LABEL[only.order as keyof typeof TRACKING_LABEL])}{only.who && chip("who", `order responsible: ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the canvas outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the canvas to make the first area, and its products show here.";
@@ -844,11 +845,11 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         {top}
         {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
         <div className="rounded-[20px] bg-surface border border-hairline shadow-card min-h-0 overflow-auto overscroll-x-contain" data-list-scroll>
-          <table className="list-table w-full text-[15px]">
+          <table className="list-table w-full text-[15px]" data-stick-choose={onToggle ? "" : undefined}>
             <thead className="text-left text-[14px] text-ink bg-subtle">
               <tr>
                 {onToggle && (
-                  <th className={`pl-4 py-2.5 w-8 ${FROZEN}`}>
+                  <th data-stick="choose" className={`pl-4 py-2.5 w-8 ${FROZEN}`}>
                     <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={allChosen} disabled={!items.length} aria-label="Choose every product" data-choose-all="list"
                       onChange={() => onChooseMany?.(items.map((it) => it.linkId))} />
                   </th>
@@ -888,8 +889,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 const c = cellsOf(it);
                 return (
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-middle ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
-                    {onToggle && <td className="pl-4 py-3.5">{c.choose}</td>}
-                    <td className="px-3 py-2.5 min-w-[424px] max-w-[424px]" style={wide("product")}>{c.product}</td>
+                    {onToggle && <td data-stick="choose" className="pl-4 py-3.5">{c.choose}</td>}
+                    <td data-stick="product" className="px-3 py-2.5 min-w-[424px] max-w-[424px]" style={wide("product")}>{c.product}</td>
                     <td className="px-3 py-2.5 min-w-[130px]" data-areas style={wide("area")}><div className="relative flex items-center gap-1.5">{c.area}{c.areaCheck}</div></td>
                     {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
                     {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}

@@ -1,5 +1,6 @@
 "use client";
 import { boxOf, px } from "@/lib/ui-scale";
+import { IconClose, IconOut } from "@/components/icons";
 import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
@@ -437,8 +438,8 @@ export function CanvasView({
                 style={{ left: at.x, top: at.y, width: TILE_W }} onDoubleClick={() => onOpen(it.cardId)}>
                 <TileFace item={it} count={0} loose />
                 <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-                  <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn">↗</Link>
-                  {onLooseFate && <button type="button" data-no-gesture aria-label={`Remove ${it.title}`} title="Remove from this project" className="tile-btn" data-loose-remove onClick={() => setLooseAsk(it.linkId)}>×</button>}
+                  <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn"><IconOut /></Link>
+                  {onLooseFate && <button type="button" data-no-gesture aria-label={`Remove ${it.title}`} title="Remove from this project" className="tile-btn" data-loose-remove onClick={() => setLooseAsk(it.linkId)}><IconClose /></button>}
                 </div>
                 {looseAsk === it.linkId && onLooseFate && (
                   <LooseMenu title={it.title} fate={() => onLooseFate(it.linkId)} onClose={() => setLooseAsk(null)} onRemove={(forGood) => { setLooseAsk(null); onRemoveLoose(it.linkId, forGood); }} />
@@ -558,7 +559,7 @@ const FrameView = memo(function FrameView({
             {onQty && <QtyStepper title={item.title} quantity={Number(item.quantity) || 1} onStep={(by) => onQty(p.linkId, by, Number(item.quantity) || 1)} />}
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
-              <Link href={productHref(item.cardId, projectId, "board")} aria-label={`Open ${item.title}`} className="tile-btn">↗</Link>
+              <Link href={productHref(item.cardId, projectId, "board")} aria-label={`Open ${item.title}`} className="tile-btn"><IconOut /></Link>
             </div>
           </div>
         );

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { AreaName } from "./area-name";
+import { IconBack, IconDown, IconUp } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -13,6 +15,8 @@ import { NEXT_STATUS, ROLE_LABEL, STATUS_LABEL, STATUS_PILL, TRANSITION_LABEL } 
 import {
   addTeamMember, addZone, changeStatus, deleteZone, moveZone, removeTeamMember, renameZone, startNextPhase, updateDetails,
 } from "./actions";
+
+export const metadata = { title: "Project · presents.design" };
 
 const ERR: Record<string, string> = {
   permission: "You don't have permission for that. Ask your studio admin.",
@@ -29,7 +33,7 @@ const OK: Record<string, string> = {
   product: "Product added to the project.",
 };
 const LOCK_NOTE = {
-  upcoming: "Upcoming: you can collect products, set up areas, add documents and start a draft BOQ. Quotes, RFQs, a final BOQ and tracking unlock once the client signs and you make the project active.",
+  upcoming: "Upcoming: you can collect products, set up areas, add documents and start a draft final list. Quotes, RFQs, a final list and tracking unlock once the client signs and you make the project active.",
   active: null,
   completed: "Completed: this project is a read-only archive. Client links that are still live keep working. Reopen it for a new phase of the same work, or start a new linked project.",
 } as const;
@@ -87,9 +91,9 @@ export default async function ProjectPage({ params, searchParams }: {
   const itemsIn = (zoneId: string) => zoneItems.find((x) => x.zoneId === zoneId)?.n ?? 0;
 
   return (
-    <div className="max-w-[1040px] space-y-6">
+    <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
-        <Link href={`/app?tab=${p.status}`} className="text-xs text-ink-muted hover:text-ink">← Projects</Link>
+        <Link href={`/app?tab=${p.status}`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Projects</Link>
         <div className="mt-2 flex items-start gap-4">
           <div className="flex-1 min-w-0">
             <p className="font-mono text-xs text-ink-muted mb-1.5">{p.projectCode}</p>
@@ -144,27 +148,29 @@ export default async function ProjectPage({ params, searchParams }: {
               {zones.map((zn, i) => {
                 const n = itemsIn(zn.id);
                 return (
-                  <li key={zn.id} className="px-5 py-3 flex items-center gap-2">
+                  <li key={zn.id} className="group px-5 py-3 flex items-center gap-2 hover:bg-[var(--bg-subtle)] focus-within:bg-[var(--bg-subtle)]">
                     {z_.canEdit && !readOnly ? (
                       <form action={renameZone} className="flex-1 flex items-center gap-2">
                         <input type="hidden" name="projectId" value={p.id} /><input type="hidden" name="zoneId" value={zn.id} />
-                        <input className="input h-9 flex-1" name="name" defaultValue={zn.name} aria-label="Area name" required maxLength={120} />
-                        <button className="btn-quiet">Save</button>
+                        <AreaName key={zn.name} name={zn.name} />
                       </form>
                     ) : <span className="flex-1 text-sm">{zn.name}</span>}
-                    <span className="text-xs text-ink-muted num w-[72px] text-right">{n} {n === 1 ? "product" : "products"}</span>
+                    <span className="text-xs text-ink-muted num w-[104px] shrink-0 whitespace-nowrap text-right">{n} {n === 1 ? "product" : "products"}</span>
+                    {/* The arrows and Remove show on the line under the pointer or in use; on a touch screen they always show. */}
+                    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100" data-area-tools>
                     {z_.canEdit && !readOnly && (
                       <>
                         <form action={moveZone}><input type="hidden" name="projectId" value={p.id} /><input type="hidden" name="zoneId" value={zn.id} /><input type="hidden" name="dir" value="up" />
-                          <button className="btn-quiet px-2" disabled={i === 0} aria-label="Move up">↑</button></form>
+                          <button className="btn-quiet px-2" disabled={i === 0} aria-label="Move up"><IconUp /></button></form>
                         <form action={moveZone}><input type="hidden" name="projectId" value={p.id} /><input type="hidden" name="zoneId" value={zn.id} /><input type="hidden" name="dir" value="down" />
-                          <button className="btn-quiet px-2" disabled={i === zones.length - 1} aria-label="Move down">↓</button></form>
+                          <button className="btn-quiet px-2" disabled={i === zones.length - 1} aria-label="Move down"><IconDown /></button></form>
                       </>
                     )}
                     {z_.canDelete && !readOnly && (
                       <form action={deleteZone}><input type="hidden" name="projectId" value={p.id} /><input type="hidden" name="zoneId" value={zn.id} />
                         <button className="btn-quiet btn-danger" disabled={n > 0} title={n > 0 ? "Only empty areas can be removed" : undefined}>Remove</button></form>
                     )}
+                    </div>
                   </li>
                 );
               })}

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { IconBack } from "@/components/icons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -64,10 +65,10 @@ export default async function AlternativesIndex({ params, searchParams }: {
   const error = q.error ? ERR[q.error] ?? "That search couldn't start. Try again." : undefined;
 
   return (
-    <div className="max-w-[1180px] space-y-6">
+    <div className="max-w-[1180px] mx-auto space-y-6">
       <ProjectHeader p={data.p} current="board" />
       {error && <p className="notice" role="alert" data-flash="error">{error}</p>}
-      {back && <p><Link href={back} className="text-xs text-ink-muted hover:text-ink">← Back</Link></p>}
+      {back && <p><Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Back</Link></p>}
       <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
         <div className="p-5 border-b border-hairline">
           <h2 className="section-title">Alternatives searches</h2>

@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { IconClose } from "@/components/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "@/lib/board-geometry";
 import { clientPrice, formatMoney } from "@/lib/money";
@@ -105,7 +106,7 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, right
           </span>
         )}
         <span className="w-px h-5 bg-[var(--border-strong)] mx-1" aria-hidden />
-        <button type="button" className="tile-btn" aria-label="Clear the selection" data-act="clear" onClick={onClear}>×</button>
+        <button type="button" className="tile-btn" aria-label="Clear the selection" data-act="clear" onClick={onClear}><IconClose /></button>
         {/* The checkout shows only for ticked products, never by itself (founder, 24 Dec 2026). */}
         {ready.length > 0 && <button type="button" className="btn-primary ml-1" data-checkout-open disabled={!!busy} onClick={() => setPaying(true)}>Proceed to checkout</button>}
       </div>
@@ -266,7 +267,7 @@ export function ShowDialog({ projectId, chosen, suggested, onClose, onMade, onFu
         <h2 className="font-display text-[22px] leading-tight" data-show-made>The link is ready</h2>
         <p className="mt-1 text-[13px] text-ink-secondary">
           Send it to your client the way you usually do. They see {plural(made.shown)} in your studio&apos;s look and answer each one with a tap or a note.
-          Every answer comes back to the product as a flag, and nothing moves until you decide.
+          Every answer shows on the product in your list, and nothing moves until you decide.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <code data-show-url className="flex-1 min-w-[260px] font-mono text-[13px] rounded-[10px] bg-subtle border border-hairline px-3 py-2 break-all select-all">{made.url}</code>

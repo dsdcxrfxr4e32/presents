@@ -24,7 +24,7 @@ export const NOTIFICATION_EVENTS: Array<{ module: NotifyModule; key: string; lab
   { module: "presentations", key: "presentation.client_commented", label: "A client leaves a note" },
   { module: "presentations", key: "presentation.submitted", label: "A client sends their answers" },
   { module: "quotes", key: "quote.arrived", label: "A supplier sends a quote" },
-  { module: "quotes", key: "quote.price_changed", label: "A newer quote changes a price on the BOQ" },
+  { module: "quotes", key: "quote.price_changed", label: "A newer quote changes a price on the final list" },
   { module: "boq", key: "boq.promoted_final", label: "A BOQ becomes final" },
   { module: "tracking", key: "tracking.item_shipped", label: "A product ships" },
 ];

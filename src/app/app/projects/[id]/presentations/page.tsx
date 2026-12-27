@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconBack } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -10,7 +11,7 @@ import { ProjectTabs } from "@/components/project-tabs";
 import { STATUS_LABEL, STATUS_PILL } from "@/lib/projects";
 import { StateLine, StatePill } from "./state";
 
-export const metadata = { title: "Presentations · presents.design" };
+export const metadata = { title: "Client links · presents.design" };
 
 /** The project's presentations, newest first (spec 4.7, 6.7). */
 export default async function PresentationsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -48,9 +49,9 @@ export default async function PresentationsPage({ params }: { params: Promise<{ 
   const tally = (pid: string, d: string) => decisions.filter((x) => x.pid === pid && (d === "all" || x.decision === d)).reduce((a, x) => a + x.n, 0);
 
   return (
-    <div className="max-w-[1040px] space-y-6">
+    <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
-        <Link href={`/app?tab=${p.status}`} className="text-xs text-ink-muted hover:text-ink">← Projects</Link>
+        <Link href={`/app?tab=${p.status}`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Projects</Link>
         <div className="mt-2 flex items-start gap-4">
           <div className="flex-1 min-w-0">
             <p className="font-mono text-xs text-ink-muted mb-1.5">{p.code}</p>
@@ -68,14 +69,14 @@ export default async function PresentationsPage({ params }: { params: Promise<{ 
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
           <div className="p-5 border-b border-hairline flex items-center gap-4">
             <div className="flex-1">
-              <h2 className="section-title">Presentations</h2>
+              <h2 className="section-title">Client links</h2>
               <p className="text-xs text-ink-muted mt-0.5">Each one is a private link where your client approves, declines and comments on the products you chose.</p>
             </div>
-            {canCreate && <Link href={`/app/projects/${p.id}/presentations/new`} className="btn-primary">New presentation</Link>}
+            {canCreate && <Link href={`/app/projects/${p.id}/presentations/new`} className="btn-primary">New client link</Link>}
           </div>
           {list.length === 0 ? (
             <p className="p-5 text-sm text-ink-secondary">
-              No presentations yet.{canCreate ? " Choose products from this project and send your client a link to answer from any phone or computer." : ""}
+              No client links yet.{canCreate ? " Choose products from this project and send your client a link to answer from any phone or computer." : ""}
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border-hairline)]">

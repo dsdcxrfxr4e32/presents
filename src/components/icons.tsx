@@ -1,0 +1,18 @@
+/**
+ * Small line icons, drawn in the colour and at the size of the text around them, in place of typed symbols such as
+ * a pencil or an arrow, which every computer draws in its own way (founder, 27 Dec 2026).
+ */
+type P = { className?: string; size?: string | number };
+const Svg = ({ className, size = "1em", children }: P & { children: React.ReactNode }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className} style={{ display: "inline-block", verticalAlign: "-0.125em", flex: "none" }}>
+    {children}
+  </svg>
+);
+
+export const IconPencil = (p: P) => <Svg {...p}><path d="M10.6 2.9l2.5 2.5M2.75 13.25l.6-3.1 7.9-7.9a1.1 1.1 0 0 1 1.6 0l.9.9a1.1 1.1 0 0 1 0 1.6l-7.9 7.9z" /></Svg>;
+export const IconOut = (p: P) => <Svg {...p}><path d="M5 11L11 5M6 5h5v5" /></Svg>;
+export const IconBack = (p: P) => <Svg {...p}><path d="M13 8H3M7 4L3 8l4 4" /></Svg>;
+export const IconClose = (p: P) => <Svg {...p}><path d="M4 4l8 8M12 4l-8 8" /></Svg>;
+export const IconUp = (p: P) => <Svg {...p}><path d="M8 13V3M4 7l4-4 4 4" /></Svg>;
+export const IconDown = (p: P) => <Svg {...p}><path d="M8 3v10M4 9l4 4 4-4" /></Svg>;

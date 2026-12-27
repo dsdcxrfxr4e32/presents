@@ -6,6 +6,8 @@ import { Notice } from "@/components/auth-card";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { inviteUser, updatePermissions, revokeUser, transferAdmin } from "./actions";
 
+export const metadata = { title: "Team · presents.design" };
+
 const MSG: Record<string, string> = {
   invite: "Enter a name and a valid email.",
   taken: "That email already belongs to a studio. Each person signs in to one studio only.",
@@ -28,7 +30,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const nameOf = (uid: string) => users.find((u) => u.id === uid)?.fullName ?? "Unknown";
 
   return (
-    <div className="max-w-[1040px] space-y-8">
+    <div className="max-w-[1040px] mx-auto space-y-8">
       <div>
         <h1 className="page-title">Settings</h1>
         <p className="text-sm text-ink-secondary mt-1">Everyone signs in with their own work email, on one computer at a time.</p>

@@ -4,6 +4,8 @@ import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
 import { CaptureFlow } from "./capture-flow";
 
+export const metadata = { title: "New product · presents.design" };
+
 type SP = Promise<{ project?: string }>;
 
 export default async function NewProductPage({ searchParams }: { searchParams: SP }) {

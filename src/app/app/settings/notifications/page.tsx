@@ -18,7 +18,7 @@ export default async function NotificationSettingsPage({ searchParams }: { searc
   const modules = [...new Set(NOTIFICATION_EVENTS.map((e) => e.module))];
 
   return (
-    <div className="max-w-[1040px] space-y-8">
+    <div className="max-w-[1040px] mx-auto space-y-8">
       <div>
         <h1 className="page-title">Settings</h1>
         <p className="text-sm text-ink-secondary mt-1">Choose what your team hears about, in the app and by email.</p>
@@ -30,7 +30,7 @@ export default async function NotificationSettingsPage({ searchParams }: { searc
         <div className="p-6 pb-4">
           <h2 className="text-sm font-semibold">Who hears about what</h2>
           <p className="text-sm text-ink-secondary mt-1 max-w-[640px]">
-            Each event goes to the project&apos;s team and to whoever sent the presentation or request it concerns. Nobody is
+            Each event goes to the project&apos;s team and to whoever sent the client link or request it concerns. Nobody is
             told about a change they made themselves. Email goes to the address each person signs in with.
           </p>
         </div>

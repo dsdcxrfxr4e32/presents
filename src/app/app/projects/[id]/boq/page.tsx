@@ -17,7 +17,7 @@ import { addLineNote, keepPrice, removeLine, saveLine, startDraft, usePendingPri
 import { ExportLink } from "@/components/export-link";
 import { Submit } from "@/components/submit";
 
-export const metadata = { title: "BOQ · presents.design" };
+export const metadata = { title: "Final list · presents.design" };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const amount = (v: string) => new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v));
@@ -33,16 +33,16 @@ const OK: Record<string, (q: Record<string, string | undefined>) => string> = {
   unchanged: () => "Nothing to change.",
   price_used: () => "The line now uses the newer quote's price.",
   price_kept: () => "The line keeps its price.",
-  removed: () => "The line came off the BOQ. The product stays in the project.",
+  removed: () => "The line came off the final list. The product stays in the project.",
   noted: () => "Note added.",
   replaced: () => "Product replaced. The old one is in the project archive.",
-  promoted: (q) => `Version ${q.v} is final.${Number(q.closed) > 0 ? ` ${plural(Number(q.closed), "open presentation link", "open presentation links")} closed.` : ""}`,
+  promoted: (q) => `Version ${q.v} is final.${Number(q.closed) > 0 ? ` ${plural(Number(q.closed), "open client link", "open client links")} closed.` : ""}`,
 };
 
 const ERROR: Record<string, string> = {
   permission: "You don't have permission to do that. Ask your admin.",
-  archived: "This project is archived, so its BOQ can't change.",
-  missing: "That BOQ no longer exists.",
+  archived: "This project is archived, so its final list can't change.",
+  missing: "That final list no longer exists.",
   not_draft: "Only the draft can change. Use Make changes to open a new version.",
   line_missing: "That line is no longer on the draft.",
   quantity: "Type a quantity above zero, with up to two decimals.",
@@ -53,8 +53,8 @@ const ERROR: Record<string, string> = {
   note_empty: "Write the note first.",
   note_long: "Keep a note under 2,000 characters.",
   none_chosen: "Choose at least one product.",
-  already_on: "That product is already on the BOQ.",
-  project_locked: "Make the project active before promoting the BOQ.",
+  already_on: "That product is already on the final list.",
+  project_locked: "Make the project active before promoting the final list.",
   empty: "Add at least one line before promoting.",
   stale: "The draft changed while you were looking. Check it again, then promote.",
 };
@@ -116,22 +116,22 @@ export default async function BoqPage({ params, searchParams }: {
   const draftExists = versions.some((v) => v.status === "draft");
 
   return (
-    <div className="max-w-[1280px] space-y-6">
+    <div className="max-w-[1280px] mx-auto space-y-6">
       <ProjectHeader p={p} current="boq" />
 
       {ok && <p className="notice notice-ok" role="status" data-flash="ok">{ok}</p>}
       {error && <p className="notice" role="alert" data-flash="error">{error}</p>}
 
       {!perms.boq.canView ? (
-        <p className="text-sm text-ink-secondary">Your admin hasn&apos;t given you access to the BOQ.</p>
+        <p className="text-sm text-ink-secondary">Your admin hasn&apos;t given you access to the final list.</p>
       ) : !boq ? (
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-8 text-center" data-boq-empty>
-          <h2 className="section-title">No BOQ yet</h2>
+          <h2 className="section-title">No final list yet</h2>
           <p className="text-sm text-ink-secondary mt-2 max-w-[520px] mx-auto">
-            Products the client approves in a presentation go onto the draft BOQ by themselves. You can also add products by hand.
+            Products the client approves in a client link go onto the draft final list by themselves. You can also add products by hand.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {perms.presentations.canView && <Link href={`/app/projects/${p.id}/presentations`} className="btn-quiet border border-hairline">Go to presentations</Link>}
+            {perms.presentations.canView && <Link href={`/app/projects/${p.id}/presentations`} className="btn-quiet border border-hairline">Go to client links</Link>}
             {perms.boq.canCreate && !archived && <Link href={`/app/projects/${p.id}/boq/add`} className="btn-primary">Add products</Link>}
           </div>
         </section>
@@ -159,9 +159,9 @@ export default async function BoqPage({ params, searchParams }: {
                 {editable && perms.boq.canApprove && (
                   p.status === "active" && lines.length > 0
                     ? <Link href={`/app/projects/${p.id}/boq/promote`} className="btn-primary" data-promote>Promote to final</Link>
-                    : <span className="text-xs text-ink-muted max-w-[220px]">{p.status !== "active" ? "Make the project active to promote the BOQ." : "Add a line to promote the BOQ."}</span>
+                    : <span className="text-xs text-ink-muted max-w-[220px]">{p.status !== "active" ? "Make the project active to promote the final list." : "Add a line to promote the final list."}</span>
                 )}
-                {!isCurrent && current && <Link href={`/app/projects/${p.id}/boq`} className="btn-quiet">Back to the current BOQ</Link>}
+                {!isCurrent && current && <Link href={`/app/projects/${p.id}/boq`} className="btn-quiet">Back to the current final list</Link>}
               </div>
             </div>
 
@@ -308,7 +308,7 @@ export default async function BoqPage({ params, searchParams }: {
                               )}
                               {editable && perms.boq.canDelete && (
                                 <form action={removeLine.bind(null, p.id, l.id)} className="ml-auto">
-                                  <Submit busy="Removing…" className="btn-quiet btn-danger">Remove from BOQ</Submit>
+                                  <Submit busy="Removing…" className="btn-quiet btn-danger">Remove from the final list</Submit>
                                 </form>
                               )}
                             </div>

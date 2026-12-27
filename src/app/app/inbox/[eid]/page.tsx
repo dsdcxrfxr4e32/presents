@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconBack } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { alias } from "drizzle-orm/pg-core";
 import { desc, eq } from "drizzle-orm";
@@ -72,10 +73,10 @@ export default async function ReplyPage({ params, searchParams }: { params: Prom
   const flash = sp.error ? ERR[sp.error] ?? READ_ERROR_TEXT[errorCode(sp.error) ?? "failed"] : undefined;
 
   return (
-    <div className="max-w-[1040px] space-y-6">
+    <div className="max-w-[1040px] mx-auto space-y-6">
       {state === "reading" && <AutoRefresh />}
       <div>
-        <Link href="/app/inbox" className="text-xs text-ink-muted hover:text-ink">← Inbox Triage</Link>
+        <Link href="/app/inbox" className="text-xs text-ink-muted hover:text-ink"><IconBack /> Inbox Triage</Link>
         <div className="flex items-start gap-4 mt-3">
           <div className="flex-1 min-w-0">
             <h1 className="page-title break-words">{m.subject}</h1>

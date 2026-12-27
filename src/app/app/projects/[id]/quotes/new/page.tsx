@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconBack } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -41,9 +42,9 @@ export default async function NewRfqPage({ params, searchParams }: { params: Pro
     : p.status === "completed" ? "This project is completed, so it can't send quote requests." : null;
 
   return (
-    <div className="max-w-[1040px] space-y-6">
+    <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
-        <Link href={back} className="text-xs text-ink-muted hover:text-ink">← Quotes</Link>
+        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotes</Link>
         <p className="font-mono text-xs text-ink-muted mt-3 mb-1.5">{p.code}</p>
         <h1 className="page-title">Request quotes</h1>
         <p className="text-sm text-ink-secondary mt-1.5">{p.name}</p>

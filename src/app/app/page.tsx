@@ -5,6 +5,8 @@ import { requireSession } from "@/lib/session";
 import { STATUS_LABEL, STATUS_PILL, UNNAMED_PROJECT, type ProjectStatus } from "@/lib/projects";
 import { FirstDrop } from "./first-drop";
 
+export const metadata = { title: "Projects · presents.design" };
+
 const TABS: Array<ProjectStatus | "mine"> = ["active", "upcoming", "completed", "mine"];
 
 export default async function ProjectsHome({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
@@ -31,11 +33,11 @@ export default async function ProjectsHome({ searchParams }: { searchParams: Pro
   if (total === 0) return <FirstDrop />;
 
   return (
-    <div className="max-w-[1040px]">
+    <div className="max-w-[1040px] mx-auto">
       <div className="flex items-end justify-between">
         <div>
           <h1 className="page-title">Projects</h1>
-          <p className="text-sm text-ink-secondary mt-1">Every product, quote and presentation lives inside a project.</p>
+          <p className="text-sm text-ink-secondary mt-1">Every product, quote and client link lives inside a project.</p>
         </div>
         <Link href="/app/projects/new" className="btn-primary">New project</Link>
       </div>

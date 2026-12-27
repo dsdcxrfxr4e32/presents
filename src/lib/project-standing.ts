@@ -81,7 +81,7 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
       }
     }
     if (!rows.length && products && open && perms.presentations.canCreate) {
-      steps.push({ rank: 40, text: "Nothing has gone to the client yet. Choose the products to present, with their prices.", href: `${base}/presentations/new`, action: "New presentation" });
+      steps.push({ rank: 40, text: "Nothing has gone to the client yet. Choose the products to present, with their prices.", href: `${base}/presentations/new`, action: "New client link" });
     }
   }
 
@@ -97,26 +97,26 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
     stages.push({
       key: "quotes", label: "Suppliers", href: `${base}/quotes`,
       headline: toReview ? `${n(toReview, "quote", "quotes")} to review` : waiting ? `Waiting on ${n(waiting, "supplier", "suppliers")}` : confirmed ? `${n(confirmed, "quote", "quotes")} confirmed` : "No quotes yet",
-      detail: toReview ? "Check and confirm them to set the prices" : unquoted ? `${n(unquoted, "BOQ line has", "BOQ lines have")} no supplier quote` : confirmed ? "Prices on the products come from them" : "Ask suppliers for prices and lead times",
+      detail: toReview ? "Check and confirm them to set the prices" : unquoted ? `${n(unquoted, "Final list line has", "Final list lines have")} no supplier quote` : confirmed ? "Prices on the products come from them" : "Ask suppliers for prices and lead times",
       tone: toReview ? "act" : waiting ? "waiting" : confirmed && !unquoted ? "done" : "quiet",
     });
     if (toReview) steps.push({ rank: 20, text: `${n(toReview, "quote is", "quotes are")} waiting for your review. Confirming puts the prices on the products.`, href: `${base}/quotes`, action: "Review quotes" });
     if (unquoted && !waiting && !toReview && p.status === "active" && perms.rfq.canCreate) {
-      steps.push({ rank: 50, text: `${n(unquoted, "product on the BOQ has", "products on the BOQ have")} no supplier quote yet.`, href: `${base}/quotes/new`, action: "Request quotes" });
+      steps.push({ rank: 50, text: `${n(unquoted, "product on the final list has", "products on the final list have")} no supplier quote yet.`, href: `${base}/quotes/new`, action: "Request quotes" });
     }
   }
 
   if (perms.boq.canView) {
     const flagged = boqLines.filter((l) => l.flag).length;
     stages.push({
-      key: "boq", label: "BOQ", href: `${base}/boq`,
+      key: "boq", label: "Final list", href: `${base}/boq`,
       headline: !boq ? "Not started" : `Version ${boq.versionNumber}, ${boq.status === "draft" ? "draft" : "final"}`,
       detail: !boq ? "Fills as you mark products ready to order" : flagged ? `${n(flagged, "price", "prices")} to check` : n(boqLines.length, "line", "lines"),
       tone: !boq ? "quiet" : flagged ? "act" : boq.status === "final" ? "done" : "waiting",
     });
-    if (flagged) steps.push({ rank: 30, text: `A newer quote changed ${n(flagged, "price", "prices")} on the BOQ. Choose which price each line keeps.`, href: `${base}/boq`, action: "Open the BOQ" });
+    if (flagged) steps.push({ rank: 30, text: `A newer quote changed ${n(flagged, "price", "prices")} on the final list. Choose which price each line keeps.`, href: `${base}/boq`, action: "Open the final list" });
     if (boq?.status === "draft" && boqLines.length && !flagged && p.status === "active" && perms.boq.canApprove) {
-      steps.push({ rank: 60, text: "When the draft BOQ is right, promote it to final. That closes the open client links.", href: `${base}/boq`, action: "Open the BOQ" });
+      steps.push({ rank: 60, text: "When the draft final list is right, promote it to final. That closes the open client links.", href: `${base}/boq`, action: "Open the final list" });
     }
   }
 

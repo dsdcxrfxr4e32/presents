@@ -23,7 +23,8 @@
 
   --ink-primary: light-dark(#2D251F, #F1EAE1);
   --ink-secondary: light-dark(#6A5E54, #B8AC9F);
-  --ink-muted: light-dark(#9C9187, #86796D);
+  /* Small grey text. Darkened on 27 Dec 2026 (founder): the old #9C9187 was under the 4.5 reading contrast on every background. */
+  --ink-muted: light-dark(#6F6459, #9A8D80);
   /* Text on an ink-coloured chip or badge. */
   --ink-inverse: light-dark(#FFFFFF, #1E1915);
 
@@ -59,7 +60,7 @@
   --color-ink-inverse: var(--ink-inverse);
   --shadow-card: var(--shadow-card);
   --shadow-lift: var(--shadow-lift);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-ui);
   --font-mono: var(--font-geist-mono);
   --font-serif: var(--font-display), var(--font-display-greek), Georgia, serif;
   --color-matte: var(--bg-matte);
@@ -68,7 +69,7 @@
 html, body {
   background: var(--bg-canvas);
   color: var(--ink-primary);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -79,7 +80,7 @@ html, body {
 .pill {
   display: inline-flex; align-items: center; gap: 6px;
   height: 22px; padding: 0 8px; border-radius: 999px;
-  font-size: 12px; font-weight: 500;
+  font-size: max(12px, var(--floor, 0px)); font-weight: 500;
   background: var(--pill-neutral-bg); color: var(--pill-neutral-ink);
 }
 .pill::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
@@ -109,11 +110,37 @@ html, body {
 }
 .list-table td .pill::before, .list-table td .pill > [aria-hidden], .list-table td [data-ready] > [aria-hidden] { display: none; }
 
+/*
+ * The tick box and the Product column stay at the left while the other columns scroll sideways (founder, 27 Dec 2026),
+ * so a line scrolled to its prices still says which product it is. Only where the window has room for both.
+ */
+@media (min-width: 1024px) {
+  .list-table [data-stick] { position: sticky; left: 0; }
+  .list-table[data-stick-choose] [data-stick="choose"] { width: 40px; min-width: 40px; max-width: 40px; box-sizing: border-box; }
+  .list-table[data-stick-choose] [data-stick="product"] { left: 40px; }
+  .list-table td[data-stick] { z-index: 5; background: var(--bg-surface); }
+  .list-table tr:hover > td[data-stick] { z-index: 6; background: color-mix(in srgb, var(--bg-hover) 60%, var(--bg-surface)); }
+  .list-table tr:focus-within > td[data-stick] { z-index: 7; }
+  .list-table tr[data-chosen] > td[data-stick] { background: var(--bg-hover); }
+  .list-table th[data-stick] { z-index: 30; }
+  .list-table [data-stick="product"] { box-shadow: inset -1px 0 0 var(--border-hairline); }
+  .list-table th[data-stick="product"] { box-shadow: inset -1px 0 0 var(--border-hairline), inset 0 -1px 0 var(--border-hairline); }
+}
+
 /* The studio's pages on a computer at 82.5% of their written size: three quarters (founder, 24 Dec 2026), then 10% larger (26 Dec 2026). See src/lib/ui-scale.ts. */
 .app-scale { --bar: 56px; }
 @media (min-width: 768px) { .app-scale { --ui: 0.825; --bar: 72px; zoom: var(--ui); } }
 
-/* Tactile primary button (spec 6.3). */
+/*
+ * No letter under 12 pixels on screen in the studio's pages (founder, 27 Dec 2026). The pages are drawn at 82.5%, so a
+ * written 11 or 12 came out at 9 or 10. --floor is the written size that makes 12 on screen; small text classes take it.
+ */
+@media (min-width: 768px) {
+  .app-scale { --floor: calc(12px / var(--ui)); }
+  .app-scale :is(.text-xs, .text-sm, .text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\], .text-\[12px\], .text-\[12\.5px\], .text-\[13px\], .text-\[13\.5px\], .text-\[14px\]) { font-size: var(--floor); }
+}
+
+/* Tactile primary button (spec 6.3), in the logo's navy (founder, 27 Dec 2026, over the brown-black it was). */
 .btn-primary {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center;
@@ -124,19 +151,19 @@ html, body {
   color: light-dark(#FFFFFF, #211A15);
   font-weight: 500;
   /* In dark mode the button turns to bone with espresso text, so it still reads as the main action. */
-  background: linear-gradient(180deg, light-dark(#43382F, #F4EEE5) 0%, light-dark(#2A221C, #D8CEC0) 100%);
+  background: linear-gradient(180deg, light-dark(#2B3560, #F4EEE5) 0%, light-dark(#1C2340, #D8CEC0) 100%);
   box-shadow:
     inset 0 1px 0.5px light-dark(rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.7)),
     inset 0 -1.5px 1px light-dark(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.22)),
     0 1px 2px light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.4)),
-    0 6px 16px -4px light-dark(rgba(45, 37, 31, 0.30), rgba(0, 0, 0, 0.5));
+    0 6px 16px -4px light-dark(rgba(28, 35, 64, 0.30), rgba(0, 0, 0, 0.5));
   transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
               box-shadow 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.btn-primary:hover { background: linear-gradient(180deg, light-dark(#4B3F35, #F8F3EC) 0%, light-dark(#30271F, #E0D7CA) 100%); }
+.btn-primary:hover { background: linear-gradient(180deg, light-dark(#333E6E, #F8F3EC) 0%, light-dark(#222A4C, #E0D7CA) 100%); }
 .btn-primary:active {
   transform: translateY(0.5px) scale(0.99);
-  background: linear-gradient(180deg, light-dark(#241D18, #D2C8BA) 0%, light-dark(#352C25, #E6DDD0) 100%);
+  background: linear-gradient(180deg, light-dark(#161C34, #D2C8BA) 0%, light-dark(#232B4E, #E6DDD0) 100%);
   box-shadow:
     inset 0 2px 4px light-dark(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.25)),
     inset 0 -1px 0 rgba(255, 255, 255, 0.10),
@@ -148,24 +175,33 @@ html, body {
 }
 
 /* Form controls */
-.field-label { display: block; font-size: 12px; font-weight: 500; color: var(--ink-secondary); margin-bottom: 6px; }
+.field-label { display: block; font-size: max(12px, var(--floor, 0px)); font-weight: 500; color: var(--ink-secondary); margin-bottom: 6px; }
 .input {
   width: 100%; height: 40px; padding: 0 12px; border-radius: 10px;
   background: var(--bg-surface); color: var(--ink-primary);
-  border: 1px solid var(--border-strong); font-size: 14px;
+  border: 1px solid var(--border-strong); font-size: max(14px, var(--floor, 0px));
   transition: border-color 120ms, box-shadow 120ms;
 }
-.input:focus { outline: none; border-color: var(--ink-secondary); box-shadow: 0 0 0 3px var(--focus-ring); }
+.input:focus { border-color: var(--ink-secondary); }
+
+/* One mark for the field or button in use (founder, 27 Dec 2026): a navy outline, for the keyboard and for any field being typed in. */
+:focus-visible { outline: 2px solid light-dark(#1C2340, #DCE3E6); outline-offset: 2px; }
 textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
+/* On a phone, where a client answers and a designer signs in, nothing to tap is under 48px and no field makes the phone zoom (founder, 27 Dec 2026). */
+@media (max-width: 767px) {
+  .touch-lg input.input { height: 48px; font-size: 16px; }
+  .touch-lg textarea.input { font-size: 16px; }
+  .touch-lg :is(.btn-primary, .btn-quiet, .btn-brand) { min-height: 48px; font-size: 16px; }
+}
 .btn-quiet {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 500;
+  min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: max(13px, var(--floor, 0px)); font-weight: 500;
   background: var(--bg-surface); color: var(--ink-primary); border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-card);
 }
 .btn-quiet:hover { background: var(--bg-hover); }
 .btn-danger { color: var(--pill-red-ink); }
-.notice { border-radius: 10px; padding: 10px 12px; font-size: 13px; background: var(--pill-red-bg); color: var(--pill-red-ink); }
+.notice { border-radius: 10px; padding: 10px 12px; font-size: max(13px, var(--floor, 0px)); background: var(--pill-red-bg); color: var(--pill-red-ink); }
 .notice-ok { background: var(--pill-green-bg); color: var(--pill-green-ink); }
 
 /* Disabled controls */
@@ -180,12 +216,12 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
 }
 .page-title { font-size: 34px; line-height: 1.08; font-weight: 500; letter-spacing: -0.005em; color: var(--ink-primary); }
 .section-title { font-size: 22px; line-height: 1.2; font-weight: 500; color: var(--ink-primary); }
-.eyebrow { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-muted); }
+.eyebrow { font-size: max(11px, var(--floor, 0px)); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-muted); }
 .pill-neutral { background: var(--pill-neutral-bg); color: var(--pill-neutral-ink); }
 /* An area a product was in before it left the project or went to the office archive (OD-03): grey and read-only. */
 .area-label {
   display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px;
-  font-size: 12px; color: var(--ink-secondary); border: 1px dashed var(--border-strong);
+  font-size: max(12px, var(--floor, 0px)); color: var(--ink-secondary); border: 1px dashed var(--border-strong);
 }
 
 /* Indeterminate progress bar for the card filler. */
