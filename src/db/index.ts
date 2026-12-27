@@ -23,7 +23,12 @@ function conn(): DB {
   if (!db) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set");
-    db = drizzle(new Pool({ connectionString: url }), { schema });
+    const pool = new Pool({ connectionString: url });
+    // Neon closes a connection that sits idle. Without a listener that close is an uncaught error and the whole
+    // function restarts (seen live on 27 Dec 2026), which makes the next save wait for a cold start. The pool
+    // drops the dead connection by itself and opens a new one on the next query.
+    pool.on("error", (e: unknown) => console.warn("[db] idle connection closed", e instanceof Error ? e.message : ""));
+    db = drizzle(pool, { schema });
   }
   return db;
 }
