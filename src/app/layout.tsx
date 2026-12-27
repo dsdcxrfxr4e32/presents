@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { GeistMono } from "geist/font/mono";
-import { displayGreek, displaySerif, logoSerif } from "./fonts";
+import { displayGreek, displaySerif, logoSerif, nameSerif, nameSerifGreek } from "./fonts";
 import "./globals.css";
 
 /** The everyday font. Inter carries Greek, which Geist did not, so Greek looks the same on every computer (founder, 27 Dec 2026). */
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${ui.variable} ${GeistMono.variable} ${displaySerif.variable} ${displayGreek.variable} ${logoSerif.variable}`}>
+    <html lang="en" className={`${ui.variable} ${GeistMono.variable} ${displaySerif.variable} ${displayGreek.variable} ${nameSerif.variable} ${nameSerifGreek.variable} ${logoSerif.variable}`}>
       <body>{children}</body>
     </html>
   );

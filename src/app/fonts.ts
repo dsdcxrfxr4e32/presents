@@ -29,3 +29,25 @@ export const logoSerif = localFont({
   display: "swap",
   adjustFontFallback: false,
 });
+
+/** One serif that has Latin and Greek alike, for product and area names (founder's pick of three, 27 Dec 2026: Greek letters looked heavier and larger beside the Latin ones). Set at 90% so it sits at the heading font's height. SIL OFL. */
+export const nameSerif = localFont({
+  src: [
+    { path: "./fonts/eb-garamond-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/eb-garamond-latin-500-normal.woff2", weight: "500", style: "normal" },
+  ],
+  variable: "--font-name",
+  display: "swap",
+  adjustFontFallback: false,
+  declarations: [{ prop: "size-adjust", value: "90%" }],
+});
+export const nameSerifGreek = localFont({
+  src: [
+    { path: "./fonts/eb-garamond-greek-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/eb-garamond-greek-500-normal.woff2", weight: "500", style: "normal" },
+  ],
+  variable: "--font-name-greek",
+  display: "swap",
+  adjustFontFallback: false,
+  declarations: [{ prop: "size-adjust", value: "90%" }],
+});

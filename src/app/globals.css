@@ -212,6 +212,8 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
 .input:disabled { background: var(--bg-subtle); color: var(--ink-secondary); }
 
 /* Editorial type: serif display for titles and product names, sans for everything else. */
+/* Product and area names: one serif with Latin and Greek (founder, 27 Dec 2026). */
+.font-name, .page-title.font-name { font-family: var(--font-name), var(--font-name-greek), Georgia, serif; }
 .font-display, .page-title, .section-title {
   font-family: var(--font-display), var(--font-display-greek), Georgia, serif;
   font-feature-settings: "lnum" 1;

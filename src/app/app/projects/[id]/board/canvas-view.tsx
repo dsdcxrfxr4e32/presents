@@ -518,14 +518,14 @@ const FrameView = memo(function FrameView({
         style={{ height: HEADER_H - 8 }} onDoubleClick={() => canEdit && setRenaming(true)}>
         {renaming ? (
           <input data-no-gesture autoFocus defaultValue={frame.name} maxLength={120} aria-label="Area name"
-            className="input h-11 max-w-[360px] font-display text-[28px]"
+            className="input h-11 max-w-[360px] font-name text-[28px]"
             onBlur={(e) => { setRenaming(false); onRename(frame.id, e.currentTarget.value); }}
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
               if (e.key === "Escape") { e.currentTarget.value = frame.name; e.currentTarget.blur(); }
             }} />
         ) : (
-          <h2 className="font-display text-[32px] leading-none pb-[9px] border-b border-strong truncate max-w-[75%]" data-area-title title={canEdit ? "Click to rename. Drag to move." : undefined}>
+          <h2 className="font-name text-[32px] leading-none pb-[9px] border-b border-strong truncate max-w-[75%]" data-area-title title={canEdit ? "Click to rename. Drag to move." : undefined}>
             {frame.name}
           </h2>
         )}

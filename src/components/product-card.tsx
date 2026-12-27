@@ -38,7 +38,7 @@ export function ProductCard({ p, href, mark, tickRoom }: { p: ProductCardData; h
         {mark && <span className="absolute left-3 bottom-3 rounded-full bg-surface">{mark}</span>}
       </div>
       <div className="flex flex-1 flex-col px-2.5 pt-4 pb-2">
-        <h3 className="font-display text-[21px] leading-[1.15] line-clamp-2 min-h-[2.3em]">{p.title}</h3>
+        <h3 className="font-name text-[21px] leading-[1.15] line-clamp-2 min-h-[2.3em]">{p.title}</h3>
         <p className="mt-1 text-[13px] text-ink-secondary truncate">{p.brand ? <>by {p.brand}</> : <span className="text-ink-muted">Brand not set</span>}</p>
         <dl className="mt-4 pt-3 border-t border-hairline space-y-1.5 text-[13px]">
           {p.quantity != null && (

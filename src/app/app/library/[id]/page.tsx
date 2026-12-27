@@ -186,7 +186,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
 
         <section className="min-w-0">
           <p className="eyebrow">{data.group ?? "Product"}</p>
-          <h1 className="page-title mt-2">{card.title}</h1>
+          <h1 className="page-title font-name mt-2">{card.title}</h1>
           <p className="mt-1.5 text-[15px] text-ink-secondary">{card.brand ? <>by {card.brand}</> : <span className="text-ink-muted">Brand not set</span>}</p>
           {card.isAiAlternative && (FIND_ALTERNATIVES || data.alternativeOf) && (
             <p className="mt-2 text-[13px] text-ink-secondary" data-alternative-of>
