@@ -3,7 +3,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ProductCard, type ProductCardData } from "@/components/product-card";
 import { IconCheck } from "@/components/icons";
-import { addManyToProject, archiveMany, deleteMany } from "./choose-actions";
+import { addManyToProject, archiveMany, deleteMany, restoreMany } from "./choose-actions";
 
 /**
  * The Library's tiles, with a tick under the pointer (founder, 27 Dec 2026, his pick of three). Ticking one brings up a
@@ -21,7 +21,7 @@ export function ChooseGrid({ cards, archive, canArchive, canDelete, projects = [
   const [note, setNote] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const [picking, setPicking] = useState(false);
-  const can = canDelete || (canArchive && !archive) || projects.length > 0;
+  const can = canDelete || canArchive || projects.length > 0;
   const n = chosen.size;
 
   useEffect(() => {
@@ -51,12 +51,13 @@ export function ChooseGrid({ cards, archive, canArchive, canDelete, projects = [
     setLast(id);
   };
   const many = (k: number) => `${k} ${k === 1 ? "product" : "products"}`;
-  const run = (what: "archive" | "delete") => start(async () => {
-    const r = what === "archive" ? await archiveMany([...chosen]) : await deleteMany([...chosen]);
+  const run = (what: "archive" | "restore" | "delete") => start(async () => {
+    const r = what === "archive" ? await archiveMany([...chosen]) : what === "restore" ? await restoreMany([...chosen]) : await deleteMany([...chosen]);
     setAsking(false);
     if (!r.ok) { setNote(r.error); return; }
     setChosen(new Set());
     setNote(what === "archive" ? `${many(r.archived)} moved to the Library Archive.`
+      : what === "restore" ? `${many(r.archived)} moved back to the Library.`
       : [r.deleted ? `${many(r.deleted)} deleted.` : null,
         r.archived ? `${many(r.archived)} ${r.archived === 1 ? "is" : "are"} used in a project and ${archive ? "stay" : r.archived === 1 ? "was moved" : "were moved"} ${archive ? "in" : "to"} the Library Archive.` : null].filter(Boolean).join(" "));
     router.refresh();
@@ -125,6 +126,7 @@ export function ChooseGrid({ cards, archive, canArchive, canDelete, projects = [
                 </span>
               )}
               {canArchive && !archive && <button type="button" className={ghost} disabled={busy} onClick={() => run("archive")} data-choose-archive>Move to Library Archive</button>}
+              {canArchive && archive && <button type="button" className={ghost} disabled={busy} onClick={() => run("restore")} data-choose-restore>Move back to the Library</button>}
               {canDelete && <button type="button" className={ghost} disabled={busy} onClick={() => setAsking(true)} data-choose-delete>Delete</button>}
               <button type="button" className="h-9 px-2.5 text-[14px] opacity-75 hover:opacity-100" onClick={() => { setChosen(new Set()); setLast(null); }}>Clear</button>
             </>

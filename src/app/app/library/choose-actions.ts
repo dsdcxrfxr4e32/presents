@@ -40,6 +40,23 @@ export async function archiveMany(ids: string[]): Promise<ManyResult> {
   return { ok: true, deleted: 0, archived: moved };
 }
 
+/** "Move back to the Library" for products chosen in the Library Archive (founder, 27 Dec 2026). */
+export async function restoreMany(ids: string[]): Promise<ManyResult> {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.capture.canDelete) return { ok: false, error: "You can't move products out of the Library Archive." };
+  const d = IDS.safeParse(ids);
+  if (!d.success) return { ok: false, error: "Choose the products again." };
+  const moved = await withTenantContext(s.firm.id, async (tx) => {
+    const rows = await tx.update(c).set({ status: "active", archivedAt: null, archivedBy: null, updatedAt: new Date() })
+      .where(and(inArray(c.id, d.data), eq(c.status, "archived"))).returning({ id: c.id });
+    if (rows.length) await tx.insert(schema.cardActivityLogs).values(rows.map((r) => ({ ...logRow(s, r.id), eventType: "restored" as const })));
+    return rows.length;
+  });
+  revalidatePath("/app/library");
+  return { ok: true, deleted: 0, archived: moved };
+}
+
 export async function deleteMany(ids: string[]): Promise<ManyResult> {
   const s = await requireSession();
   if (s.user.role !== "admin") return { ok: false, error: "Only the studio's admin can delete products." };
