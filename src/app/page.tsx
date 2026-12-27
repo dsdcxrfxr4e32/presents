@@ -27,7 +27,7 @@ export default async function Home() {
         <div className="flex justify-center" style={{ color: LOGO_INK }}><Logo height={40} /></div>
         <h1 className="page-title mt-6 text-center">Interior designed for Interior Designers</h1>
         <p className="mt-3 font-display text-[21px] leading-snug text-ink-secondary text-center max-w-[560px] mx-auto">
-          From inspiration to presentation, from suppliers to clients, and everything that gets lost in between.
+          From inspiration to presentation, from suppliers to clients, and everything in between.
         </p>
 
         <div className={NEW_STUDIOS ? "mt-10 grid gap-5 md:grid-cols-2 items-start" : "mt-10 mx-auto max-w-[440px]"}>
@@ -67,7 +67,7 @@ function TwoHalves() {
         <div>
           <h1 className="font-display text-ink text-[44px] sm:text-[60px] xl:text-[76px] leading-[1.02] max-w-[620px]">Interior designed for Interior Designers</h1>
           <p className="mt-5 lg:mt-[26px] font-display text-[21px] sm:text-[27px] leading-[1.3] text-ink-secondary max-w-[540px]">
-            From inspiration to presentation, from suppliers to clients, and everything that gets lost in between.
+            From inspiration to presentation, from suppliers to clients, and everything in between.
           </p>
         </div>
         <div className="hidden lg:block"><Invitation /></div>

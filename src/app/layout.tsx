@@ -10,7 +10,7 @@ const ui = Inter({ subsets: ["latin", "latin-ext", "greek"], variable: "--font-u
 export const metadata: Metadata = {
   metadataBase: new URL(`https://${process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "presents.design"}`),
   title: "presents.design",
-  description: "Interior designed for Interior Designers. From inspiration to presentation, from suppliers to clients, and everything that gets lost in between.",
+  description: "Interior designed for Interior Designers. From inspiration to presentation, from suppliers to clients, and everything in between.",
   openGraph: { title: "presents.design", description: "Interior designed for Interior Designers.", siteName: "presents.design", type: "website" },
   twitter: { card: "summary_large_image" },
 };
