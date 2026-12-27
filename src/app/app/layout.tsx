@@ -17,7 +17,7 @@ import { SessionWatch } from "@/components/session-watch";
 import { Bell } from "./bell";
 import { Logo, LOGO_INK } from "@/components/logo";
 import { LATER_STEPS } from "@/lib/features";
-import { Shell, SideHide, SidePin, SideProjects, SideShow, TopLogo } from "./shell";
+import { Shell, SideHide, SidePin, SideTips, SideProjects, SideShow, TopLogo } from "./shell";
 
 /** How many projects the left panel lists before it points to the full page. */
 const SIDE_PROJECTS = 30;
@@ -46,7 +46,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
   }));
   const theme = await readTheme();
   const side = (
-      <aside className="hidden md:flex w-[336px] shrink-0 border-r border-hairline bg-surface flex-col md:sticky md:top-0 md:h-[calc(100vh/var(--ui,1))]" data-side>
+      <aside className="hidden md:flex w-[336px] shrink-0 border-r border-hairline bg-surface flex-col md:sticky md:top-0 md:z-40 md:h-[calc(100vh/var(--ui,1))]" data-side>
         <div className="h-[var(--bar)] shrink-0 pl-6 pr-4 flex items-center gap-2 border-b border-hairline">
           {/* The button and the logo stand exactly where the top bar shows them, so nothing moves when the panel opens. */}
           <SideHide />
@@ -72,6 +72,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
           )}
         </nav>
         <SideProjects projects={projects} more={Math.max(0, open - projects.length)} unnamed={UNNAMED_PROJECT} />
+        <SideTips />
         <div className="p-3 shrink-0 border-t border-hairline">
           <div className="mb-3 flex items-center gap-2.5 min-w-0" data-side-studio>
           {firm.logoBlobUrl ? (

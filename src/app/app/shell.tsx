@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { IconPin } from "@/components/icons";
+import { IconNext, IconPin } from "@/components/icons";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { SIDE_COOKIE } from "@/lib/side-cookie";
@@ -145,6 +145,60 @@ export function SideProjects({ projects, more, unnamed }: { projects: { id: stri
         {projects.length === 0 && <li className="px-3 py-2 text-[13px] text-ink-muted">Your projects will be listed here.</li>}
         {more > 0 && <li><Link href="/app" className="block rounded-[8px] px-3 py-[7px] text-[13px] text-ink-muted hover:bg-hover hover:text-ink" data-side-more>All projects (<span className="num">{projects.length + more}</span>)</Link></li>}
       </ul>
+    </div>
+  );
+}
+
+/** What the hand can do on the canvas, said once each. */
+const TIPS: { how: string; what: string }[] = [
+  { how: "Scroll or pinch", what: "zoom in and out" },
+  { how: "Drag the background", what: "move around" },
+  { how: "Click an empty spot", what: "add a product or an area" },
+  { how: "Drop or paste", what: "pictures and web links, anywhere" },
+  { how: "Drag an area by its title", what: "move it" },
+  { how: "Hold \u2325 or Alt as you drop", what: "put a product in a second area" },
+];
+
+/**
+ * The canvas tips (founder, 27 Dec 2026: "maybe remove and have a tips section somewhere on the left bar that auto hides";
+ * his pick of three): a line at the foot of the panel, above the studio's name, that opens a card beside the panel.
+ * The paragraph that stood at the bottom of the canvas is gone. Nothing shows until the line is pressed.
+ */
+export function SideTips() {
+  const { pinned, peek } = useContext(Side);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const shown = open && (pinned || peek);
+  useEffect(() => { if (!pinned && !peek) setOpen(false); }, [pinned, peek]);
+  useEffect(() => {
+    if (!shown) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const down = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("keydown", key);
+    document.addEventListener("pointerdown", down);
+    return () => { document.removeEventListener("keydown", key); document.removeEventListener("pointerdown", down); };
+  }, [shown]);
+  return (
+    <div ref={box} className="relative shrink-0 border-t border-hairline" data-side-tips>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={shown} data-side-tips-line
+        className={`flex w-full items-center px-5 py-3 text-left text-sm hover:bg-hover hover:text-ink ${shown ? "bg-hover text-ink" : "text-ink-secondary"}`}>
+        <span className="flex-1">Tips for the canvas</span>
+        <IconNext className="text-ink-muted" />
+      </button>
+      {shown && (
+        <div role="dialog" aria-label="Tips for the canvas" data-side-tips-card
+          className="absolute bottom-0 left-full z-10 ml-3 w-[520px] rounded-[16px] border border-hairline bg-surface px-5 pb-2 pt-4 shadow-lift">
+          <p className="font-display text-[24px] leading-tight text-ink">Tips for the canvas</p>
+          <dl className="mt-2">
+            {TIPS.map((t) => (
+              <div key={t.how} className="flex gap-3 border-t border-hairline py-2.5 text-sm">
+                <dt className="w-[220px] shrink-0 whitespace-nowrap font-medium text-ink">{t.how}</dt>
+                <dd className="whitespace-nowrap text-ink-muted">{t.what}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
     </div>
   );
 }
