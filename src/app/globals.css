@@ -104,6 +104,8 @@ html, body {
  * Nothing wraps and nothing hangs under a value (founder, 25 Dec 2026): days and the client's words stand in the notes column.
  */
 .list-table { --cell-h: 32px; --cell-w: 160px; }
+/* A compact list (founder, 27 Dec 2026): with small or no photos the lines stand close. */
+.list-table:is([data-photo="small"], [data-photo="none"]) tbody tr[data-link] > td { padding-top: 6px; padding-bottom: 6px; }
 .list-table td :is(.pill:not([data-check]), [data-ready], [data-who-choose]) {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none;
   width: var(--cell-w); height: var(--cell-h); padding: 0 8px; border-radius: 8px; font-size: 14px; text-align: center; white-space: nowrap;
