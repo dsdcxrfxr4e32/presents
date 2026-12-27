@@ -289,6 +289,10 @@ export const productCards = pgTable("product_cards", {
   status: cardStatus("status").notNull().default("active"),
   archivedAt: ts("archived_at"),
   archivedBy: userRef("archived_by"),
+  /** The last time this product left a project, written by the trigger `card_left_project` on `project_links` (founder, 27 Dec 2026: products unused for two months). */
+  offProjectAt: ts("off_project_at"),
+  /** When the admin last pressed "Keep" in the Library's unused tab; the product is not offered again for two months. */
+  keptAt: ts("kept_at"),
   searchVector: tsvector("search_vector").generatedAlwaysAs(sql`to_tsvector('simple',
     coalesce(title,'') || ' ' || coalesce(sku_code,'') || ' ' || coalesce(brand,'') || ' ' ||
     coalesce(materials_text,'') || ' ' || coalesce(finish_spec_text,'') || ' ' || coalesce(designer_comments,''))`),

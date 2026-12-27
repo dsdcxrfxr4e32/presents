@@ -134,6 +134,13 @@
       "when": 1798223448043,
       "tag": "0018_awesome_zodiak",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798368201104,
+      "tag": "0019_cuddly_supreme_intelligence",
+      "breakpoints": true
     }
   ]
 }
