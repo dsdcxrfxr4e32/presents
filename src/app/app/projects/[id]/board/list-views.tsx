@@ -912,7 +912,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth}>Supplier price</ColHead>}
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Client price</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
-                <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
+                <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client Status</ColHead>
                 {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="delivery" className={th} widths={widths} onWidth={setWidth}>Estimated delivery</ColHead><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Proceed to Checkout</ColHead></>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 {tools && <th className={`px-4 py-2.5 ${FROZEN}`}><span className="sr-only">Actions</span></th>}
