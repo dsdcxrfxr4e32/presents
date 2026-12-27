@@ -4,7 +4,7 @@ import { ELSEWHERE } from "@/lib/elsewhere";
 import { NEW_STUDIOS } from "@/lib/features";
 import { ROOT_DOMAIN } from "@/lib/hosts";
 import { requestCode } from "./login/actions";
-import { Logo, LOGO_NAVY } from "@/components/logo";
+import { Logo, LOGO_INK } from "@/components/logo";
 import { StartStudioForm } from "./onboarding/form";
 
 /** Where "Ask for a demonstration" writes to. The button shows only once DEMO_EMAIL is set (founder, 27 Dec 2026: no button until there is an address). */
@@ -23,7 +23,7 @@ export default async function Home() {
   return (
     <main className={NEW_STUDIOS ? "min-h-screen px-6 py-12 grid place-items-center" : "min-h-screen px-6 pt-10 sm:pt-[72px] pb-16 touch-lg"} data-front>
       <div className="w-full max-w-[920px] mx-auto">
-        <div className="flex justify-center" style={{ color: LOGO_NAVY }}><Logo height={40} /></div>
+        <div className="flex justify-center" style={{ color: LOGO_INK }}><Logo height={40} /></div>
         <h1 className="page-title mt-6 text-center">Interior designed for interior designers</h1>
         <p className="mt-3 font-display text-[21px] leading-snug text-ink-secondary text-center max-w-[560px] mx-auto">
           From the first moodboard to the final product delivered for your client&apos;s project.
@@ -57,7 +57,7 @@ export default async function Home() {
               <a
                 href={`mailto:${DEMO_EMAIL}?subject=${encodeURIComponent("A demonstration of presents.design")}`}
                 className="mt-3 inline-flex items-center justify-center min-h-[44px] px-5 rounded-[10px] border text-[15px] font-medium hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2"
-                style={{ borderColor: LOGO_NAVY, color: LOGO_NAVY, outlineColor: LOGO_NAVY }}
+                style={{ borderColor: LOGO_INK, color: LOGO_INK, outlineColor: LOGO_INK }}
               >
                 Ask for a demonstration
               </a>
