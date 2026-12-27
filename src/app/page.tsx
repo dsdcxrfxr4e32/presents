@@ -25,7 +25,7 @@ export default async function Home() {
     <main className={NEW_STUDIOS ? "min-h-screen px-6 py-12 grid place-items-center" : "min-h-screen px-6 pt-10 sm:pt-[72px] pb-16 touch-lg"} data-front>
       <div className="w-full max-w-[920px] mx-auto">
         <div className="flex justify-center" style={{ color: LOGO_INK }}><Logo height={40} /></div>
-        <h1 className="page-title mt-6 text-center">Interior designed for interior designers</h1>
+        <h1 className="page-title mt-6 text-center">Interior designed for Interior Designers</h1>
         <p className="mt-3 font-display text-[21px] leading-snug text-ink-secondary text-center max-w-[560px] mx-auto">
           From the first moodboard to the final product delivered for your client&apos;s project.
         </p>
@@ -65,7 +65,7 @@ function TwoHalves() {
       <div className="flex flex-col justify-between gap-12 px-6 py-10 sm:px-12 lg:px-[72px] lg:py-14 bg-[light-dark(#EFE9DF,#231D18)]">
         <div style={{ color: LOGO_INK }}><Logo height={34} /></div>
         <div>
-          <h1 className="font-display text-ink text-[44px] sm:text-[60px] xl:text-[76px] leading-[1.02] max-w-[620px]">Interior designed for interior designers</h1>
+          <h1 className="font-display text-ink text-[44px] sm:text-[60px] xl:text-[76px] leading-[1.02] max-w-[620px]">Interior designed for Interior Designers</h1>
           <p className="mt-5 lg:mt-[26px] font-display text-[21px] sm:text-[27px] leading-[1.3] text-ink-secondary max-w-[540px]">
             From the first moodboard to the final product delivered for your client&apos;s project.
           </p>
