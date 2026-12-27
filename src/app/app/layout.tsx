@@ -15,7 +15,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import { readSidePinned } from "@/lib/side";
 import { SessionWatch } from "@/components/session-watch";
 import { Bell } from "./bell";
-import { Logo } from "@/components/logo";
+import { Logo, LOGO_INK } from "@/components/logo";
 import { LATER_STEPS } from "@/lib/features";
 import { Shell, SideHide, SideProjects, SideShow, TopLogo } from "./shell";
 
@@ -51,7 +51,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
           {/* The button and the logo stand exactly where the top bar shows them, so nothing moves when the panel opens. */}
           <SideHide />
           {/* The app's own logo heads the panel (founder, 24 Dec 2026); the studio's mark sits at the foot. */}
-          <Link href="/app" aria-label="presents.design" className="flex items-center ml-2" data-side-logo><Logo height={48} /></Link>
+          <Link href="/app" aria-label="presents.design" className="flex items-center ml-2" data-side-logo style={{ color: LOGO_INK }}><Logo height={48} /></Link>
         </div>
         <nav className="p-2 shrink-0 space-y-0.5">
           {NAV.map((n) => (
@@ -117,7 +117,7 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
             </nav>
           </details>
           <SideShow />
-          <TopLogo><Link href="/app" aria-label="presents.design" className="hidden md:flex items-center ml-2 shrink-0" data-top-logo><Logo height={48} /></Link></TopLogo>
+          <TopLogo><Link href="/app" aria-label="presents.design" className="hidden md:flex items-center ml-2 shrink-0" data-top-logo style={{ color: LOGO_INK }}><Logo height={48} /></Link></TopLogo>
           <CommandBar />
           <Bell unread={unread} />
         </header>
