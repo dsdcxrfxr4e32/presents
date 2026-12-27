@@ -476,14 +476,6 @@ export function CanvasView({
           </div>
         )}
 
-        {zones.length > 0 && !blank && (
-          <p className="pointer-events-none absolute left-4 bottom-3 max-w-[640px] text-[11px] leading-relaxed text-ink-muted">
-            Scroll or pinch to zoom in and out. Drag the background to move around.
-            {(can.addProduct || can.createArea) && ` Click an empty spot to add ${can.addProduct ? "a product" : ""}${can.addProduct && can.createArea ? " or " : ""}${can.createArea ? "an area" : ""}.`}
-            {can.addProduct && " Drop or paste pictures and web links anywhere."}
-            {can.edit && " Drag an area by its title. A product dragged out of its area waits on the canvas, out of the list. Hold Option (⌥) on a Mac, or Alt on Windows, as you drop a product to put it in a second area too."}
-          </p>
-        )}
       </div>
 
       {dragging && dragItem && cam && (
