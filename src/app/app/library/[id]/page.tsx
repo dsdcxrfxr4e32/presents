@@ -145,20 +145,17 @@ export default async function CardPage({ params, searchParams }: { params: Promi
 
       <div className="space-y-7">
         <section className="space-y-3">
-          <div className="rounded-[24px] bg-surface border border-hairline shadow-card p-2.5">
-            <div className="relative aspect-[4/3] rounded-[16px] bg-matte overflow-hidden">
-              {photos[0] ? (
-                <Image src={photos[0]} alt={card.title} fill priority sizes="(max-width: 1024px) 100vw, 640px" className="object-contain p-8 mix-blend-multiply" />
-              ) : (
-                <span className="absolute inset-0 grid place-items-center font-display italic text-[19px] text-ink-muted">No photo yet</span>
-              )}
-            </div>
-          </div>
+          {/* One box only: the photo itself, in its own shape (founder, 27 Dec 2026: "three box in a box. It doesn't make sense."). */}
+          {photos[0] ? (
+            <Image src={photos[0]} alt={card.title} width={0} height={0} priority sizes="(max-width: 1024px) 100vw, 640px" className="block h-auto max-h-[760px] w-full rounded-[20px] border border-hairline bg-white object-contain shadow-card" data-product-cover />
+          ) : (
+            <div className="grid aspect-[4/3] place-items-center rounded-[20px] border border-hairline bg-surface font-display italic text-[19px] text-ink-muted shadow-card">No photo yet</div>
+          )}
           {photos.length > 1 && (
             <ul className="grid grid-cols-4 sm:grid-cols-6 gap-2">
               {photos.slice(1).map((u) => (
-                <li key={u} className="relative aspect-square rounded-[12px] bg-matte overflow-hidden border border-hairline">
-                  <Image src={u} alt="" fill sizes="120px" className="object-contain p-2 mix-blend-multiply" />
+                <li key={u} className="relative aspect-square rounded-[12px] bg-white overflow-hidden border border-hairline">
+                  <Image src={u} alt="" fill sizes="120px" className="object-cover" />
                 </li>
               ))}
             </ul>
