@@ -84,14 +84,14 @@ export function ChooseGrid({ cards, archive, canArchive, canDelete, projects = [
         {cards.map(({ href, p }) => {
           const on = chosen.has(p.id);
           return (
-            <div key={p.id} className={`group/tile relative h-full rounded-[20px]`} data-chosen={on || undefined}
+            <div key={p.id} className={`group/tile relative h-full rounded-[24px] ${on ? "outline outline-[2.5px] outline-offset-2 outline-[#161616]" : ""}`} data-chosen={on || undefined}
               // Once something is chosen, a click anywhere on a tile chooses it and opens nothing (founder, 27 Dec 2026).
               onClickCapture={can && n > 0 ? (e) => { e.preventDefault(); e.stopPropagation(); toggle(p.id, e.shiftKey); } : undefined}
               onMouseDown={can && n > 0 ? (e) => { if (e.shiftKey) e.preventDefault(); } : undefined}>
               <ProductCard href={href} p={p} tickRoom={can} />
               {can && (
                 <button type="button" onClick={(e) => toggle(p.id, e.shiftKey)} aria-pressed={on} aria-label={`${on ? "Leave out" : "Choose"} ${p.title}`} data-choose-tick
-                  className={`absolute left-3 top-3 h-[22px] w-[22px] rounded-full grid place-items-center transition-opacity focus-visible:opacity-100 ${on
+                  className={`absolute left-[22px] top-[22px] h-[22px] w-[22px] rounded-full grid place-items-center transition-opacity focus-visible:opacity-100 ${on
                     ? "bg-[#161616] text-white opacity-100"
                     : `border-[1.5px] border-[#B9AFA3] bg-white/95 text-transparent hover:border-[#161616] ${n ? "opacity-100" : "opacity-0 group-hover/tile:opacity-100"}`}`}>
                   <IconCheck size={12} />
