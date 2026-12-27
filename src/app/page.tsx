@@ -20,6 +20,7 @@ export const metadata = { title: "presents.design" };
 export default async function Home() {
   if (await getSession()) redirect("/app");
   if (await getWaiting()) redirect(ELSEWHERE);
+  if (!NEW_STUDIOS) return <TwoHalves />;
   return (
     <main className={NEW_STUDIOS ? "min-h-screen px-6 py-12 grid place-items-center" : "min-h-screen px-6 pt-10 sm:pt-[72px] pb-16 touch-lg"} data-front>
       <div className="w-full max-w-[920px] mx-auto">
@@ -49,22 +50,59 @@ export default async function Home() {
             <div className="mt-6"><StartStudioForm root={ROOT_DOMAIN} /></div>
           </section>}
         </div>
-
-        {!NEW_STUDIOS && <>
-          <div className="mt-6 mx-auto max-w-[440px] text-center" data-front-demo>
-            <p className="text-[15px] leading-normal text-ink-secondary">New to presents.design? We are opening to studios by invitation.</p>
-            {DEMO_EMAIL && (
-              <a
-                href={`mailto:${DEMO_EMAIL}?subject=${encodeURIComponent("A demonstration of presents.design")}`}
-                className="mt-3 inline-flex items-center justify-center min-h-[44px] px-5 rounded-[10px] border text-[15px] font-medium hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2"
-                style={{ borderColor: LOGO_INK, color: LOGO_INK, outlineColor: LOGO_INK }}
-              >
-                Ask for a demonstration
-              </a>
-            )}
-          </div>
-        </>}
       </div>
     </main>
+  );
+}
+
+/**
+ * The front page while new studios are closed (founder, 27 Dec 2026, his pick of three: "Two halves"):
+ * the motto large on the left, sign-in on the right. On a phone the halves stack, motto first.
+ */
+function TwoHalves() {
+  return (
+    <main className="min-h-screen grid lg:grid-cols-[1.15fr_1fr] touch-lg" data-front>
+      <div className="flex flex-col justify-between gap-12 px-6 py-10 sm:px-12 lg:px-[72px] lg:py-14 bg-[light-dark(#EFE9DF,#231D18)]">
+        <div style={{ color: LOGO_INK }}><Logo height={34} /></div>
+        <div>
+          <h1 className="font-display text-ink text-[44px] sm:text-[60px] xl:text-[76px] leading-[1.02] max-w-[620px]">Interior designed for interior designers</h1>
+          <p className="mt-5 lg:mt-[26px] font-display text-[21px] sm:text-[27px] leading-[1.3] text-ink-secondary max-w-[540px]">
+            From the first moodboard to the final product delivered for your client&apos;s project.
+          </p>
+        </div>
+        <div className="hidden lg:block"><Invitation /></div>
+      </div>
+      <div className="grid place-items-center px-6 py-12 sm:px-12 lg:p-14">
+        <section className="w-full max-w-[400px]" data-front-signin>
+          <h2 className="font-display text-ink text-[34px] leading-tight">Sign in</h2>
+          <p className="mt-1.5 text-[15px] text-ink-secondary">No password: we email you a 6-digit code.</p>
+          <form action={requestCode} className="mt-[30px]">
+            <label className="block">
+              <span className="field-label">Your work email</span>
+              <input className="input h-[52px] text-base" type="email" name="email" required autoComplete="email" />
+            </label>
+            <button className="btn-primary w-full min-h-[52px] mt-3.5 text-base">Email me a code</button>
+          </form>
+          <div className="mt-10 lg:hidden"><Invitation /></div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Invitation() {
+  return (
+    <div data-front-demo>
+      <p className="text-sm leading-normal text-ink-secondary">We are currently working on an invitation-only basis. Thank you for your patience.</p>
+      {DEMO_EMAIL && (
+        <a
+          href={`mailto:${DEMO_EMAIL}?subject=${encodeURIComponent("A demonstration of presents.design")}`}
+          className="mt-3 inline-flex items-center justify-center min-h-[44px] px-5 rounded-[10px] border text-[15px] font-medium hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{ borderColor: LOGO_INK, color: LOGO_INK, outlineColor: LOGO_INK }}
+        >
+          Ask for a demonstration
+        </a>
+      )}
+    </div>
   );
 }
