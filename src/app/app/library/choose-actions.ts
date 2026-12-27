@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/session";
 import { getPermissions } from "@/lib/access";
 import { removeStored } from "@/lib/storage";
 import { neverUsedWhere } from "@/lib/unused";
+import { linkCard } from "@/lib/cards";
 
 /**
  * Several products chosen in the Library at once (founder, 27 Dec 2026: "ability to select more than one and add a
@@ -66,4 +67,37 @@ export async function deleteMany(ids: string[]): Promise<ManyResult> {
   await Promise.all(out.photos.map((u) => removeStored(u)));
   revalidatePath("/app/library");
   return { ok: true, deleted: out.deleted, archived: out.archived };
+}
+
+export type AddResult = { ok: true; added: number; already: number; project: string } | { ok: false; error: string };
+
+/**
+ * "Add to a project" for the chosen products (founder, 27 Dec 2026: "give the option to import to a project"). They arrive
+ * on the project's board outside the areas, one piece each; a product the project already has is left as it is.
+ */
+export async function addManyToProject(ids: string[], projectId: string): Promise<AddResult> {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.capture.canCreate) return { ok: false, error: "You can't add products to a project." };
+  const d = IDS.safeParse(ids);
+  if (!d.success || !z.string().uuid().safeParse(projectId).success) return { ok: false, error: "Choose the products again." };
+  const out = await withTenantContext(s.firm.id, async (tx) => {
+    const [project] = await tx.select({ name: schema.projects.name, status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+    if (!project || project.status === "completed") return null;
+    const cards = await tx.select().from(c).where(and(inArray(c.id, d.data), eq(c.status, "active")));
+    const has = new Set((await tx.select({ id: schema.projectLinks.productCardId }).from(schema.projectLinks)
+      .where(and(eq(schema.projectLinks.projectId, projectId), inArray(schema.projectLinks.productCardId, d.data)))).map((r) => r.id));
+    let added = 0;
+    // In the order she sees them on the page.
+    for (const id of d.data) {
+      const card = cards.find((x) => x.id === id);
+      if (!card || has.has(id)) continue;
+      if ((await linkCard(tx, s, card, projectId, [], "1")) === "linked") added++;
+    }
+    return { added, already: has.size, project: project.name };
+  });
+  if (!out) return { ok: false, error: "This project is finished or no longer there." };
+  revalidatePath("/app/library");
+  revalidatePath(`/app/projects/${projectId}`, "layout");
+  return { ok: true, ...out };
 }
