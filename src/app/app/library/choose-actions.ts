@@ -57,6 +57,16 @@ export async function restoreMany(ids: string[]): Promise<ManyResult> {
   return { ok: true, deleted: 0, archived: moved };
 }
 
+/** Before the delete warning: how many of the chosen products can really go, and how many a project has used. */
+export async function countDeletable(ids: string[]): Promise<{ free: number; used: number } | null> {
+  const s = await requireSession();
+  if (s.user.role !== "admin") return null;
+  const d = IDS.safeParse(ids);
+  if (!d.success) return null;
+  const free = await withTenantContext(s.firm.id, (tx) => tx.select({ id: c.id }).from(c).where(and(inArray(c.id, d.data), neverUsedWhere())));
+  return { free: free.length, used: d.data.length - free.length };
+}
+
 export async function deleteMany(ids: string[]): Promise<ManyResult> {
   const s = await requireSession();
   if (s.user.role !== "admin") return { ok: false, error: "Only the studio's admin can delete products." };

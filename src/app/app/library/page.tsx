@@ -7,6 +7,7 @@ import { everyWord, productFields, searchTerms } from "@/lib/search";
 import { countUnused, listUnused } from "@/lib/unused";
 import { UnusedList } from "./unused-list";
 import { ChooseGrid } from "./choose-grid";
+import { TileSize } from "./tile-size";
 
 export const metadata = { title: "Library · presents.design" };
 
@@ -132,7 +133,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
           }))} />
         </>
       )}
-      {!unusedView && <div className="mt-5 flex flex-wrap gap-2">
+      {!unusedView && <div className="mt-5 flex flex-wrap items-center gap-2">
         <Link href={qs({ group: null })} className={`rounded-full border px-3.5 py-1.5 text-[13px] ${!data.group ? "border-ink bg-ink text-ink-inverse" : "border-hairline bg-surface text-ink-secondary hover:text-ink"}`}>
           All <span className="num opacity-70">{total}</span>
         </Link>
@@ -148,6 +149,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
             </Link>
           );
         })}
+        <TileSize />
       </div>}
 
       {unusedView ? null : data.cards.length === 0 ? (
