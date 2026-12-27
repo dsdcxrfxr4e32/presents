@@ -273,7 +273,7 @@ function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }
 }
 
 /** The least a column takes, so the headings keep their places when every area is folded away. */
-const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, profit: 105, notes: 620, client: 216, orderedby: 216, ostatus: 216, ready: 216 };
+const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, profit: 105, notes: 620, client: 216, orderedby: 216, ostatus: 216, delivery: 264, ready: 216 };
 
 /** A heading stays on top while the lines scroll under it. */
 const FROZEN = "sticky top-0 z-20 bg-subtle shadow-[inset_0_-1px_0_var(--border-hairline)]";
@@ -305,6 +305,53 @@ const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", 
 
 /** Today where she is, not in UTC. */
 const todayHere = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
+
+const fullDay = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
+const plusDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+/**
+ * When a product should arrive (founder, 27 Dec 2026, his pick of three: "Worked out by itself"). A day set by hand
+ * wins; else the day of the order plus the supplier's lead time, said as "about"; before the order only the lead
+ * time itself. A click sets a day, and a day that has passed without delivery reads late, in red.
+ */
+function DeliveryCell({ item: it, onSave }: { item: Item; onSave: ((v: string) => void) | null }) {
+  const [text, setText] = useState<string | null>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const open = text != null;
+  useEffect(() => { if (open) { box.current?.focus(); try { box.current?.showPicker(); } catch { /* typed instead */ } } }, [open]);
+  const set = it.deliveryDate ?? null, days = it.leadDays ?? null;
+  const worked = !set && it.orderDate && days ? plusDays(it.orderDate, days) : null;
+  const on = set ?? worked;
+  const arrived = it.standing?.tracking === "delivered";
+  const late = !!on && !arrived && on < todayHere();
+  const lead = days ? (days >= 14 ? `${Math.round(days / 7)} weeks` : `${days} ${days === 1 ? "day" : "days"}`) : null;
+  const words = on ? `${worked ? "about " : ""}${fullDay(on)}${late ? " · late" : ""}` : lead ? `${lead} after the order` : it.leadText ? it.leadText : onSave ? "Set a date" : "";
+  const save = () => { const v = text ?? ""; setText(null); if (onSave && v !== (set ?? "") && (!v || /^20\d{2}-\d{2}-\d{2}$/.test(v))) onSave(v); };
+  // A day picked in the calendar saves by itself a moment later, as the quote's day does.
+  const later = useRef<() => void>(() => {});
+  later.current = save;
+  useEffect(() => {
+    if (text == null || text === (set ?? "") || !/^20\d{2}-\d{2}-\d{2}$/.test(text)) return;
+    const t = window.setTimeout(() => later.current(), 900);
+    return () => window.clearTimeout(t);
+  }, [text, set]);
+  if (open) return (
+    <span className="inline-flex items-center gap-2">
+      <input ref={box} type="date" value={text} aria-label={`Estimated delivery of ${it.title}`} onChange={(e) => setText(e.target.value)} data-delivery-input
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setText(null); } }}
+        className="h-8 rounded-[8px] border border-strong bg-surface px-1.5 text-[14px] text-ink" />
+      <button type="button" className="text-[14px] font-medium text-ink underline underline-offset-2" onClick={save}>Done</button>
+      {set && <button type="button" className="text-[14px] text-ink-muted underline underline-offset-2" onClick={() => { setText(null); onSave?.(""); }}>Clear</button>}
+    </span>
+  );
+  const tone = late ? "text-[#C23A2B] font-medium" : on ? "text-ink" : "text-ink-muted";
+  if (!onSave) return <span className={`truncate ${tone}`}>{words}</span>;
+  return (
+    <button type="button" className={`block max-w-full truncate rounded-[8px] px-2 -mx-2 py-1 text-left hover:bg-hover ${tone}`} data-delivery-set
+      title={worked ? "Worked out from the day of the order and the supplier's lead time. Click to set the day yourself." : set ? "Click to change the day" : "Click to set the day"}
+      aria-label={`Estimated delivery of ${it.title}: ${words}. Click to change`} onClick={() => setText(on ?? "")}>{words}</button>
+  );
+}
 
 /** A day under a pill: a click opens the calendar to set another. A picked day saves by itself, Escape leaves it. */
 function DayCell({ value, label, onSave }: { value: string; label: string; onSave: (d: string) => void }) {
@@ -507,7 +554,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 7 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "[font-family:var(--font-logo),serif] text-[18px] leading-[1.25] tracking-[-0.01em] font-semibold px-3 py-3 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -669,6 +716,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         onClose={() => { setNotesFor(null); if (onEdit) setEditing(null); }} onTab={(m) => move(it.linkId, "notes", m)}
         onSave={onEdit ? (v) => onEdit(it.linkId, "notes", v) : null} onQuoteDay={onEdit ? (v) => void onEdit(it.linkId, "quote", v) : null} />,
       // Who places the order (founder, 24 Dec 2026): a click on the pill shows only those; the pencil, or the empty cell, sets it.
+      delivery: <DeliveryCell item={it} onSave={onEdit ? (v) => void onEdit(it.linkId, "delivery", v) : null} />,
       orderedBy: (
         <span className="inline-flex items-center gap-1.5">
           {it.orderedBy && WHO_ORDERS[it.orderedBy] && (
@@ -865,7 +913,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Client price</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client feedback</ColHead>
-                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Proceed to Checkout</ColHead></>}
+                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="delivery" className={th} widths={widths} onWidth={setWidth}>Estimated delivery</ColHead><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Proceed to Checkout</ColHead></>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 {tools && <th className={`px-4 py-2.5 ${FROZEN}`}><span className="sr-only">Actions</span></th>}
               </tr>
@@ -903,6 +951,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
+                    {more && <td className="px-3 py-3 whitespace-nowrap num" style={wide("delivery")} data-delivery>{c.delivery}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ready")}>{c.ready}</td>}
                     <td className="px-3 py-2.5 w-full min-w-[620px] max-w-0" data-notes style={wide("notes")}>{c.notes}</td>
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
