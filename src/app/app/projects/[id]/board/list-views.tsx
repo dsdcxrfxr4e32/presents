@@ -691,7 +691,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             <span className="flex items-center gap-1 py-1">
               <span className="flex min-w-0 items-center gap-1.5">
               {shownAreas.slice(0, 1).map((z) => (
-                <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "pill-on" : "pill-neutral hover:bg-hover"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
+                <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "pill-neutral ring-2 ring-[var(--ink-primary)]" : "pill-neutral hover:bg-hover"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
                   title={areaShown === z.id ? "Show every area again" : `Show only ${z.name}`} onClick={() => setOnlyArea(areaShown === z.id ? null : z.id)}>
                   <span className="truncate">{z.name}</span>
                 </button>
@@ -734,7 +734,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         : <span className="block flex-1 py-1">{qty}</span>}</span>,
       supplier: it.supplierName && !(onEdit && cell(it, "supplier").active) ? (
         <span className="flex items-center gap-1.5 py-1">
-          <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "pill-on" : "pill-neutral hover:bg-hover"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
+          <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "pill-neutral ring-2 ring-[var(--ink-primary)]" : "pill-neutral hover:bg-hover"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
             title={supplierShown === it.supplierName ? "Show every supplier again" : `Show only ${it.supplierName}`} onClick={() => setOnlySupplier(supplierShown === it.supplierName ? null : it.supplierName)}>
             <span className="truncate">{it.supplierName}</span>
           </button>
@@ -797,7 +797,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       orderedBy: (
         <span className="inline-flex items-center gap-1.5">
           {it.orderedBy && WHO_ORDERS[it.orderedBy] && (
-            <button type="button" className={`pill ${only.who === it.orderedBy ? "pill-on" : "pill-neutral hover:bg-hover"}`} aria-pressed={only.who === it.orderedBy} data-who-pill={it.orderedBy}
+            <button type="button" className={`pill ${only.who === it.orderedBy ? "pill-neutral ring-2 ring-[var(--ink-primary)]" : "pill-neutral hover:bg-hover"}`} aria-pressed={only.who === it.orderedBy} data-who-pill={it.orderedBy}
               title={only.who === it.orderedBy ? "Show every product again" : `Show only: ${WHO_ORDERS[it.orderedBy]}`} onClick={() => pick("who", it.orderedBy!)}>{WHO_ORDERS[it.orderedBy]}</button>
           )}
           {onEdit && !it.orderedBy && <button type="button" className="border border-strong bg-surface text-[14px] font-medium text-ink-secondary hover:bg-hover" onClick={() => setWhoFor(it.linkId)} data-who-choose>Choose</button>}
