@@ -5,7 +5,6 @@ import { NEW_STUDIOS } from "@/lib/features";
 import { ROOT_DOMAIN } from "@/lib/hosts";
 import { requestCode } from "./login/actions";
 import { Logo, LOGO_NAVY } from "@/components/logo";
-import Image from "next/image";
 import { StartStudioForm } from "./onboarding/form";
 
 /** Where "Ask for a demonstration" writes to. The button shows only once DEMO_EMAIL is set (founder, 27 Dec 2026: no button until there is an address). */
@@ -26,7 +25,7 @@ export default async function Home() {
       <div className="w-full max-w-[920px] mx-auto">
         <div className="flex justify-center" style={{ color: LOGO_NAVY }}><Logo height={40} /></div>
         <h1 className="page-title mt-6 text-center">Interior designed for interior designers</h1>
-        <p className="mt-3 text-[15px] text-ink-secondary text-center max-w-[560px] mx-auto">
+        <p className="mt-3 font-display text-[21px] leading-snug text-ink-secondary text-center max-w-[560px] mx-auto">
           From the first moodboard to the final product delivered for your client&apos;s project.
         </p>
 
@@ -64,19 +63,6 @@ export default async function Home() {
               </a>
             )}
           </div>
-          <figure className="mt-14" data-front-glimpse>
-            <Image
-              src="/front/pieces-wide-2.jpg" alt="A client page: two pieces, each with its picture, its price and a Yes or No."
-              width={2240} height={1560} sizes="(min-width: 968px) 920px, 100vw"
-              className="hidden sm:block w-full h-auto"
-            />
-            <Image
-              src="/front/piece-phone-2.jpg" alt="A client page: one piece with its picture, its price and a Yes or No."
-              width={756} height={1296} sizes="100vw"
-              className="sm:hidden w-full h-auto"
-            />
-            <figcaption className="mt-4 text-center text-sm text-ink-secondary">What your client opens: each piece with its price, and a yes or no.</figcaption>
-          </figure>
         </>}
       </div>
     </main>
