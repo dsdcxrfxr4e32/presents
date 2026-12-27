@@ -487,6 +487,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who) && (!only.quote || quoteKey(it) === only.quote)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
   // The list is grouped per area, per type or per supplier (founder, 24 Dec 2026); the choice is kept on this device.
   const [groupBy, setGroupBy] = useState<"area" | "type" | "supplier">("area");
+  // How big the photos are (founder, 27 Dec 2026, his pick of three, "Large, Small, None"): a compact list for reading many lines at once. Kept per device.
+  const [photo, setPhoto] = useState<"large" | "small" | "none">("large");
+  useEffect(() => { try { const v = localStorage.getItem("presents.list.photo"); if (v === "small" || v === "none") setPhoto(v); } catch {} }, []);
+  const photoTo = (v: "large" | "small" | "none") => { setPhoto(v); try { localStorage.setItem("presents.list.photo", v); } catch {} };
   useEffect(() => { try { const g = localStorage.getItem("presents.list.groupby"); if (g === "type" || g === "supplier") setGroupBy(g); } catch {} }, []);
   const groupTo = (g: "area" | "type" | "supplier") => { setGroupBy(g); try { localStorage.setItem("presents.list.groupby", g); } catch {} };
   const named = (pick: (it: Item) => string | null, none: string, tag: string) => {
@@ -554,7 +558,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 7 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
   const th = "[font-family:var(--font-logo),serif] text-[18px] leading-[1.25] tracking-[-0.01em] font-semibold px-3 py-3 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -597,10 +601,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       ),
       product: (
         <span className="flex items-center gap-3 min-w-0">
-          <Link href={productHref(it.cardId, projectId, "board")} title="Open the product" aria-label={`Open ${it.title}`} data-open-product
-            className="relative h-[148px] w-[148px] shrink-0 rounded-[10px] bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)]">
-            {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className="object-contain p-1 mix-blend-multiply" />}
-          </Link>
+          {photo !== "none" && <Link href={productHref(it.cardId, projectId, "board")} title="Open the product" aria-label={`Open ${it.title}`} data-open-product
+            className={`relative shrink-0 bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)] ${photo === "small" ? "h-[56px] w-[56px] rounded-[8px]" : "h-[148px] w-[148px] rounded-[10px]"}`}>
+            {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className={`object-contain mix-blend-multiply ${photo === "small" ? "p-0.5" : "p-1"}`} />}
+          </Link>}
           <span className="flex min-w-0 flex-1 items-center gap-2 font-display text-[20px] leading-tight" data-title title={it.title}>
             {onEdit
               ? <EditCell {...cell(it, "title")} label="Name" value={it.title} placeholder="Name">{!more && Number(it.quantity) > 1 && <span className="num text-ink-muted" data-row-qty>{Number(it.quantity)} × </span>}{it.title}</EditCell>
@@ -813,6 +817,14 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       {choice("Price", only.price, (v) => setOnly((o) => ({ ...o, price: v })), Object.entries(PRICE_STATUS), "price")}
       {choice("Area", areaShown, setOnlyArea, zones.map((z) => [z.id, z.name]), "area")}
       {narrowed && <button type="button" className="text-[12.5px] underline underline-offset-4 text-ink" onClick={showAll} data-filter-clear>Show all</button>}
+      <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted" data-photo-size={photo}>Photos
+        <span className="inline-flex rounded-[10px] border border-hairline bg-surface p-0.5">
+          {(["large", "small", "none"] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={photo === v} onClick={() => photoTo(v)} data-photo-to={v}
+              className={`h-7 px-2.5 rounded-[8px] text-[12.5px] ${photo === v ? "bg-ink text-surface font-medium" : "text-ink-secondary hover:bg-hover"}`}>{v === "large" ? "Large" : v === "small" ? "Small" : "None"}</button>
+          ))}
+        </span>
+      </span>
     </div>
   );
   const top = (
@@ -824,7 +836,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const empty = zones.length === 0 && waiting === 0 ? noAreas : waiting > 0 ? "No product is in an area yet. On the board, drag the products into an area and they show here." : "Nothing here yet. Drop screenshots, photos or links anywhere on this page, and each one becomes a line.";
   const newLine = (zone: Frame, last: boolean) => onAddRow && (
     <form onSubmit={(e) => { e.preventDefault(); void addRow(); }} className="flex items-center gap-3">
-      <span aria-hidden className="h-8 w-[148px] shrink-0 grid place-items-center text-ink-muted text-[16px]">+</span>
+      <span aria-hidden className={`h-8 shrink-0 grid place-items-center text-ink-muted text-[16px] ${photo === "none" ? "w-5" : photo === "small" ? "w-[56px]" : "w-[148px]"}`}>+</span>
       <input value={addingIn === zone.id ? adding : ""} onFocus={() => { if (addingIn !== zone.id) { setAddingIn(zone.id); setAdding(""); } }} onChange={(e) => { setAddingIn(zone.id); setAdding(e.target.value); }}
         disabled={addBusy} maxLength={2000} aria-label={`New line in ${zone.name}: type a name or paste a link`} enterKeyHint="done" data-add-row-in={zone.id}
         placeholder={phone ? "Type a name or paste a link" : "Type a name or paste a link, then press Enter"} className="h-8 max-md:h-11 flex-1 min-w-0 max-w-[520px] px-2 -mx-2 rounded-[8px] bg-transparent text-[13px] placeholder:text-ink-muted hover:bg-hover focus:bg-surface focus:outline-none focus:ring-1 focus:ring-[var(--border-strong)]" data-add-row-input />
@@ -894,7 +906,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         {top}
         {suppliers.length > 0 && <datalist id="list-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>}
         <div className="rounded-[20px] bg-surface border border-hairline shadow-card min-h-0 overflow-auto overscroll-x-contain" data-list-scroll>
-          <table className="list-table w-full text-[15px]" data-stick-choose={onToggle ? "" : undefined}>
+          <table className="list-table w-full text-[15px]" data-photo={photo} data-stick-choose={onToggle ? "" : undefined}>
             <thead className="text-left text-[14px] text-ink bg-subtle">
               <tr>
                 {onToggle && (
@@ -913,7 +925,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Client price</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client Status</ColHead>
-                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="delivery" className={th} widths={widths} onWidth={setWidth}>Estimated delivery</ColHead><ColHead k="ready" className={th} widths={widths} onWidth={setWidth}>Proceed to Checkout</ColHead></>}
+                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="delivery" className={th} widths={widths} onWidth={setWidth}>Estimated delivery</ColHead></>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
                 {tools && <th className={`px-4 py-2.5 ${FROZEN}`}><span className="sr-only">Actions</span></th>}
               </tr>
@@ -952,7 +964,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
                     {more && <td className="px-3 py-3 whitespace-nowrap num" style={wide("delivery")} data-delivery>{c.delivery}</td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ready")}>{c.ready}</td>}
                     <td className="px-3 py-2.5 w-full min-w-[620px] max-w-0" data-notes style={wide("notes")}>{c.notes}</td>
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>

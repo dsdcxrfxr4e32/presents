@@ -79,7 +79,9 @@ export function QuoteStatus({ item, on, onPick }: Pick) {
 }
 export function OrderStatus({ item, on, onPick }: Pick) {
   const t = orderKey(item);
-  return <StatusPill className={TRACKING_PILL[t]} text={TRACKING_LABEL[t]} on={on} onPick={onPick} attrs={{ "data-order-status": t }} />;
+  // The studio's own yes shows here since the "Proceed to Checkout" column went (founder, 27 Dec 2026: "delete"): not ordered yet, and ready.
+  const ready = t === "not_ordered" && Boolean(item.standing?.approved);
+  return <StatusPill className={ready ? "pill pill-approved" : TRACKING_PILL[t]} text={ready ? "Ready to order" : TRACKING_LABEL[t]} on={on} onPick={onPick} attrs={ready ? { "data-order-status": t, "data-ready": "yes" } : { "data-order-status": t }} />;
 }
 
 /** The step as plain words, for tight rows. */
