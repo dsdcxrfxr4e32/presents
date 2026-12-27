@@ -60,7 +60,7 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
     .sort((a, b) => a[0].title.localeCompare(b[0].title));
 
   return (
-    <div className="max-w-[1180px] space-y-6">
+    <div className="max-w-[1180px] mx-auto space-y-6">
       <ProjectHeader p={p} current="quotes" />
 
       {!canView ? (

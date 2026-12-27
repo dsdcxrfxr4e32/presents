@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { IconBack } from "@/components/icons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
@@ -13,6 +14,8 @@ import { requireSession } from "@/lib/session";
 import { SUPPLIER_ERRORS } from "@/lib/suppliers";
 import { setSupplierArchived, updateSupplier } from "../actions";
 import { SupplierFieldset } from "../supplier-fields";
+
+export const metadata = { title: "Supplier · presents.design" };
 
 const OK: Record<string, string> = { created: "Supplier added.", saved: "Changes saved.", archived: "Supplier archived. Its requests and quotes stay on record.", restored: "Supplier restored." };
 
@@ -54,8 +57,8 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   for (const qt of data.quotes) byProject.set(qt.projectId, [...(byProject.get(qt.projectId) ?? []), qt]);
 
   return (
-    <div className="max-w-[1180px] space-y-6">
-      <Link href={archived ? "/app/suppliers?view=archived" : "/app/suppliers"} className="text-xs text-ink-muted hover:text-ink">← Suppliers</Link>
+    <div className="max-w-[1180px] mx-auto space-y-6">
+      <Link href={archived ? "/app/suppliers?view=archived" : "/app/suppliers"} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Suppliers</Link>
       <div className="flex items-start gap-4">
         <div className="flex-1 min-w-0">
           <h1 className="page-title">{sup.name}</h1>

@@ -1,4 +1,5 @@
 import { productHref } from "@/lib/links";
+import { IconBack } from "@/components/icons";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,7 +17,7 @@ import { revokeLink } from "../actions";
 import { StateLine, StatePill } from "../state";
 import { CopyLink } from "./copy-link";
 
-export const metadata = { title: "Presentation · presents.design" };
+export const metadata = { title: "Client link · presents.design" };
 
 const OK: Record<string, string> = {
   created: "Presentation created. Copy the link and send it to your client.",
@@ -93,9 +94,9 @@ export default async function PresentationPage({ params, searchParams }: {
   }
 
   return (
-    <div className="max-w-[1040px] space-y-6">
+    <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
-        <Link href={`/app/projects/${id}/presentations`} className="text-xs text-ink-muted hover:text-ink">← Presentations</Link>
+        <Link href={`/app/projects/${id}/presentations`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Client links</Link>
         <p className="font-mono text-xs text-ink-muted mt-2 mb-1.5">{project.code} · {project.name}</p>
         <div className="flex items-start gap-4">
           <h1 className="page-title flex-1 min-w-0">{pres.title}</h1>
@@ -139,9 +140,9 @@ export default async function PresentationPage({ params, searchParams }: {
             <h2 className="section-title">The link is closed</h2>
             <p className="text-sm text-ink-secondary mt-2">
               {state === "submitted" ? "Your client sent their choices, so the link closed and their answers below are final."
-                : state === "finalized" ? "The project's BOQ became final, so the link closed and the answers below are final."
-                : state === "expired" ? "The link reached its closing time. Create a new presentation to ask again."
-                : "An admin revoked the link. Create a new presentation to ask again."}
+                : state === "finalized" ? "The project's final list became final, so the link closed and the answers below are final."
+                : state === "expired" ? "The link reached its closing time. Create a new client link to ask again."
+                : "An admin revoked the link. Create a new client link to ask again."}
             </p>
           </>
         )}
@@ -157,7 +158,7 @@ export default async function PresentationPage({ params, searchParams }: {
                 <span className="flex-1 min-w-[260px]">
                   <span className="num">{count("approved")}</span> with a yes.{" "}
                   {yesOpen > 0 ? <>{yesOpen === 1 ? "It reads" : "They read"} &ldquo;Client approved&rdquo; in the list, where you mark {yesOpen === 1 ? "it" : "them"} ready to order. <Link href={`/app/projects/${id}/board?view=list`} className="underline underline-offset-4 text-ink" data-to-list>Open the list</Link></> : "All marked ready to order."}{" "}
-                  {perms.boq.canView && yesOpen === 0 && <Link href={`/app/projects/${id}/boq`} className="underline underline-offset-4 text-ink" data-to-boq>Open the BOQ</Link>}
+                  {perms.boq.canView && yesOpen === 0 && <Link href={`/app/projects/${id}/boq`} className="underline underline-offset-4 text-ink" data-to-boq>Open the final list</Link>}
                 </span>
               </li>
             )}

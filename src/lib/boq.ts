@@ -209,10 +209,10 @@ export async function onQuoteInUse(tx: Tx, a: BoqActor, projectId: string, linkI
   const now = link?.price != null ? formatMoney(link.price, link.currency) : null;
   await notifyTeam(tx, {
     firmId: a.firmId, projectId, createdBy: a.userId, actorId: a.kind === "user" ? a.userId : undefined, module: "quotes", eventKey: "quote.price_changed", actionUrl: boqUrl(projectId, line.id),
-    title: `New price to check for ${line.productTitle} on the BOQ`,
+    title: `New price to check for ${line.productTitle} on the final list`,
     body: now
-      ? `${w.supplierName}'s quote ${w.quoteNumber} puts the client price at ${now}. The BOQ shows ${formatMoney(line.unitPrice, line.currency)}.`
-      : `${w.supplierName}'s quote ${w.quoteNumber} changed the supplier price. Set the client price on the BOQ line.`,
+      ? `${w.supplierName}'s quote ${w.quoteNumber} puts the client price at ${now}. The final list shows ${formatMoney(line.unitPrice, line.currency)}.`
+      : `${w.supplierName}'s quote ${w.quoteNumber} changed the supplier price. Set the client price on the final list line.`,
   });
 }
 
@@ -266,7 +266,7 @@ export async function promoteDraft(tx: Tx, a: BoqActor, projectId: string, boqId
   const sums = subtotals(lines).map((t) => formatMoney(t.total, t.currency)).join(", ");
   await notifyTeam(tx, {
     firmId: a.firmId, projectId, createdBy: a.userId, actorId: a.kind === "user" ? a.userId : undefined, module: "boq", eventKey: "boq.promoted_final", actionUrl: boqUrl(projectId),
-    title: `BOQ version ${draft.versionNumber} is final`,
+    title: `Final list version ${draft.versionNumber} is final`,
     body: `${a.label} promoted it with ${lines.length} ${lines.length === 1 ? "line" : "lines"}${sums ? `: ${sums}` : ""}.`,
   });
   await tx.update(schema.projects).set({ updatedAt: now }).where(eq(schema.projects.id, projectId));

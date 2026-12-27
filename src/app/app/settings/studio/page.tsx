@@ -8,6 +8,8 @@ import { requireAdmin } from "@/lib/session";
 import { saveStudio } from "./actions";
 import { LogoField } from "./logo-field";
 
+export const metadata = { title: "Studio settings · presents.design" };
+
 const ERR: Record<string, string> = {
   name: "Give the studio a name of up to 80 characters.",
   email: "That email address doesn't look right.",
@@ -29,19 +31,19 @@ export default async function StudioSettingsPage({ searchParams }: { searchParam
   const hasColor = f.brandPrimaryColor.toUpperCase() !== UNSET_BRAND_COLOR;
 
   return (
-    <div className="max-w-[1040px] space-y-6">
+    <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
         <h1 className="page-title">Settings</h1>
         <p className="text-sm text-ink-secondary mt-1">How your studio appears to clients, and who works in it.</p>
       </div>
       <SettingsTabs current="studio" />
-      <Notice error={error ? ERR[error] ?? "Something went wrong." : undefined} ok={ok === "saved" ? "Studio details saved. New presentations use them from now on." : undefined} />
+      <Notice error={error ? ERR[error] ?? "Something went wrong." : undefined} ok={ok === "saved" ? "Studio details saved. New client links use them from now on." : undefined} />
 
       <form action={saveStudio} className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-6 space-y-5">
           <div>
             <h2 className="section-title">Your studio</h2>
-            <p className="text-xs text-ink-muted mt-1">Clients see these on every presentation you send. Presentations already sent keep the details they were made with.</p>
+            <p className="text-xs text-ink-muted mt-1">Clients see these on every client link you send. Client links already sent keep the details they were made with.</p>
           </div>
           <label className="block"><span className="field-label">Studio name</span>
             <input className="input" name="name" defaultValue={f.name} required maxLength={80} />
@@ -89,7 +91,7 @@ export default async function StudioSettingsPage({ searchParams }: { searchParam
 
         <aside className="rounded-[24px] bg-surface border border-hairline shadow-card p-6">
           <p className="eyebrow">Your client links</p>
-          <p className="mt-2 text-sm text-ink-secondary">Every presentation opens on your studio&apos;s own address:</p>
+          <p className="mt-2 text-sm text-ink-secondary">Every client link opens on your studio&apos;s own address:</p>
           <p className="mt-2 font-mono text-[13px] break-all">{f.slug}.{ROOT_DOMAIN}/p/…</p>
           <p className="mt-4 text-xs text-ink-muted">The address comes from your studio&apos;s sign-up and stays the same, so links you have already sent keep working.</p>
         </aside>

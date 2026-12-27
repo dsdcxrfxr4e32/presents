@@ -27,7 +27,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const tab = (active: boolean) => `-mb-px px-3 py-2 text-sm border-b-2 ${active ? "border-ink text-ink" : "border-transparent text-ink-secondary hover:text-ink"}`;
 
   return (
-    <div className="max-w-[860px] space-y-6">
+    <div className="max-w-[860px] mx-auto space-y-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1 min-w-[240px]">
           <h1 className="page-title">Notifications</h1>
@@ -50,7 +50,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-8 text-center" data-notifications-empty>
           <h2 className="section-title">{all ? "Nothing yet" : "You're up to date"}</h2>
           <p className="text-sm text-ink-secondary mt-2">
-            {all ? "Client answers, new quotes, final BOQs and shipments will show here." : "New client answers, quotes and shipments will show here."}
+            {all ? "Client answers, new quotes, final lists and shipments will show here." : "New client answers, quotes and shipments will show here."}
           </p>
         </section>
       ) : (

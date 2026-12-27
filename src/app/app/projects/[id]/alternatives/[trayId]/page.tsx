@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { IconClose } from "@/components/icons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -150,7 +151,7 @@ export default async function AlternativesTray({ params, searchParams }: {
                 {original ? <>Instead of {original.title}</> : "Alternatives"}
               </h2>
             </div>
-            <Link href={back} className="tile-btn h-8! w-8! text-[16px]" aria-label="Close the tray">×</Link>
+            <Link href={back} className="tile-btn h-8! w-8! text-[16px]" aria-label="Close the tray"><IconClose /></Link>
           </div>
           {original && (
             <div className="mt-3 flex items-center gap-3" data-original>

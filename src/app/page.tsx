@@ -8,8 +8,8 @@ import { Logo, LOGO_NAVY } from "@/components/logo";
 import Image from "next/image";
 import { StartStudioForm } from "./onboarding/form";
 
-/** Where "Ask for a demonstration" writes to. Set DEMO_EMAIL to change it without touching the code. */
-const DEMO_EMAIL = process.env.DEMO_EMAIL ?? "hello@presents.design";
+/** Where "Ask for a demonstration" writes to. The button shows only once DEMO_EMAIL is set (founder, 27 Dec 2026: no button until there is an address). */
+const DEMO_EMAIL = process.env.DEMO_EMAIL;
 
 export const metadata = { title: "presents.design" };
 
@@ -22,7 +22,7 @@ export default async function Home() {
   if (await getSession()) redirect("/app");
   if (await getWaiting()) redirect(ELSEWHERE);
   return (
-    <main className={NEW_STUDIOS ? "min-h-screen px-6 py-12 grid place-items-center" : "min-h-screen px-6 pt-10 sm:pt-[72px] pb-16"} data-front>
+    <main className={NEW_STUDIOS ? "min-h-screen px-6 py-12 grid place-items-center" : "min-h-screen px-6 pt-10 sm:pt-[72px] pb-16 touch-lg"} data-front>
       <div className="w-full max-w-[920px] mx-auto">
         <div className="flex justify-center" style={{ color: LOGO_NAVY }}><Logo height={40} /></div>
         <h1 className="page-title mt-6 text-center">One place for every product of a project</h1>
@@ -54,13 +54,15 @@ export default async function Home() {
         {!NEW_STUDIOS && <>
           <div className="mt-6 mx-auto max-w-[440px] text-center" data-front-demo>
             <p className="text-[15px] leading-normal text-ink-secondary">New to presents.design? We are opening to studios by invitation.</p>
-            <a
-              href={`mailto:${DEMO_EMAIL}?subject=${encodeURIComponent("A demonstration of presents.design")}`}
-              className="mt-3 inline-flex items-center justify-center min-h-[44px] px-5 rounded-[10px] border text-[15px] font-medium hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ borderColor: LOGO_NAVY, color: LOGO_NAVY, outlineColor: LOGO_NAVY }}
-            >
-              Ask for a demonstration
-            </a>
+            {DEMO_EMAIL && (
+              <a
+                href={`mailto:${DEMO_EMAIL}?subject=${encodeURIComponent("A demonstration of presents.design")}`}
+                className="mt-3 inline-flex items-center justify-center min-h-[44px] px-5 rounded-[10px] border text-[15px] font-medium hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2"
+                style={{ borderColor: LOGO_NAVY, color: LOGO_NAVY, outlineColor: LOGO_NAVY }}
+              >
+                Ask for a demonstration
+              </a>
+            )}
           </div>
           <figure className="mt-14" data-front-glimpse>
             <Image

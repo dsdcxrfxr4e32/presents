@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { IconBack } from "@/components/icons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { alias } from "drizzle-orm/pg-core";
@@ -73,9 +74,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const flagged = (lineId: string, field: string) => lineChecks.get(lineId)?.includes(field);
 
   return (
-    <div className="max-w-[1040px] space-y-6">
+    <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
-        <Link href={`/app/projects/${id}/quotes`} className="text-xs text-ink-muted hover:text-ink">← Quotes</Link>
+        <Link href={`/app/projects/${id}/quotes`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotes</Link>
         <p className="text-xs text-ink-muted mt-3 mb-1.5"><span className="font-mono">{quote.code}</span> · {quote.projectName}</p>
         <div className="flex items-start gap-4">
           <div className="flex-1 min-w-0">

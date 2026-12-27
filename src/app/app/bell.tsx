@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { IconClose } from "@/components/icons";
 import Link from "next/link";
 import { LocalTime } from "@/components/local-time";
 import { dismissNotifications, peekNotifications, type Bubble } from "./notifications/actions";
@@ -70,7 +71,7 @@ export function Bell({ unread: initial }: { unread: number }) {
                 <span className="block text-xs text-ink-muted mt-1">{r.project && <>{r.project} · </>}<LocalTime iso={r.at} /></span>
               </a>
               <button type="button" onClick={() => putAway(r.id)} aria-label={`Put away: ${r.title}`} title="Put away" data-bubble-away
-                className="absolute right-2 top-2 h-6 w-6 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-hover opacity-0 group-hover:opacity-100 focus-visible:opacity-100">×</button>
+                className="absolute right-2 top-2 h-6 w-6 grid place-items-center rounded-full text-ink-muted hover:text-ink hover:bg-hover opacity-0 group-hover:opacity-100 focus-visible:opacity-100"><IconClose /></button>
             </div>
           ))}
           {rows !== null && (

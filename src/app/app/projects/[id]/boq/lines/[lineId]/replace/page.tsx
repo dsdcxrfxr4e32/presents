@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconBack } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -33,19 +34,19 @@ export default async function ReplaceLinePage({ params }: { params: Promise<{ id
   if (!data) notFound();
   const { p, line, options } = data;
   const back = `/app/projects/${p.id}/boq${line ? `?line=${line.id}#line-${line.id}` : ""}`;
-  const blocked = !perms.boq.canEdit ? "You don't have permission to change the BOQ. Ask your admin."
-    : p.status === "completed" ? "This project is archived, so its BOQ can't change."
+  const blocked = !perms.boq.canEdit ? "You don't have permission to change the final list. Ask your admin."
+    : p.status === "completed" ? "This project is archived, so its final list can't change."
     : !line ? "That line is no longer on the draft." : null;
 
   return (
-    <div className="max-w-[920px] space-y-6">
+    <div className="max-w-[920px] mx-auto space-y-6">
       <ProjectHeader p={p} current="boq" />
       <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
         <div className="p-5 border-b border-hairline">
-          <Link href={back} className="text-xs text-ink-muted hover:text-ink">← BOQ</Link>
+          <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Final list</Link>
           <h2 className="section-title mt-1">{line ? `Replace ${line.title}` : "Replace a product"}</h2>
           <p className="text-xs text-ink-muted mt-0.5">
-            The product you choose takes the line&apos;s place, quantity, who orders and notes. The one it replaces leaves the BOQ and moves to the project archive.
+            The product you choose takes the line&apos;s place, quantity, who orders and notes. The one it replaces leaves the final list and moves to the project archive.
           </p>
         </div>
         {blocked ? <p className="p-5 text-sm text-ink-secondary">{blocked}</p>

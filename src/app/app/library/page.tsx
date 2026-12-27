@@ -6,6 +6,8 @@ import { getPermissions } from "@/lib/access";
 import { ProductCard } from "@/components/product-card";
 import { everyWord, productFields, searchTerms } from "@/lib/search";
 
+export const metadata = { title: "Library · presents.design" };
+
 type SP = Promise<{ group?: string; q?: string; view?: string; to?: string }>;
 
 
@@ -16,7 +18,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
   if (!perms.capture.canView) {
     return (
       <div>
-        <h1 className="page-title">Library & Archive</h1>
+        <h1 className="page-title">Library</h1>
         <p className="mt-2 text-sm text-ink-secondary">Your admin hasn&apos;t given you access to the product library.</p>
       </div>
     );
@@ -71,7 +73,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
   const addHref = data.project ? `/app/library/new?project=${data.project.id}` : "/app/library/new";
 
   return (
-    <div className="max-w-[1240px]">
+    <div className="max-w-[1552px] mx-auto">
       {data.project && (
         <div className="mb-6 rounded-[16px] border border-hairline bg-subtle px-4 py-3 text-sm flex items-center gap-3">
           <span className="flex-1">Choose a product to add to <span className="font-mono text-xs text-ink-muted">{data.project.code}</span> <span className="font-medium">{data.project.name}</span>.</span>

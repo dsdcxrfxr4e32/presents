@@ -26,7 +26,7 @@ const THEME_LABEL: Record<Theme, string> = { light: "Light", dark: "Dark", syste
 
 const NAV = [
   { href: "/app", label: "Projects" },
-  { href: "/app/library", label: "Library & Archive" },
+  { href: "/app/library", label: "Library" },
   { href: "/app/suppliers", label: "Suppliers" },
   ...(LATER_STEPS ? [{ href: "/app/tracking", label: "Tracking" }, { href: "/app/inbox", label: "Inbox Triage" }] : []),
 ];

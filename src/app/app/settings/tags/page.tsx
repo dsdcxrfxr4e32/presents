@@ -30,7 +30,7 @@ export default async function TagSettingsPage({ searchParams }: { searchParams: 
   const standard = tags.filter((t) => t.isSystemDefault);
 
   return (
-    <div className="max-w-[1040px] space-y-8">
+    <div className="max-w-[1040px] mx-auto space-y-8">
       <div>
         <h1 className="page-title">Settings</h1>
         <p className="text-sm text-ink-secondary mt-1">Tags keep each project&apos;s documents easy to find.</p>

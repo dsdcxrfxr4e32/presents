@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconBack } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -53,9 +54,9 @@ export default async function EditQuotePage({ params }: { params: Promise<{ id: 
   const readByAi = quote.source === "email_ai" || quote.source === "direct_upload";
   const back = `/app/projects/${id}/quotes/${qid}`;
   return (
-    <div className="max-w-[760px] space-y-6">
+    <div className="max-w-[760px] mx-auto space-y-6">
       <div>
-        <Link href={back} className="text-xs text-ink-muted hover:text-ink">← Quote {quote.number}</Link>
+        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quote {quote.number}</Link>
         <h1 className="page-title mt-3">Correct the quote from {quote.supplier}</h1>
       </div>
       {!perms.quotes.canEdit ? <p className="text-sm text-ink-secondary">You don&apos;t have permission to change quotes. Ask your admin.</p>

@@ -1,5 +1,6 @@
 "use client";
 import Image from "next/image";
+import { IconClose } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import { searchLibrary, type LibraryPick } from "./drop-actions";
 import { CARD_MIME } from "./drops";
@@ -36,7 +37,7 @@ export function LibraryPanel({ projectId, added, onAdd, onClose }: {
             <h2 className="font-display text-[19px] leading-tight">From the library</h2>
             <p className="text-[12px] text-ink-muted mt-1">Drag a product onto an area, or press + to add it.</p>
           </div>
-          <button type="button" className="tile-btn" aria-label="Close the library" onClick={onClose}>×</button>
+          <button type="button" className="tile-btn" aria-label="Close the library" onClick={onClose}><IconClose /></button>
         </div>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, brand, group or supplier"
           aria-label="Search the library" className="input mt-3 h-9 text-[13px]" />

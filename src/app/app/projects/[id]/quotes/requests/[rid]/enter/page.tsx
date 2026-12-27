@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconBack } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -33,9 +34,9 @@ export default async function EnterQuotePage({ params }: { params: Promise<{ id:
   // The new quote's id: its file goes into its folder before the quote exists (spec 7.3).
   const quoteId = uuidv7();
   return (
-    <div className="max-w-[760px] space-y-6">
+    <div className="max-w-[760px] mx-auto space-y-6">
       <div>
-        <Link href={back} className="text-xs text-ink-muted hover:text-ink">← Request {data.r.number}</Link>
+        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Request {data.r.number}</Link>
         <p className="font-mono text-xs text-ink-muted mt-3 mb-1.5">{data.r.code}</p>
         <h1 className="page-title">Quote from {data.r.supplier}</h1>
         <p className="text-sm text-ink-secondary mt-1.5">Let the AI read what they sent, or type it in. You can check it once more before confirming.</p>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconBack } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -12,7 +13,7 @@ import { requireSession } from "@/lib/session";
 import { promote } from "../actions";
 import { Submit } from "@/components/submit";
 
-export const metadata = { title: "Promote the BOQ · presents.design" };
+export const metadata = { title: "Promote the final list · presents.design" };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -45,18 +46,18 @@ export default async function PromotePage({ params }: { params: Promise<{ id: st
   const flagged = lines.filter((x) => x.flagged).length;
   const unpriced = lines.filter((x) => Number(x.unitPrice) === 0).length;
   const declined = lines.filter((x) => x.linkStatus === "rejected").length;
-  const blocked = !perms.boq.canApprove ? "You don't have permission to promote the BOQ. Ask your admin."
-    : p.status !== "active" ? "Make the project active before promoting the BOQ."
+  const blocked = !perms.boq.canApprove ? "You don't have permission to promote the final list. Ask your admin."
+    : p.status !== "active" ? "Make the project active before promoting the final list."
     : !draft ? "There is no draft to promote."
     : lines.length === 0 ? "Add at least one line before promoting." : null;
 
   return (
-    <div className="max-w-[760px] space-y-6">
+    <div className="max-w-[760px] mx-auto space-y-6">
       <ProjectHeader p={p} current="boq" />
       <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
         <div className="p-5 border-b border-hairline">
-          <Link href={back} className="text-xs text-ink-muted hover:text-ink">← BOQ</Link>
-          <h2 className="section-title mt-1">{draft ? `Promote version ${draft.versionNumber} to final` : "Promote the BOQ"}</h2>
+          <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Final list</Link>
+          <h2 className="section-title mt-1">{draft ? `Promote version ${draft.versionNumber} to final` : "Promote the final list"}</h2>
         </div>
         {blocked ? <p className="p-5 text-sm text-ink-secondary">{blocked}</p> : draft && (
           <div className="p-5 space-y-5">
@@ -79,8 +80,8 @@ export default async function PromotePage({ params }: { params: Promise<{ id: st
             <div className="rounded-[14px] bg-subtle p-4 text-sm text-ink-secondary space-y-1.5">
               <p>Version {draft.versionNumber} becomes final and can&apos;t change. Any later change opens version {draft.versionNumber + 1} as a draft, starting from it.</p>
               {open > 0
-                ? <p data-open-links>{plural(open, "presentation link", "presentation links")} for this project {open === 1 ? "is" : "are"} still open. Promoting closes {open === 1 ? "it" : "them"}, so the client&apos;s answers stay as they are.</p>
-                : <p>No presentation link for this project is open.</p>}
+                ? <p data-open-links>{plural(open, "client link", "client links")} for this project {open === 1 ? "is" : "are"} still open. Promoting closes {open === 1 ? "it" : "them"}, so the client&apos;s answers stay as they are.</p>
+                : <p>No client link for this project is open.</p>}
             </div>
             <form action={promote.bind(null, p.id)} className="flex items-center gap-3">
               <input type="hidden" name="boqId" value={draft.id} />

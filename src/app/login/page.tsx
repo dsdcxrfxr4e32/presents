@@ -6,6 +6,8 @@ import { getWaiting } from "@/lib/session";
 import { NEW_STUDIOS } from "@/lib/features";
 import { requestCode } from "./actions";
 
+export const metadata = { title: "Sign in · presents.design" };
+
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   if (await getWaiting()) redirect(ELSEWHERE);

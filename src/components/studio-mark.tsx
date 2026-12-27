@@ -1,6 +1,7 @@
 /** A studio's logo, or its name in spaced capitals, and its contact footer, as its clients and suppliers see them. */
 
 import { Logo } from "@/components/logo";
+import { forCaps } from "@/lib/caps";
 
 export type Studio = {
   name: string; logoUrl: string | null; color: string | null;
@@ -12,7 +13,7 @@ export function StudioMark({ studio, small = false }: { studio: Studio; small?: 
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={studio.logoUrl} alt={studio.name} data-studio-logo className={`${small ? "h-9" : "h-11 sm:h-14"} w-auto max-w-[240px] object-contain`} />;
   }
-  return <span data-studio-logo className={`font-display uppercase ${small ? "text-[17px]" : "text-[19px] sm:text-[22px]"} tracking-[0.3em] leading-none`}>{studio.name}</span>;
+  return <span data-studio-logo className={`font-display uppercase ${small ? "text-[17px]" : "text-[19px] sm:text-[22px]"} tracking-[0.3em] leading-none`}>{forCaps(studio.name)}</span>;
 }
 
 export function StudioFooter({ studio, line = "Presented with" }: { studio: Studio; line?: string }) {

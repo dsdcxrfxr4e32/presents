@@ -24,12 +24,15 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { firm, token } = await params;
   const p = await open(firm, token);
   const live = p && p.state === "live" ? p : null;
-  const title = live ? `${live.description} · ${live.branding.name}` : "Presentation";
-  // The preview a chat app shows under the link: the studio's name and mark, never a product or a price.
+  const title = live ? `${live.description} · ${live.branding.name}` : "This link is no longer open";
+  const host = (await headers()).get("host") ?? "";
+  const picture = live && host ? `${/localhost|:\d+$/.test(host) ? "http" : "https"}://${host}${sharePath(token)}/preview` : null;
+  // The preview a chat app shows under the link: the studio's name and the project's title, never a product or a price.
   const description = live ? `Prepared for you by ${live.branding.name}. Open it to see each piece and say what you think.` : undefined;
   return {
     title, description,
-    openGraph: live ? { title: live.description, description, siteName: live.branding.name, type: "website", images: live.branding.logo_blob_url ? [live.branding.logo_blob_url] : undefined } : undefined,
+    openGraph: live ? { title: live.description, description, siteName: live.branding.name, type: "website", images: picture ? [{ url: picture, width: 1200, height: 630 }] : undefined } : undefined,
+    twitter: picture ? { card: "summary_large_image", title: live!.description, description, images: [picture] } : undefined,
     robots: { index: false, follow: false },
     referrer: "no-referrer",
   };

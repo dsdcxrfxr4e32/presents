@@ -48,7 +48,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const reading = data?.replies.some((r) => replyState(r) === "reading");
 
   return (
-    <div className="max-w-[1040px] space-y-6">
+    <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
         <h1 className="page-title">Inbox Triage</h1>
         <p className="text-sm text-ink-secondary mt-1.5">Supplier replies that came by email, and every quote waiting for someone to check it.</p>

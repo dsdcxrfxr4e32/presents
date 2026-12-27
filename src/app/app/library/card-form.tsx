@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { IconClose } from "@/components/icons";
 import { useActionState, useMemo, useRef, useState } from "react";
 import type { CaptureDraft, SaveState } from "@/lib/capture/types";
 import { FIELD_LABEL, type CheckField } from "@/lib/capture/fields";
@@ -192,7 +193,7 @@ export function CardForm(props: {
                   <div className="absolute inset-x-1 bottom-1 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button type="button" onClick={() => makeCover(p.key)} className="flex-1 rounded-md bg-surface/95 text-[11px] py-1 border border-hairline">Cover</button>
                     <button type="button" onClick={() => setCropping(p)} className="flex-1 rounded-md bg-surface/95 text-[11px] py-1 border border-hairline">Crop</button>
-                    <button type="button" onClick={() => removePhoto(p.key)} aria-label="Remove photo" className="rounded-md bg-surface/95 text-[11px] px-2 py-1 border border-hairline">✕</button>
+                    <button type="button" onClick={() => removePhoto(p.key)} aria-label="Remove photo" className="rounded-md bg-surface/95 text-[11px] px-2 py-1 border border-hairline"><IconClose /></button>
                   </div>
                 </li>
               ))}

@@ -113,5 +113,5 @@ export function NewPresentationForm({ projectId, areas, unplaced, products, chos
 
 function CreateButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
-  return <button className="btn-primary" disabled={disabled || pending}>{pending ? "Creating…" : "Create presentation"}</button>;
+  return <button className="btn-primary" disabled={disabled || pending}>{pending ? "Creating…" : "Create client link"}</button>;
 }

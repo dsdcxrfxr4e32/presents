@@ -1,4 +1,5 @@
 import { EscapeBack } from "@/components/escape-back";
+import { IconBack } from "@/components/icons";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,6 +23,8 @@ import { findAlternatives } from "@/app/app/projects/[id]/alternatives/actions";
 import { FIND_ALTERNATIVES } from "@/lib/features";
 import { Submit } from "@/components/submit";
 
+export const metadata = { title: "Product · presents.design" };
+
 const OK: Record<string, string> = {
   created: "Saved to the library.", updated: "Changes saved.", checked: "Checks cleared.", archived: "Moved to the office archive.",
   restored: "Back in the library.", linked: "Added to the project.", unlinked: "Removed from the project.",
@@ -37,7 +40,7 @@ const ERR: Record<string, string> = {
   in_use: "That project item has already been presented, quoted or ordered, so it stays in the project.",
 };
 /** A product out of play in a project, as its Archive tab lists it (spec 6.7). */
-const LINK_NOTE: Partial<Record<string, string>> = { rejected: "declined by the client", substituted: "replaced on the BOQ" };
+const LINK_NOTE: Partial<Record<string, string>> = { rejected: "declined by the client", substituted: "replaced on the final list" };
 
 const CHANGE_LABEL: Record<string, string> = {
   title: "name", brand: "brand", skuCode: "product code", description: "description", dimensionsText: "dimensions",
@@ -131,12 +134,12 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   const source = (() => { try { return card.sourceUrl ? new URL(card.sourceUrl).hostname.replace(/^www\./, "") : null; } catch { return null; } })();
 
   return (
-    <div className="max-w-[1180px] space-y-6">
+    <div className="max-w-[1180px] mx-auto space-y-6">
       <div className="flex items-center gap-3">
         {cameFrom && <EscapeBack href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} />}
-        {cameFrom && <Link href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} className="text-xs text-ink-muted hover:text-ink" data-back-to-project>← {cameFrom.code} {cameFrom.name}</Link>}
-        <Link href={archived ? "/app/library?view=archive" : "/app/library"} className="text-xs text-ink-muted hover:text-ink">{cameFrom ? "" : "← "}{archived ? "Office archive" : "Library"}</Link>
-        {pickFor && <Link href={`/app/projects/${pickFor.id}`} className="text-xs text-ink-muted hover:text-ink">← {pickFor.code} {pickFor.name}</Link>}
+        {cameFrom && <Link href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} className="text-xs text-ink-muted hover:text-ink" data-back-to-project><IconBack /> {cameFrom.code} {cameFrom.name}</Link>}
+        <Link href={archived ? "/app/library?view=archive" : "/app/library"} className="text-xs text-ink-muted hover:text-ink">{!cameFrom && <><IconBack /> </>}{archived ? "Office archive" : "Library"}</Link>
+        {pickFor && <Link href={`/app/projects/${pickFor.id}`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> {pickFor.code} {pickFor.name}</Link>}
       </div>
       <Notice error={sp.error ? ERR[sp.error] ?? "Something went wrong." : undefined} ok={okWithPhotos} />
 
@@ -181,7 +184,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
 
           {checks.length > 0 && (
             <div className="mt-5 rounded-[16px] border border-hairline bg-subtle px-4 py-3 text-sm">
-              <p>The card filler wasn&apos;t sure about the {checks.join(", ")}. Edit them, or confirm they&apos;re right.</p>
+              <p>The reader wasn&apos;t sure about the {checks.join(", ")}. Edit them, or confirm they&apos;re right.</p>
               {perms.capture.canEdit && (
                 <div className="mt-3 flex gap-2">
                   <Link replace href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit</Link>
@@ -221,7 +224,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           )}
 
           <div className="mt-6 flex flex-wrap gap-2">
-            {perms.capture.canEdit && !archived && <Link replace href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit card</Link>}
+            {perms.capture.canEdit && !archived && <Link replace href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit product</Link>}
             {perms.capture.canDelete && (
               archived ? (
                 <form action={restoreCard}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">Restore to the library</button></form>
@@ -390,29 +393,29 @@ const quoted = (v: unknown) => (typeof v === "string" && v ? `\u201c${v}\u201d` 
 
 function describe(type: string, m: Record<string, unknown>, code: string | null): string {
   switch (type) {
-    case "viewed": return "viewed the card";
+    case "viewed": return "viewed the product";
     case "created": return typeof m.alternativeOfTitle === "string"
       ? `accepted it as an alternative to ${quoted(m.alternativeOfTitle)}${m.origin === "library" ? ", copied from the library" : ""}${code ? ` in ${code}` : ""}${typeof m.reason === "string" && m.reason ? `. Why it fits: ${m.reason}` : ""}`
       : "added it to the library";
-    case "ai_extracted": return m.source === "screenshot" ? "had the card filled in from a screenshot" : m.source === "alternatives" ? (m.read === false ? "had the card filled in from what Find Alternatives found, as the shop's page couldn't be read" : "had the card filled in from the page Find Alternatives proposed") : "had the card filled in from the shop's page";
+    case "ai_extracted": return m.source === "screenshot" ? "had the product filled in from a screenshot" : m.source === "alternatives" ? (m.read === false ? "had the product filled in from what Find Alternatives found, as the shop's page couldn't be read" : "had the product filled in from the page Find Alternatives proposed") : "had the product filled in from the shop's page";
     case "linked": {
       const n = Number(m.rooms ?? 0);
       return `added it to ${code ?? "a project"}${m.quantity ? `, quantity ${Number(m.quantity)}` : ""}${n ? `, in ${n} ${n === 1 ? "area" : "areas"}` : ""}`;
     }
-    case "presented": return `put it in the presentation ${quoted(m.presentation)}${code ? ` for ${code}` : ""}`;
+    case "presented": return `put it in the client link ${quoted(m.presentation)}${code ? ` for ${code}` : ""}`;
     case "approved":
       // The studio's approval moves the product; a client's yes on a link (flag) only records what they said.
-      if (m.byStudio) return `approved it${code ? ` for ${code}` : ""}${typeof m.boq === "number" ? `, which put it on the BOQ, version ${m.boq}` : ""}`;
-      if (m.flag) return `said yes to it on the presentation ${quoted(m.presentation)}`;
-      return `approved it on the presentation ${quoted(m.presentation)}${typeof m.boq === "number" ? `, which put it on the BOQ, version ${m.boq}` : ""}`;
+      if (m.byStudio) return `approved it${code ? ` for ${code}` : ""}${typeof m.boq === "number" ? `, which put it on the final list, version ${m.boq}` : ""}`;
+      if (m.flag) return `said yes to it on the client link ${quoted(m.presentation)}`;
+      return `approved it on the client link ${quoted(m.presentation)}${typeof m.boq === "number" ? `, which put it on the final list, version ${m.boq}` : ""}`;
     case "rejected":
-      if (m.flag) return `said no to it on the presentation ${quoted(m.presentation)}`;
-      return `declined it on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
+      if (m.flag) return `said no to it on the client link ${quoted(m.presentation)}`;
+      return `declined it on the client link ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft final list" : ""}`;
     case "updated": {
       if (typeof m.tracking === "string") return trackingText(type, m, code);
       if (m.clientAnswer === "yes" || m.clientAnswer === "no") return `recorded that the client said ${m.clientAnswer} to it${code ? ` in ${code}` : ""}`;
       if (m.clientAnswer === "cleared") return `cleared the client's answer recorded by the studio${code ? ` in ${code}` : ""}`;
-      if (m.approvalTakenBack) return `took the approval back${code ? ` in ${code}` : ""}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
+      if (m.approvalTakenBack) return `took the approval back${code ? ` in ${code}` : ""}${m.boqRemoved ? ", which took it off the draft final list" : ""}`;
       if (typeof m.clientPrice === "string") return `set the client price${code ? ` for ${code}` : ""} to ${formatMoney(m.clientPrice, typeof m.currency === "string" ? m.currency : "EUR")}${m.how === "markup" && typeof m.pct === "number" ? `, the supplier price plus ${m.pct}%` : m.how === "retail" ? ", the retail price" : ""}`;
       if (typeof m.row === "string") {
         const where = code ? ` in ${code}` : "";
@@ -427,12 +430,12 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
         if (m.row === "notes") return `${m.note === "set" ? "wrote" : "cleared"} its note${where}`;
       }
       if (m.setAside) return `set it aside${code ? ` in ${code}` : ""}, off the board and into the project's archive`;
-      if (m.clientCleared) return `took back their answer on the presentation ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft BOQ" : ""}`;
-      if (typeof m.removedFromBoq === "number") return `took it off the BOQ${code ? ` of ${code}` : ""}, version ${m.removedFromBoq}`;
+      if (m.clientCleared) return `took back their answer on the client link ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft final list" : ""}`;
+      if (typeof m.removedFromBoq === "number") return `took it off the final list${code ? ` of ${code}` : ""}, version ${m.removedFromBoq}`;
       if (Array.isArray(m.boqFields)) {
         const what = m.boqFields.map((f) => BOQ_FIELD[String(f)]).filter(Boolean);
         const from = typeof m.quote === "string" ? ` from quote ${m.quote}` : "";
-        return `changed the ${what.join(", ") || "line"}${from} on the BOQ${code ? ` of ${code}` : ""}`;
+        return `changed the ${what.join(", ") || "line"}${from} on the final list${code ? ` of ${code}` : ""}`;
       }
       if (m.removedFromProject) return `removed it from ${code ?? "a project"}`;
       const where = code ? ` in ${code}` : "";
@@ -443,10 +446,10 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       }
       if (Array.isArray(m.checked)) return "confirmed the fields marked Check";
       const fields = Array.isArray(m.fields) ? [...new Set(m.fields.map((f) => CHANGE_LABEL[String(f)]).filter(Boolean))] : [];
-      return fields.length ? `changed the ${fields.join(", ")}` : "edited the card";
+      return fields.length ? `changed the ${fields.join(", ")}` : "edited the product";
     }
-    case "boq_added": return `added it to the BOQ${code ? ` of ${code}` : ""}${typeof m.boq === "number" ? `, version ${m.boq}` : ""}${typeof m.replaced === "string" ? `, in place of ${quoted(m.replaced)}` : ""}`;
-    case "substituted": return `replaced it with ${quoted(m.by)} on the BOQ${code ? ` of ${code}` : ""}`;
+    case "boq_added": return `added it to the final list${code ? ` of ${code}` : ""}${typeof m.boq === "number" ? `, version ${m.boq}` : ""}${typeof m.replaced === "string" ? `, in place of ${quoted(m.replaced)}` : ""}`;
+    case "substituted": return `replaced it with ${quoted(m.by)} on the final list${code ? ` of ${code}` : ""}`;
     case "rfq_sent": return `asked for a quote in ${typeof m.rfq === "string" ? m.rfq : "a request"}${code ? ` for ${code}` : ""}`;
     case "quote_received": {
       const what = m.sent ? `sent a quote${typeof m.quote === "string" ? ` ${m.quote}` : ""}` : `confirmed the quote${typeof m.quote === "string" ? ` ${m.quote}` : ""}${typeof m.supplier === "string" ? ` from ${m.supplier}` : ""}`;

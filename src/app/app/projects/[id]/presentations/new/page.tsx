@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconBack } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -8,11 +9,11 @@ import { getPermissions } from "@/lib/access";
 import { Notice } from "@/components/auth-card";
 import { NewPresentationForm } from "./form";
 
-export const metadata = { title: "New presentation · presents.design" };
+export const metadata = { title: "New client link · presents.design" };
 
 const ERR: Record<string, string> = {
   permission: "You don't have permission to create presentations. Ask your studio admin.",
-  description: "Give the presentation a short name, for example Living room, first round.",
+  description: "Give the client link a short name, for example Living room, first round.",
   products: "Choose at least one product.",
   expiry: "Set how long the link stays open: at least one hour and at most 90 days.",
   archived: "This project is completed, so it's read-only.",
@@ -51,8 +52,8 @@ export default async function NewPresentationPage({ params, searchParams }: {
 
   if (!perms.presentations.canCreate || p.status === "completed") {
     return (
-      <div className="max-w-[720px] space-y-4">
-        <Link href={back} className="text-xs text-ink-muted hover:text-ink">← Presentations</Link>
+      <div className="max-w-[720px] mx-auto space-y-4">
+        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Client links</Link>
         <p className="text-sm text-ink-secondary">
           {p.status === "completed" ? ERR.archived : ERR.permission}
         </p>
@@ -65,11 +66,11 @@ export default async function NewPresentationPage({ params, searchParams }: {
     .filter((a) => a.linkIds.length > 0);
 
   return (
-    <div className="max-w-[880px] space-y-6">
+    <div className="max-w-[880px] mx-auto space-y-6">
       <div>
-        <Link href={back} className="text-xs text-ink-muted hover:text-ink">← Presentations</Link>
+        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Client links</Link>
         <p className="font-mono text-xs text-ink-muted mt-2 mb-1.5">{p.code}</p>
-        <h1 className="page-title">New presentation</h1>
+        <h1 className="page-title">New client link</h1>
         <p className="text-sm text-ink-secondary mt-1.5">{p.name}</p>
       </div>
       <Notice error={error ? ERR[error] ?? "Something went wrong." : undefined} />

@@ -1,5 +1,6 @@
 "use client";
 import { boxOf } from "@/lib/ui-scale";
+import { IconBack } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -860,7 +861,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       <header className="min-h-14 md:h-[76px] shrink-0 border-b border-hairline bg-surface/80 backdrop-blur px-3 md:px-4 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2">
         <div className="basis-full md:basis-0 flex-1 min-w-0 flex items-center gap-2.5">
           <Link href={`/app/projects/${project.id}`} aria-label="Back to the project"
-            className="h-10 w-10 shrink-0 grid place-items-center rounded-[8px] text-[22px] leading-none text-ink-secondary hover:bg-hover hover:text-ink">←</Link>
+            className="h-10 w-10 shrink-0 grid place-items-center rounded-[8px] text-[22px] leading-none text-ink-secondary hover:bg-hover hover:text-ink"><IconBack /></Link>
           {renaming ? (
             <form className="min-w-0 flex-1 max-w-[560px]" onSubmit={(e) => { e.preventDefault(); saveName(String(new FormData(e.currentTarget).get("name") ?? "")); }}>
               <input name="name" autoFocus defaultValue={unnamed ? "" : name} maxLength={160} placeholder="Project name, e.g. Seaside house" aria-label="Project name"

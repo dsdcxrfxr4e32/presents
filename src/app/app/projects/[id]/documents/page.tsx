@@ -97,7 +97,7 @@ export default async function DocumentsPage({ params, searchParams }: {
     : <Link href={to} className={chip(false)} data-chip={data}>{children}</Link>;
 
   return (
-    <div className="max-w-[1280px] space-y-6">
+    <div className="max-w-[1280px] mx-auto space-y-6">
       <ProjectHeader p={p} current="documents" />
 
       {ok && <p className="notice notice-ok" role="status" data-flash="ok">{ok}</p>}

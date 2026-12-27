@@ -36,7 +36,7 @@ export default async function InTransitPage({ searchParams }: { searchParams: Pr
 
   if (!perms.tracking.canView) {
     return (
-      <div className="max-w-[1180px] space-y-2">
+      <div className="max-w-[1180px] mx-auto space-y-2">
         <h1 className="page-title">Tracking</h1>
         <p className="text-sm text-ink-secondary">Your admin hasn&apos;t given you access to tracking.</p>
       </div>
@@ -74,7 +74,7 @@ export default async function InTransitPage({ searchParams }: { searchParams: Pr
   const hidden = (["project", "supplier", "who", "due"] as const).map((k) => f[k] ? <input key={k} type="hidden" name={k} value={f[k]} /> : null);
 
   return (
-    <div className="max-w-[1280px] space-y-6">
+    <div className="max-w-[1280px] mx-auto space-y-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex-1 min-w-[260px]">
           <h1 className="page-title">Tracking</h1>

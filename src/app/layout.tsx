@@ -1,17 +1,23 @@
 import type { Metadata } from "next";
-import { GeistSans } from "geist/font/sans";
+import { Inter } from "next/font/google";
 import { GeistMono } from "geist/font/mono";
 import { displayGreek, displaySerif, logoSerif } from "./fonts";
 import "./globals.css";
 
+/** The everyday font. Inter carries Greek, which Geist did not, so Greek looks the same on every computer (founder, 27 Dec 2026). */
+const ui = Inter({ subsets: ["latin", "latin-ext", "greek"], variable: "--font-ui", display: "swap" });
+
 export const metadata: Metadata = {
+  metadataBase: new URL(`https://${process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "presents.design"}`),
   title: "presents.design",
-  description: "FF&E procurement and client presentations for interior designers",
+  description: "One place for every product of a project: collect the pieces, show them to your client, and keep the final list.",
+  openGraph: { title: "presents.design", description: "One place for every product of a project.", siteName: "presents.design", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} ${displaySerif.variable} ${displayGreek.variable} ${logoSerif.variable}`}>
+    <html lang="en" className={`${ui.variable} ${GeistMono.variable} ${displaySerif.variable} ${displayGreek.variable} ${logoSerif.variable}`}>
       <body>{children}</body>
     </html>
   );
