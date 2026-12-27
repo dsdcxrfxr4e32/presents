@@ -103,6 +103,7 @@ export function CanvasView({
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const [drop, setDrop] = useState<Target>(null);
   const [copyHint, setCopyHint] = useState(false);
+  const [looseAsk, setLooseAsk] = useState<string | null>(null);
   const [headerAct, setHeaderAct] = useState<{ id: string; what: "rename" | "menu" } | null>(null);
   const [hoverLink, setHoverLink] = useState<string | null>(null);
 
@@ -438,8 +439,11 @@ export function CanvasView({
                 <TileFace item={it} count={0} loose />
                 <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                   <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn"><IconOut /></Link>
-                  {onLooseFate && <button type="button" data-no-gesture aria-label={`Remove ${it.title}`} title="Take off this project. It stays in the library." className="tile-btn" data-loose-remove onClick={() => onRemoveLoose(it.linkId, false)}><IconClose /></button>}
+                  {onLooseFate && <button type="button" data-no-gesture aria-label={`Remove ${it.title}`} title="Take off this project. It stays in the library." className="tile-btn" data-loose-remove onClick={() => setLooseAsk(it.linkId)}><IconClose /></button>}
                 </div>
+                {looseAsk === it.linkId && onLooseFate && (
+                  <LooseAsk title={it.title} onClose={() => setLooseAsk(null)} onYes={() => { setLooseAsk(null); onRemoveLoose(it.linkId, false); }} />
+                )}
               </div>
             );
           })}
@@ -609,6 +613,31 @@ function resized(start: Frame, edge: string, dx: number, dy: number, n: number):
   else if (edge.includes("n")) { y = Math.min(snap(start.y + dy), bottom - least); h = bottom - y; }
   else h = Math.max(least, h);
   return { ...start, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+}
+
+/**
+ * Asked once, right at the product, before the × takes it off the project (founder, 27 Dec 2026: "Prior to removing
+ * from the project, it should have a pop-up confirmation"). Nothing is deleted: its card stays in the library.
+ */
+function LooseAsk({ title, onClose, onYes }: { title: string; onClose: () => void; onYes: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const t = setTimeout(() => { window.addEventListener("pointerdown", away, true); window.addEventListener("keydown", key); }, 0);
+    return () => { clearTimeout(t); window.removeEventListener("pointerdown", away, true); window.removeEventListener("keydown", key); };
+  }, [onClose]);
+  return (
+    <div ref={box} data-loose-ask data-no-gesture role="alertdialog" aria-label={`Take ${title} off this project?`} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+      className="absolute z-40 left-0 top-[calc(100%+6px)] w-[264px] rounded-[14px] border border-strong bg-surface p-4 shadow-lift cursor-default">
+      <p className="text-[13px] leading-snug text-ink">Take “{title}” off this project?</p>
+      <p className="mt-1 text-[12px] leading-snug text-ink-muted">It stays in the library.</p>
+      <div className="mt-3 flex gap-2">
+        <button type="button" autoFocus className="btn-primary h-8 px-3 text-[12.5px]" data-loose-yes onClick={onYes}>Take it off</button>
+        <button type="button" className="btn-quiet h-8 px-3 text-[12.5px]" onClick={onClose}>Keep it</button>
+      </div>
+    </div>
+  );
 }
 
 /**
