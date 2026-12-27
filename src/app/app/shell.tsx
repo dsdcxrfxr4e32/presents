@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { IconPin } from "@/components/icons";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { SIDE_COOKIE } from "@/lib/side-cookie";
@@ -74,13 +75,13 @@ const PanelIcon = () => (
   </svg>
 );
 
-/** Sits in the panel's top row: keeps the panel open beside the page, or lets it hide itself again. */
+/** The pin in the panel's top row (founder, 27 Dec 2026: "add a pin to pin the left panel"): keeps the panel open beside the page, or lets it hide itself again. */
 export function SideHide() {
   const { pinned, pin } = useContext(Side);
   return (
     <button type="button" onClick={pin} data-side-pin={pinned ? "on" : "off"} aria-pressed={pinned}
-      title={pinned ? "Let this panel hide itself" : "Keep this panel open"} aria-label={pinned ? "Let the menu and projects panel hide itself" : "Keep the menu and projects panel open"}
-      className={`h-9 w-9 shrink-0 grid place-items-center rounded-[10px] border border-hairline bg-surface hover:text-ink hover:bg-hover ${pinned ? "text-ink" : "text-ink-muted"}`}><PanelIcon /></button>
+      title={pinned ? "Unpin: let this panel hide itself" : "Pin: keep this panel open"} aria-label={pinned ? "Let the menu and projects panel hide itself" : "Keep the menu and projects panel open"}
+      className={`h-9 w-9 shrink-0 grid place-items-center rounded-[10px] border ${pinned ? "border-transparent bg-[light-dark(#161616,#F1EAE1)] text-ink-inverse" : "border-hairline bg-surface text-ink-secondary hover:text-ink hover:bg-hover"}`}><IconPin on={pinned} size={18} /></button>
   );
 }
 
