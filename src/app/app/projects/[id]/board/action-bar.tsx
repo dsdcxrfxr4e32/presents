@@ -8,7 +8,7 @@ import type { Can } from "./board";
 import { UNNAMED_PROJECT } from "@/lib/projects";
 import { slugOf } from "@/lib/share-key";
 import { Checkout, readyToOrder } from "./checkout";
-import { approve, recordAnswer, setAsideMany, setPrices, showToClient, type SelectResult, type ShowResult } from "./select-actions";
+import { approve, recordAnswer, setPrices, showToClient, type SelectResult, type ShowResult } from "./select-actions";
 
 /**
  * The bar that appears when products are chosen on the board. Every action here runs on the chosen products only,
@@ -21,7 +21,7 @@ type How = "markup" | "retail" | "typed";
 const plural = (n: number, one = "product", more = "products") => `${n} ${n === 1 ? one : more}`;
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export function ActionBar({ projectId, projectName, chosen, can, usualPct, right = false, onDone, onClear, toast }: {
+export function ActionBar({ projectId, projectName, chosen, can, usualPct, right = false, onDone, onClear, onAside, toast }: {
   /** In the list the bar stands at the far right, the checkout last (founder, 24 Dec 2026). */
   right?: boolean;
   projectId: string; projectName: string; chosen: Item[]; can: Can;
@@ -29,6 +29,8 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, right
   usualPct: string | null;
   onDone: (r: Extract<SelectResult, { ok: true }>) => void;
   onClear: () => void;
+  /** "Set aside": the chosen products leave their areas and wait on the board (founder, 27 Dec 2026). */
+  onAside: (linkIds: string[]) => void;
   toast: (text: string) => void;
 }) {
   const router = useRouter();
@@ -100,7 +102,7 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, right
                 {can.unapprove && ready.length > 0 && <button type="button" role="menuitem" className={line} data-act="unapprove"
                   onClick={() => { setMenu(false); void run("approve", () => approve({ projectId, linkIds: ready.map((it) => it.linkId), approved: false }), (d) => `${plural(d)} no longer ready to order.`); }}>Not ready to order</button>}
                 {can.setAside && <button type="button" role="menuitem" className={line} data-act="aside"
-                  onClick={() => { setMenu(false); void run("aside", () => setAsideMany({ projectId, linkIds: ids }), (d) => `${plural(d)} set aside. Kept in this project's archive.`); }}>Set aside</button>}
+                  onClick={() => { setMenu(false); onAside(ids); }}>Set aside</button>}
               </span>
             )}
           </span>
