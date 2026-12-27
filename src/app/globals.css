@@ -229,9 +229,10 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { [class*="animate-[capture-slide"] { animation: none; } }
 
 /* Small round buttons that appear on a product on the board. */
+/* Large and dark on purpose (founder, 27 Dec 2026: the open arrow was "not easy to be seen"). */
 .tile-btn {
-  display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 999px;
-  background: light-dark(rgba(252, 250, 246, 0.94), rgba(30, 25, 21, 0.92)); color: var(--ink-secondary); font-size: 13px; line-height: 1;
+  display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 999px;
+  background: light-dark(rgba(252, 250, 246, 0.94), rgba(30, 25, 21, 0.92)); color: var(--ink-primary); font-size: 17px; line-height: 1;
   border: 1px solid var(--border-hairline); box-shadow: var(--shadow-card);
 }
 .tile-btn:hover { color: var(--ink-primary); background: var(--bg-surface); }
