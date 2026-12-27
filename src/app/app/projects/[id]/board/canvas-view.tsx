@@ -7,7 +7,7 @@ import Link from "next/link";
 import { AltButton } from "./alt-button";
 import { carriesSomething, type Dropped } from "./drops";
 import { EmptyHints } from "./empty-hints";
-import { STEP_PILL, type Step } from "@/lib/item-steps";
+import { type Step } from "@/lib/item-steps";
 import { standingTitle, stepLabel, stepOfItem } from "./standing";
 import { useRouter } from "next/navigation";
 import {
@@ -697,14 +697,20 @@ function QtyStepper({ title, quantity, onStep }: { title: string; quantity: numb
  */
 const NEEDS_HER: ReadonlySet<Step> = new Set<Step>(["client_no", "client_price", "client_cheaper"]);
 
-/** The mark before a product's status: one small sign in the status's colour, never on the photo. */
+/**
+ * The mark before a product's status, drawn (founder, 27 Dec 2026, of the typed cross that sat off centre in its circle:
+ * "look at the icon. Does it look right to you?"; his pick of three, the red ring): a thin red ring with a red cross
+ * for a client's no, or a stroke and a dot for a client who wants changes, each exactly in the middle. Never a typed letter.
+ */
 function StepMark({ step }: { step: Step }) {
-  const pill = STEP_PILL[step];
-  const [tone, sign] = pill === "pill-approved" || pill === "pill-green" ? ["bg-[#2F7D4F] text-white", "✓"]
-    : step === "client_price" || step === "client_cheaper" ? ["bg-[#C23A2B] text-white", "!"]
-    : pill === "pill-rejected" || pill === "pill-red" ? ["bg-[#C23A2B] text-white", "×"]
-    : pill === "pill-waiting" ? ["bg-[#F5C63C]", ""] : pill === "pill-yellow" ? ["border-2 border-[#F5C63C]", ""] : ["border border-current opacity-50", ""];
-  return <span aria-hidden data-step-mark className={`shrink-0 h-3.5 w-3.5 rounded-full grid place-items-center text-[9px] font-bold leading-none ${tone}`}>{sign}</span>;
+  return (
+    <svg data-step-mark aria-hidden viewBox="0 0 16 16" width="1em" height="1em" fill="none" stroke="#C23A2B" strokeWidth="1.5" strokeLinecap="round" className="block shrink-0">
+      <circle cx="8" cy="8" r="7.1" />
+      {step === "client_no"
+        ? <path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" />
+        : <><path d="M8 4.4v4.4" /><circle cx="8" cy="11.4" r="0.5" fill="#C23A2B" strokeWidth="1" /></>}
+    </svg>
+  );
 }
 
 /**
