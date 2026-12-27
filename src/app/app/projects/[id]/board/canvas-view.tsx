@@ -657,7 +657,7 @@ function AreaMenu({ name, count, onClose, onRename, onDuplicate, onChooseAll, on
         <div className="p-2.5" data-area-delete-ask>
           <p className="text-[13px] leading-snug text-ink">Delete “{name}”?</p>
           <p className="mt-1 text-[12px] leading-snug text-ink-muted">
-            {count > 0 ? `Its ${count === 1 ? "product stays" : `${count} products stay`} on the canvas, outside the areas.` : "It holds no products."}
+            {count > 0 ? `Its ${count === 1 ? "product stays" : `${count} products stay`} on the board, outside the areas.` : "It holds no products."}
           </p>
           <div className="mt-3 flex gap-2">
             <button type="button" className="btn-primary h-8 px-3 text-[12.5px]" data-area-delete-yes onClick={onDelete ?? undefined}>Delete area</button>
