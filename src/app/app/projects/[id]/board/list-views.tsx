@@ -277,7 +277,7 @@ function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }
 const orderSeen = (it: Item): string => (orderKey(it) === "not_ordered" && it.standing?.approved ? "ready" : orderKey(it));
 const ORDER_SEEN: Record<string, string> = { ready: "Ready to order", ...TRACKING_LABEL };
 const COL_LABEL: Record<string, string> = { area: "Area", quantity: "Quantity", supplier: "Supplier", shop: "Retail price", quote: "Supplier quote", cost: "Supplier price", price: "Client price", total: "Total", profit: "Profit", client: "Client Status", orderedby: "Ordered By", ostatus: "Order status", delivery: "Estimated delivery", notes: "Notes for this project" };
-const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, total: 130, profit: 105, notes: 620, client: 216, orderedby: 216, ostatus: 216, delivery: 264, ready: 216 };
+const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 118, supplier: 216, shop: 143, quote: 216, cost: 158, price: 163, total: 130, profit: 128, notes: 620, client: 216, orderedby: 216, ostatus: 216, delivery: 264, ready: 216 };
 
 /** A heading stays on top while the lines scroll under it. */
 const FROZEN = "sticky top-0 z-20 bg-subtle shadow-[inset_0_-1px_0_var(--border-hairline)]";
@@ -909,7 +909,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <IconClose /></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <IconClose /></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", ORDER_SEEN[only.order])}{only.who && chip("who", `ordered by: ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <IconClose /></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <IconClose /></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", ORDER_SEEN[only.order])}{only.who && chip("who", `ordered by: ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{Object.entries(ticks).flatMap(([k, vs]) => vs.map((v) => <span key={`${k}:${v}`}>, <button type="button" className="pill pill-on align-middle" data-tick-chip={`${k}:${v}`} onClick={() => colMenu.tick(k, v)} title="Take this filter off">{COL_LABEL[k]}: {colMenu.options(k)?.find(([o]) => o === v)?.[1] ?? v} <IconClose /></button></span>))}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the board to make the first area, and its products show here.";
@@ -1013,6 +1013,9 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
               {(zones.length === 0 || (items.length === 0 && waiting > 0)) && <tr><td colSpan={cols} className="px-4 py-8 text-ink-secondary" data-list-empty>{empty}</td></tr>}
+              {narrowed && items.length === 0 && <tr><td colSpan={cols} className="px-4 py-8 text-ink-secondary" data-list-none>
+                <span className="sticky left-4 inline-flex items-center gap-3">No product matches what is ticked above. <button type="button" className="btn btn-primary" onClick={showAll} data-list-none-all>Show all products</button></span>
+              </td></tr>}
               {groups.map(({ zone, home, rows }, gi) => (
                 <Fragment key={zone.id}>
                 <tr className="bg-subtle/60" data-list-area={zone.id} data-zone={zone.id}>
