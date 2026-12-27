@@ -61,7 +61,7 @@ type Pick = { item: Item; on?: boolean; onPick?: () => void };
 function StatusPill({ className, text, check, on, onPick, attrs, title }: { className: string; text: string; check?: boolean; on?: boolean; onPick?: () => void; attrs: Record<string, string>; title?: string }) {
   const body = <>{check && <span aria-hidden>✓</span>}{text}</>;
   if (!onPick) return <span className={className} title={title} {...attrs}>{body}</span>;
-  return <button type="button" className={`${className} hover:brightness-95 ${on ? "ring-2 ring-[var(--ink-primary)]" : ""}`} aria-pressed={!!on} onClick={onPick}
+  return <button type="button" className={`${className} pill-press ${on ? "ring-2 ring-[var(--ink-primary)]" : ""}`} aria-pressed={!!on} onClick={onPick}
     title={on ? "Show every product again" : `Show only: ${text}`} {...attrs}>{body}</button>;
 }
 export function PriceStatus({ item, on, onPick }: Pick) {
@@ -86,12 +86,12 @@ const ORDER_SEEN_PILL: Record<string, string> = { not_ordered: "pill pill-neutra
 const DELIVERY_PILL: Record<string, string> = { in_production: "pill pill-waiting", in_transit: "pill pill-waiting", delivered: "pill pill-approved", issue: "pill pill-rejected" };
 export function OrderStatus({ item, on, onPick }: Pick) {
   const k = orderSeenKey(item);
-  if (k === "none") return <span className="text-ink-muted" data-order-status="none">–</span>;
+  if (k === "none") return <span className="inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted" data-order-status="none">–</span>;
   return <StatusPill className={ORDER_SEEN_PILL[k]} text={ORDER_SEEN[k]} on={on} onPick={onPick} attrs={k === "ready" ? { "data-order-status": k, "data-ready": "yes" } : { "data-order-status": k }} />;
 }
 export function DeliveryStatus({ item, on, onPick }: Pick) {
   const k = deliveryKey(item);
-  if (!k) return <span className="text-ink-muted" data-delivery-status="">–</span>;
+  if (!k) return <span className="inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted" data-delivery-status="">–</span>;
   return <StatusPill className={DELIVERY_PILL[k]} text={TRACKING_LABEL[k as Tracking]} on={on} onPick={onPick} attrs={{ "data-delivery-status": k }} />;
 }
 

@@ -691,7 +691,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             <span className="flex items-center gap-1 py-1">
               <span className="flex min-w-0 items-center gap-1.5">
               {shownAreas.slice(0, 1).map((z) => (
-                <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "pill-neutral ring-2 ring-[var(--ink-primary)]" : "pill-neutral hover:bg-hover"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
+                <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "pill-neutral pill-press ring-2 ring-[var(--ink-primary)]" : "pill-neutral pill-press"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
                   title={areaShown === z.id ? "Show every area again" : `Show only ${z.name}`} onClick={() => setOnlyArea(areaShown === z.id ? null : z.id)}>
                   <span className="truncate">{z.name}</span>
                 </button>
@@ -734,7 +734,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         : <span className="block flex-1 py-1">{qty}</span>}</span>,
       supplier: it.supplierName && !(onEdit && cell(it, "supplier").active) ? (
         <span className="flex items-center gap-1.5 py-1">
-          <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "pill-neutral ring-2 ring-[var(--ink-primary)]" : "pill-neutral hover:bg-hover"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
+          <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "pill-neutral pill-press ring-2 ring-[var(--ink-primary)]" : "pill-neutral pill-press"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
             title={supplierShown === it.supplierName ? "Show every supplier again" : `Show only ${it.supplierName}`} onClick={() => setOnlySupplier(supplierShown === it.supplierName ? null : it.supplierName)}>
             <span className="truncate">{it.supplierName}</span>
           </button>
@@ -797,7 +797,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       orderedBy: (
         <span className="inline-flex items-center gap-1.5">
           {it.orderedBy && WHO_ORDERS[it.orderedBy] && (
-            <button type="button" className={`pill ${only.who === it.orderedBy ? "pill-neutral ring-2 ring-[var(--ink-primary)]" : "pill-neutral hover:bg-hover"}`} aria-pressed={only.who === it.orderedBy} data-who-pill={it.orderedBy}
+            <button type="button" className={`pill ${only.who === it.orderedBy ? "pill-neutral pill-press ring-2 ring-[var(--ink-primary)]" : "pill-neutral pill-press"}`} aria-pressed={only.who === it.orderedBy} data-who-pill={it.orderedBy}
               title={only.who === it.orderedBy ? "Show every product again" : `Show only: ${WHO_ORDERS[it.orderedBy]}`} onClick={() => pick("who", it.orderedBy!)}>{WHO_ORDERS[it.orderedBy]}</button>
           )}
           {onEdit && !it.orderedBy && <button type="button" className="border border-strong bg-surface text-[14px] font-medium text-ink-secondary hover:bg-hover" onClick={() => setWhoFor(it.linkId)} data-who-choose>Choose</button>}
@@ -843,7 +843,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       order: (
         <span className="relative inline-flex items-center gap-1.5">
           {onOrderStatus && orderSeen(it) === "none"
-            ? <button type="button" className="text-ink-muted hover:text-ink" title="Set the order status" data-order-status="none" onClick={() => setOrderFor(it.linkId)}>–</button>
+            ? <button type="button" className="inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted hover:bg-hover hover:text-ink" title="Set the order status" data-order-status="none" onClick={() => setOrderFor(it.linkId)}>–</button>
             : <OrderStatus item={it} on={only.order === orderSeen(it)} onPick={phone ? undefined : () => pick("order", orderSeen(it))} />}
           {onOrderStatus && <button type="button" aria-label="Change the order status" title="Change the order status" onClick={() => setOrderFor(it.linkId)} data-order-edit
             className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
@@ -861,7 +861,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       dstatus: (
         <span className="relative inline-flex items-center gap-1.5">
           {onOrderStatus && !deliveryKey(it)
-            ? <button type="button" className="text-ink-muted hover:text-ink" title="Set the delivery status" data-delivery-status="" onClick={() => setOrderFor(`d:${it.linkId}`)}>–</button>
+            ? <button type="button" className="inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted hover:bg-hover hover:text-ink" title="Set the delivery status" data-delivery-status="" onClick={() => setOrderFor(`d:${it.linkId}`)}>–</button>
             : <DeliveryStatus item={it} />}
           {onOrderStatus && <button type="button" aria-label="Change the delivery status" title="Change the delivery status" onClick={() => setOrderFor(`d:${it.linkId}`)} data-delivery-edit
             className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
@@ -1015,7 +1015,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 )}
                 <ColHead k="product" className={th} widths={widths} onWidth={setWidth}>Product</ColHead>
                 <ColHead k="area" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Area</ColHead>
-                {more && <ColHead k="quantity" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Quantity</ColHead>}
+                {more && <ColHead k="quantity" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Quantity</ColHead>}
                 {more && <ColHead k="supplier" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier</ColHead>}
                 <ColHead k="shop" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Retail price</ColHead>
                 {more && <ColHead k="quote" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier quote</ColHead>}
@@ -1054,19 +1054,19 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-middle ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td data-stick="choose" className="pl-4 py-3.5">{c.choose}</td>}
                     <td data-stick="product" className="px-3 py-2.5 min-w-[424px] max-w-[424px]" style={wide("product")}>{c.product}</td>
-                    {show("area") && <td className="group/cell px-3 py-2.5 min-w-[130px]" data-areas style={wide("area")}><div className="relative flex items-center gap-1.5">{c.area}{c.areaCheck}</div></td>}
-                    {more && show("quantity") && <td className="group/cell px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
-                    {more && show("supplier") && <td className="group/cell px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
+                    {show("area") && <td className="group/cell px-3 py-2.5 min-w-[130px]" data-areas data-mid style={wide("area")}><div className="relative flex items-center gap-1.5">{c.area}{c.areaCheck}</div></td>}
+                    {more && show("quantity") && <td className="group/cell px-3 py-2.5 text-right num w-[90px]" data-quantity data-mid style={wide("quantity")}>{c.quantity}</td>}
+                    {more && show("supplier") && <td className="group/cell px-3 py-2.5 min-w-[120px]" data-supplier data-mid style={wide("supplier")}>{c.supplier}</td>}
                     {show("shop") && <td className="group/cell px-3 py-2.5 text-right num min-w-[100px] text-ink-secondary" data-shop-price style={wide("shop")}>{c.shop}</td>}
-                    {more && show("quote") && <td className="group/cell px-3 py-2.5 whitespace-nowrap" data-quote style={wide("quote")}>{c.quote}</td>}
+                    {more && show("quote") && <td className="group/cell px-3 py-2.5 whitespace-nowrap" data-quote data-mid style={wide("quote")}>{c.quote}</td>}
                     {more && seeCost && show("cost") && <td className="group/cell px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
                     {show("price") && <td className="group/cell px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>}
                     {show("total") && <td className="group/cell px-3 py-3.5 text-right num whitespace-nowrap font-medium" data-line-total style={wide("total")}>{c.total}</td>}
                     {more && seeCost && show("profit") && <td className="group/cell px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
-                    {show("client") && <td className="group/cell px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>}
-                    {more && show("orderedby") && <td className="group/cell px-3 py-3 whitespace-nowrap" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
-                    {more && show("ostatus") && <td className="group/cell px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
-                    {more && show("dstatus") && <td className="group/cell px-3 py-3 whitespace-nowrap" style={wide("dstatus")}>{c.dstatus}</td>}
+                    {show("client") && <td className="group/cell px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} data-mid style={wide("client")}>{c.client}</td>}
+                    {more && show("orderedby") && <td className="group/cell px-3 py-3 whitespace-nowrap" data-mid style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
+                    {more && show("ostatus") && <td className="group/cell px-3 py-3 whitespace-nowrap" data-mid style={wide("ostatus")}>{c.order}</td>}
+                    {more && show("dstatus") && <td className="group/cell px-3 py-3 whitespace-nowrap" data-mid style={wide("dstatus")}>{c.dstatus}</td>}
                     {more && show("delivery") && <td className="group/cell px-3 py-3 whitespace-nowrap num" style={wide("delivery")} data-delivery>{c.delivery}</td>}
                     {show("notes") && <td className="group/cell px-3 py-2.5 w-full min-w-[620px] max-w-0" data-notes style={wide("notes")}>{c.notes}</td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
