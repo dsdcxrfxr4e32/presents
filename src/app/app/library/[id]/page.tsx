@@ -21,6 +21,8 @@ import { acknowledgeChecks, archiveCard, restoreCard, unlinkFromProject } from "
 import { AddToProject } from "./add-to-project";
 import { findAlternatives } from "@/app/app/projects/[id]/alternatives/actions";
 import { FIND_ALTERNATIVES } from "@/lib/features";
+import { FactLine } from "./fact-line";
+import type { EditField } from "../field-actions";
 import { Submit } from "@/components/submit";
 
 export const metadata = { title: "Product · presents.design" };
@@ -112,7 +114,9 @@ export default async function CardPage({ params, searchParams }: { params: Promi
     }).from(ql).innerJoin(qq, eq(qq.id, ql.quoteId)).innerJoin(schema.projects, eq(schema.projects.id, qq.projectId))
       .innerJoin(schema.suppliers, eq(schema.suppliers.id, qq.supplierId))
       .where(and(eq(ql.productCardId, id), ne(qq.status, "rejected"))).orderBy(desc(qq.quoteDate), desc(qq.confirmedAt)).limit(60) : [];
+    const suppliers = await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).orderBy(schema.suppliers.name);
     return {
+      suppliers,
       ...row, alternativeOf: alternativeOf ?? null, links, linkAreas, activity, clientNotes, quoteLines,
       projects: projects.map((p) => ({ ...p, areas: areas.filter((a) => a.projectId === p.id).map(({ id: aid, name }) => ({ id: aid, name })) })),
     };
@@ -124,6 +128,8 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   const photos = [card.primaryImageBlobUrl, ...card.galleryImageBlobUrls].filter((u): u is string => !!u);
   const checks = Object.entries(checksFromColumns(card.aiNeedsCheckFields)).filter(([, v]) => v).map(([k]) => FIELD_LABEL[k as CheckField].toLowerCase());
   const archived = card.status === "archived";
+  // A pencil on every line of the facts (founder, 27 Dec 2026), for whoever may edit a product that is in the library.
+  const editIn = perms.capture.canEdit && !archived ? { cardId: card.id, from: sp.from ?? null } : null;
   const pickFor = data.projects.find((p) => p.id === sp.to) ?? null;
   // Opened from a project: lead back to the tab it was opened from.
   const cameFrom = data.links.find((l) => l.projectId === sp.from) ?? null;
@@ -173,6 +179,11 @@ export default async function CardPage({ params, searchParams }: { params: Promi
               {data.alternativeOf && <Link href={`/app/library/${data.alternativeOf.id}`} className="underline underline-offset-4 hover:text-ink">{data.alternativeOf.title}</Link>}.
             </p>
           )}
+          {perms.capture.canEdit && !archived && (
+            <div className="mt-3" data-edit-product-top>
+              <Link replace href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit product</Link>
+            </div>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             {archived && <span className="pill">Archived</span>}
             {checks.length > 0 && <span className="pill pill-yellow">Check</span>}
@@ -192,16 +203,17 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           )}
 
           <dl className="mt-6 rounded-[24px] bg-surface border border-hairline shadow-card divide-y divide-[var(--border-hairline)] text-sm">
-            <Fact label="Retail price" value={money(card.publicPrice)} />
-            <Fact label="Supplier price" value={money(card.tradePrice)} />
-            <Fact label="Client price" value={money(card.clientPrice)} strong note={card.isCustomPrice ? "Typed by hand" : FORMULA_LABEL[card.pricingFormulaType] + (card.pricingFormulaValue ? ` (${Number(card.pricingFormulaValue)}${card.pricingFormulaType === "trade_plus_fixed" ? "" : "%"})` : "")} />
-            <Fact label="Product code" value={card.skuCode} mono />
-            <Fact label="Dimensions" value={card.dimensionsText} />
-            <Fact label="Materials" value={card.materialsText} />
-            <Fact label="Finish or colour" value={card.finishSpecText} />
+            <Fact label="Retail price" value={money(card.publicPrice)} edit={editIn && { ...editIn, field: "publicPrice", raw: card.publicPrice ?? "" }} />
+            <Fact label="Supplier price" value={money(card.tradePrice)} edit={editIn && { ...editIn, field: "tradePrice", raw: card.tradePrice ?? "" }} />
+            <Fact label="Client price" value={money(card.clientPrice)} strong note={card.isCustomPrice ? "Typed by hand" : FORMULA_LABEL[card.pricingFormulaType] + (card.pricingFormulaValue ? ` (${Number(card.pricingFormulaValue)}${card.pricingFormulaType === "trade_plus_fixed" ? "" : "%"})` : "")}
+              edit={editIn && { ...editIn, field: "clientPrice", raw: card.clientPrice ?? "" }} />
+            <Fact label="Product code" value={card.skuCode} mono edit={editIn && { ...editIn, field: "skuCode", raw: card.skuCode ?? "" }} />
+            <Fact label="Dimensions" value={card.dimensionsText} edit={editIn && { ...editIn, field: "dimensionsText", raw: card.dimensionsText ?? "" }} />
+            <Fact label="Materials" value={card.materialsText} edit={editIn && { ...editIn, field: "materialsText", raw: card.materialsText ?? "" }} />
+            <Fact label="Finish or colour" value={card.finishSpecText} edit={editIn && { ...editIn, field: "finishSpecText", raw: card.finishSpecText ?? "" }} />
             <Fact label="Supplier" value={supplier ? supplier.name : null}
-              link={supplier?.websiteUrl ?? undefined} />
-            <Fact label="Product page" value={source} link={card.sourceUrl ?? undefined} />
+              link={supplier?.websiteUrl ?? undefined} edit={editIn && { ...editIn, field: "supplierId", raw: card.supplierId ?? "", options: data.suppliers }} />
+            <Fact label="Product page" value={source} link={card.sourceUrl ?? undefined} edit={editIn && { ...editIn, field: "sourceUrl", raw: card.sourceUrl ?? "" }} />
           </dl>
 
           {card.description && <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary whitespace-pre-line">{card.description}</p>}
@@ -221,7 +233,6 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           )}
 
           <div className="mt-6 flex flex-wrap gap-2">
-            {perms.capture.canEdit && !archived && <Link replace href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit product</Link>}
             {perms.capture.canDelete && (
               archived ? (
                 <form action={restoreCard}><input type="hidden" name="cardId" value={card.id} /><button className="btn-quiet">Restore to the library</button></form>
@@ -460,19 +471,24 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
   }
 }
 
-function Fact({ label, value, note, link, strong, mono }: {
+function Fact({ label, value, note, link, strong, mono, edit }: {
   label: string; value: string | null | undefined; note?: string; link?: string; strong?: boolean; mono?: boolean;
+  edit?: { cardId: string; from: string | null; field: EditField; raw: string; options?: { id: string; name: string }[] } | null;
 }) {
+  const shown = (
+    <>
+      {value ? (
+        link ? <a href={link} target="_blank" rel="noreferrer" className="underline underline-offset-2 break-words">{value}</a>
+          : <span className={`${strong ? "font-medium text-[15px]" : ""} ${mono ? "font-mono text-[13px]" : ""} num break-words`}>{value}</span>
+      ) : <span className="text-ink-muted opacity-45" aria-label="Not set">—</span>}
+      {note && value && <p className="text-xs text-ink-muted mt-0.5">{note}</p>}
+    </>
+  );
+  if (edit) return <FactLine label={label} empty={!value} {...edit}>{shown}</FactLine>;
   return (
     <div className="px-5 py-3 flex items-baseline gap-4" data-fact-empty={value ? undefined : ""}>
       <dt className={`w-[120px] shrink-0 text-ink-muted ${value ? "" : "opacity-55"}`}>{label}</dt>
-      <dd className="flex-1 min-w-0">
-        {value ? (
-          link ? <a href={link} target="_blank" rel="noreferrer" className="underline underline-offset-2 break-words">{value}</a>
-            : <span className={`${strong ? "font-medium text-[15px]" : ""} ${mono ? "font-mono text-[13px]" : ""} num break-words`}>{value}</span>
-        ) : <span className="text-ink-muted opacity-45" aria-label="Not set">—</span>}
-        {note && value && <p className="text-xs text-ink-muted mt-0.5">{note}</p>}
-      </dd>
+      <dd className="flex-1 min-w-0">{shown}</dd>
     </div>
   );
 }
