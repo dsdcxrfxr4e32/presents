@@ -594,7 +594,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     const zoneId = into ?? listHome.current;
     if (!can.addProduct) { toast("You don't have permission to add products to this project."); return; }
     if (d.sheet && !d.cardId) { setSheet(d.sheet); return; }
-    if (!d.cardId && !d.files.length && !d.urls.length) { toast("Drop pictures, a web link, your Excel sheet, or a product from the library."); return; }
+    if (!d.cardId && !d.files.length && !d.urls.length) { toast("Drop pictures, a web link, or a product from the library."); return; }
     if (busy.current) { toast("Still adding the last ones. Drop these again in a moment."); return; }
     busy.current = true;
     const problems: string[] = [];

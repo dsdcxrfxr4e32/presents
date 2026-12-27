@@ -1,4 +1,5 @@
 "use server";
+import { SHEET_IMPORT } from "@/lib/sheet-switch";
 import { and, count, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
@@ -40,6 +41,8 @@ const PrepareInput = z.object({
   areas: z.array(z.object({ name: z.string().trim().min(1).max(80), count: z.number().int().min(0).max(5000) })).max(80),
   suppliers: z.array(z.string().trim().min(1).max(120)).max(400),
 });
+const SHEET_OFF = "Bringing in a sheet is switched off for now.";
+
 export type PrepareResult =
   /**
    * `areas`: area ids by name in lower case. An area the person may not create is simply missing, and its lines come in without one.
@@ -51,6 +54,7 @@ export type PrepareResult =
 
 /** Before the lines: the areas and suppliers the sheet names are found or made once, so the lines can come in side by side. */
 export async function prepareImport(input: z.input<typeof PrepareInput>): Promise<PrepareResult> {
+  if (!SHEET_IMPORT) return { ok: false, error: SHEET_OFF };
   const d = PrepareInput.safeParse(input);
   if (!d.success) return { ok: false, error: MSG.invalid };
   const s = await requireSession();
@@ -141,6 +145,7 @@ async function unsortedGroup(tx: Tx, firmId: string) {
  * A product the library already has under the same web link is used again instead of being made twice.
  */
 export async function importLine(form: FormData): Promise<LineResult> {
+  if (!SHEET_IMPORT) return { ok: false, error: SHEET_OFF };
   const s = await requireSession();
   const perms = await getPermissions(s);
   if (!perms.capture.canCreate) return { ok: false, error: MSG.permission };
@@ -190,7 +195,7 @@ export async function importLine(form: FormData): Promise<LineResult> {
       }
 
       const outcome = await linkCard(tx, s, card, projectId, zoneId ? [zoneId] : [], line.quantity ?? "1.00");
-      if (outcome !== "linked") return { ok: false, error: outcome === "card_archived" ? "That product is in the office archive. Restore it to the library first." : MSG.project };
+      if (outcome !== "linked") return { ok: false, error: outcome === "card_archived" ? "That product is in the Library Archive. Restore it to the library first." : MSG.project };
       const [link] = await tx.select({ id: L.id }).from(L).where(and(eq(L.projectId, projectId), eq(L.productCardId, card.id))).orderBy(desc(L.linkedAt), desc(L.id)).limit(1);
 
       // The line is this project's own: its name, price and note are the sheet's, whatever the library says.

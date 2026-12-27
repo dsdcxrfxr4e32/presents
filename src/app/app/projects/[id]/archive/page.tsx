@@ -18,7 +18,7 @@ export const metadata = { title: "Project archive · presents.design" };
 
 const OK: Record<string, string> = {
   putback: "Back on the board.",
-  archived: "Moved to the office archive, in the Library.",
+  archived: "Moved to the Library Archive, in the Library.",
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -125,7 +125,7 @@ export default async function ProjectArchivePage({ params, searchParams }: {
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <Link href={productHref(r.cardId, p.id, "archive")} className="font-display text-[19px] leading-tight hover:underline underline-offset-4">{r.title}</Link>
-            {inOfficeArchive && <span className="pill" data-in-office-archive>In the office archive</span>}
+            {inOfficeArchive && <span className="pill" data-in-office-archive>In the Library Archive</span>}
             {r.boq && <span className="pill pill-yellow" data-on-boq>Still on the {r.boq.status === "final" ? "final" : "draft"} BOQ</span>}
           </div>
           <p className="mt-1 text-[13px] text-ink-secondary">
@@ -166,10 +166,10 @@ export default async function ProjectArchivePage({ params, searchParams }: {
                 <form action={putBack.bind(null, p.id, r.id)}><Submit busy="Putting back…">Put back on the board</Submit></form>
               )}
               {canArchive && !inOfficeArchive && (
-                <form action={archiveProduct.bind(null, p.id, r.id)}><Submit busy="Moving…">Move to the office archive</Submit></form>
+                <form action={archiveProduct.bind(null, p.id, r.id)}><Submit busy="Moving…">Move to the Library Archive</Submit></form>
               )}
               {inOfficeArchive && (
-                <Link href={`/app/library/${r.cardId}`} className="btn-quiet">Open in the office archive</Link>
+                <Link href={`/app/library/${r.cardId}`} className="btn-quiet">Open in the Library Archive</Link>
               )}
             </div>
           )}
@@ -213,7 +213,7 @@ export default async function ProjectArchivePage({ params, searchParams }: {
           )}
           {declined.length > 0 && (
             <Section kind="declined" title="Declined by the client" items={declined}
-              intro="Declined in a client link. Move the ones worth keeping to the office archive, so the studio can use them in future projects." />
+              intro="Declined in a client link. Move the ones worth keeping to the Library Archive, so the studio can use them in future projects." />
           )}
           {replaced.length > 0 && (
             <Section kind="replaced" title="Replaced on the final list" items={replaced} intro="Swapped for another product on the final list." />

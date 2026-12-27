@@ -25,7 +25,7 @@ export const ARCHIVE_ERRORS: Record<ArchiveErrorCode | "permission", string> = {
   permission: "You don't have permission to do that. Ask your studio admin.",
   archived: "This project is completed, so it's read-only.",
   missing: "That product isn't in this project's archive any more.",
-  card_archived: "It's in the office archive. Restore it to the library first, then put it back.",
+  card_archived: "It's in the Library Archive. Restore it to the library first, then put it back.",
 };
 
 /** The archived product of this project, locked for the change. */

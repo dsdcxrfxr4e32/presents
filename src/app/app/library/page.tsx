@@ -97,7 +97,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
       </div>
 
       <div className="mt-7 flex items-center gap-6 border-b border-hairline">
-        {[["Library", null, data.active], ["Office archive", "archive", data.archived],
+        {[["Library", null, data.active], ["Library Archive", "archive", data.archived],
           ...(admin && (data.unusedCount > 0 || unusedView) ? [["Not used for 2 months", "unused", data.unusedCount]] : [])].map(([label, view, n]) => {
           const on = view === (unusedView ? "unused" : archive ? "archive" : null);
           return (
@@ -145,7 +145,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
 
       {unusedView ? null : data.cards.length === 0 ? (
         <div className="mt-10 rounded-[24px] border border-dashed border-strong bg-surface/60 px-8 py-16 text-center">
-          <p className="font-display text-[26px]">{q || data.group ? "Nothing matches" : archive ? "The office archive is empty" : "Your library is empty"}</p>
+          <p className="font-display text-[26px]">{q || data.group ? "Nothing matches" : archive ? "The Library Archive is empty" : "Your library is empty"}</p>
           <p className="mt-2 text-sm text-ink-secondary max-w-[440px] mx-auto">
             {q || data.group ? "Try another word or group."
               : archive ? "Products you archive stay here, searchable and ready to reuse in future projects."

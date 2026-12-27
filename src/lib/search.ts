@@ -66,7 +66,7 @@ export async function searchStudio(tx: Tx, perms: Permissions, q: string): Promi
     })),
   });
 
-  // Products, from the library and the office archive.
+  // Products, from the library and the Library Archive.
   if (perms.capture.canView) {
     const C = schema.productCards;
     const cards = await tx.select({ id: C.id, title: C.title, brand: C.brand, sku: C.skuCode, status: C.status }).from(C)

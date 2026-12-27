@@ -1,4 +1,5 @@
 "use client";
+import { SHEET_IMPORT } from "@/lib/sheet-switch";
 import { useEffect, useRef, useState } from "react";
 import { asLink, readPaste, type Dropped } from "./drops";
 
@@ -142,7 +143,7 @@ export function EmptyHints({ onPickPictures, onPickSheet, onTake, compact = fals
           <span className={sub}>{busy ?? <>Copy a product&rsquo;s page address, come back and press {mac ? "⌘V" : "Ctrl+V"}. The photo, name and price are read for you. A copied screenshot pastes the same way.</>}</span>
         )}
       </div>
-      {onPickSheet && !busy && (
+      {SHEET_IMPORT && onPickSheet && !busy && (
         <p className="basis-full text-center text-[13px] text-ink-secondary" data-hint-sheet>
           Already keep this project in Excel? Drop the file here as it is, or <button type="button" className="underline underline-offset-4 hover:text-ink" onClick={onPickSheet} data-pick-sheet>choose it</button>.
         </p>

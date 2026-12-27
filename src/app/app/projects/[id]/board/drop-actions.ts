@@ -56,7 +56,7 @@ async function unsortedGroup(tx: Tx, firmId: string) {
 /** Adds the card to the project, in the area when one was given and the person may arrange areas, and returns it as a board item. */
 async function onto(tx: Tx, s: Session, card: Card, projectId: string, zoneId: string | null, extra: { supplierName: string | null; groupName: string | null }): Promise<{ item: Item; placement: Placement | null }> {
   const outcome = await linkCard(tx, s, card, projectId, zoneId ? [zoneId] : [], "1");
-  if (outcome !== "linked") throw new Refused(outcome === "card_archived" ? "That product is in the office archive. Restore it to the library first." : MSG.project);
+  if (outcome !== "linked") throw new Refused(outcome === "card_archived" ? "That product is in the Library Archive. Restore it to the library first." : MSG.project);
   const L = schema.projectLinks;
   const [link] = await tx.select({ id: L.id }).from(L).where(and(eq(L.projectId, projectId), eq(L.productCardId, card.id))).orderBy(desc(L.linkedAt), desc(L.id)).limit(1);
   const Z = schema.projectLinkZones;
