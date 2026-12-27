@@ -676,10 +676,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             className={`relative shrink-0 bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)] ${photo === "small" ? "h-[56px] w-[56px] rounded-[8px]" : "h-[148px] w-[148px] rounded-[10px]"}`}>
             {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className={`object-contain mix-blend-multiply ${photo === "small" ? "p-0.5" : "p-1"}`} />}
           </Link>}
-          <span className="flex min-w-0 flex-1 items-center gap-2 font-display text-[20px] leading-tight" data-title title={it.title}>
-            {onEdit
-              ? <EditCell {...cell(it, "title")} label="Name" value={it.title} placeholder="Name">{!more && Number(it.quantity) > 1 && <span className="num text-ink-muted" data-row-qty>{Number(it.quantity)} × </span>}{it.title}</EditCell>
-              : <span className="block min-w-0 truncate py-1">{it.title}</span>}
+          <span className="flex min-w-0 flex-1 items-center gap-2 font-display text-[20px] leading-tight" data-title>
+            <Link href={productHref(it.cardId, projectId, "board")} title={`Open ${it.title}`} data-name-open className="block min-w-0 truncate py-1 hover:underline underline-offset-4">
+              {!more && Number(it.quantity) > 1 && <span className="num text-ink-muted" data-row-qty>{Number(it.quantity)} × </span>}{it.title}
+            </Link>
             {mark("name", "the name")}
           </span>
           {!phone && <>{link}{mark("link", "the link")}</>}
@@ -889,7 +889,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   // Supplier, client, order and who orders are filtered by a click on their pill in the list, so they have no box here (founder, 24 Dec 2026).
   // What a clicked pill is showing stands in the line above the list as a chip, and a click on the chip shows all again.
-  const chip = (key: "client" | "order" | "who" | "quote", label: string) => <>, <button type="button" className="pill pill-on align-middle" data-only={key} onClick={() => pick(key, only[key])} title="Show every product again">{label} <IconClose /></button></>;
+  const chip = (key: "client" | "order" | "who" | "quote", label: string) => <button type="button" className="pill pill-on" data-only={key} onClick={() => pick(key, only[key])} title="Show every product again">{label} <IconClose /></button>;
   const filters = (
     <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-list-filters>
       <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted" data-group-by={groupBy}>Group
@@ -927,7 +927,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <IconClose /></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <IconClose /></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", ORDER_SEEN[only.order])}{only.who && chip("who", `ordered by: ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{Object.entries(ticks).flatMap(([k, vs]) => vs.map((v) => <span key={`${k}:${v}`}>, <button type="button" className="pill pill-on align-middle" data-tick-chip={`${k}:${v}`} onClick={() => colMenu.tick(k, v)} title="Take this filter off">{COL_LABEL[k]}: {colMenu.options(k)?.find(([o]) => o === v)?.[1] ?? v} <IconClose /></button></span>))}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-ink-secondary"><span><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}</span>{supplierShown && <button type="button" className="pill pill-on" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">Supplier: {supplierShown} <IconClose /></button>}{areaShown && <button type="button" className="pill pill-on" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">Area: {zones.find((z) => z.id === areaShown)?.name} <IconClose /></button>}{only.client && chip("client", `Client Status: ${CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS]}`)}{only.order && chip("order", `Order status: ${ORDER_SEEN[only.order]}`)}{only.who && chip("who", `Ordered By: ${WHO_ORDERS[only.who]}`)}{only.quote && chip("quote", `Supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS]}`)}{Object.entries(ticks).flatMap(([k, vs]) => vs.map((v) => <span key={`${k}:${v}`}><button type="button" className="pill pill-on" data-tick-chip={`${k}:${v}`} onClick={() => colMenu.tick(k, v)} title="Take this filter off">{COL_LABEL[k]}: {colMenu.options(k)?.find(([o]) => o === v)?.[1] ?? v} <IconClose /></button></span>))}{waiting > 0 && <span data-list-waiting><span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the board to make the first area, and its products show here.";
