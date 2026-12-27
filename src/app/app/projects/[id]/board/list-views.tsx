@@ -306,6 +306,18 @@ const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", 
 /** Today where she is, not in UTC. */
 const todayHere = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
 
+/** The three marks of the Photos switch, drawn like the Library's size buttons: a line with a large photo, lines with small ones, lines alone. */
+function PhotoMark({ size }: { size: "large" | "small" | "none" }) {
+  const rows = [1.5, 6.5, 11.5];
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="currentColor">
+      {size === "large" && <><rect x="0.8" y="3.5" width="9" height="9" rx="1.6" /><rect x="11.6" y="7" width="3.6" height="2" rx="1" /></>}
+      {size === "small" && rows.map((y) => <g key={y}><rect x="0.8" y={y} width="3" height="3" rx="0.9" /><rect x="5.6" y={y + 0.5} width="9.6" height="2" rx="1" /></g>)}
+      {size === "none" && rows.map((y) => <rect key={y} x="0.8" y={y + 0.5} width="14.4" height="2" rx="1" />)}
+    </svg>
+  );
+}
+
 const fullDay = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 const plusDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
@@ -817,13 +829,16 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       {choice("Price", only.price, (v) => setOnly((o) => ({ ...o, price: v })), Object.entries(PRICE_STATUS), "price")}
       {choice("Area", areaShown, setOnlyArea, zones.map((z) => [z.id, z.name]), "area")}
       {narrowed && <button type="button" className="text-[12.5px] underline underline-offset-4 text-ink" onClick={showAll} data-filter-clear>Show all</button>}
-      <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted" data-photo-size={photo}>Photos
-        <span className="inline-flex rounded-[10px] border border-hairline bg-surface p-0.5">
-          {(["large", "small", "none"] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={photo === v} onClick={() => photoTo(v)} data-photo-to={v}
-              className={`h-7 px-2.5 rounded-[8px] text-[12.5px] ${photo === v ? "bg-ink text-surface font-medium" : "text-ink-secondary hover:bg-hover"}`}>{v === "large" ? "Large" : v === "small" ? "Small" : "None"}</button>
-          ))}
-        </span>
+      <span className="inline-flex shrink-0 gap-0.5 rounded-[12px] border border-hairline bg-surface p-[3px]" role="group" aria-label="Size of the photos" data-photo-size={photo}>
+        {(["large", "small", "none"] as const).map((v) => {
+          const say = v === "large" ? "Large photos" : v === "small" ? "Small photos" : "No photos";
+          return (
+            <button key={v} type="button" title={say} aria-label={say} aria-pressed={photo === v} onClick={() => photoTo(v)} data-photo-to={v}
+              className={`grid h-8 w-[38px] place-items-center rounded-[9px] ${photo === v ? "bg-[#161616] text-white" : "text-ink-muted hover:text-ink hover:bg-hover"}`}>
+              <PhotoMark size={v} />
+            </button>
+          );
+        })}
       </span>
     </div>
   );
