@@ -7,9 +7,8 @@ import { remindUnused } from "@/lib/unused";
 import { requireSession } from "@/lib/session";
 import { signOut } from "@/app/login/actions";
 import { CommandBar } from "@/components/command-bar";
-import { readTheme, type Theme } from "@/lib/theme";
+import { readTheme } from "@/lib/theme";
 import { isFounder } from "@/lib/platform";
-import { setTheme } from "./appearance-actions";
 import { desc, inArray, count } from "drizzle-orm";
 import { schema } from "@/db";
 import { UNNAMED_PROJECT } from "@/lib/projects";
@@ -18,12 +17,11 @@ import { SessionWatch } from "@/components/session-watch";
 import { Bell } from "./bell";
 import { Logo, LOGO_INK } from "@/components/logo";
 import { LATER_STEPS } from "@/lib/features";
-import { Shell, SideHide, SideProjects, SideShow, TopLogo } from "./shell";
+import { Shell, SideHide, SidePin, SideProjects, SideShow, TopLogo } from "./shell";
 
 /** How many projects the left panel lists before it points to the full page. */
 const SIDE_PROJECTS = 30;
 
-const THEME_LABEL: Record<Theme, string> = { light: "Light", dark: "Dark", system: "Auto" };
 
 const NAV = [
   { href: "/app", label: "Projects" },
@@ -55,7 +53,8 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
           {/* The app's own logo heads the panel (founder, 24 Dec 2026); the studio's mark sits at the foot. */}
           <Link href="/app" aria-label="presents.design" className="flex items-center ml-2" data-side-logo style={{ color: LOGO_INK }}><Logo height={48} /></Link>
         </div>
-        <nav className="p-2 shrink-0 space-y-0.5">
+        <nav className="relative p-2 shrink-0 space-y-0.5">
+          <SidePin />
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className="flex items-center rounded-[8px] px-3 py-2 text-sm text-ink-secondary hover:bg-hover hover:text-ink">
               <span className="flex-1">{n.label}</span>
@@ -89,17 +88,6 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
           </div>
           <p className="text-sm font-medium truncate">{user.fullName}</p>
           <p className="text-xs text-ink-muted truncate">{user.email}</p>
-          <form action={setTheme} className="mt-2.5">
-            <fieldset className="inline-flex rounded-full border border-hairline p-0.5" data-theme-switch>
-              <legend className="sr-only">Appearance</legend>
-              {(Object.keys(THEME_LABEL) as Theme[]).map((t) => (
-                <button key={t} name="theme" value={t} aria-pressed={theme === t} title={t === "system" ? "Match my computer" : undefined}
-                  className={`h-6 px-2.5 rounded-full text-[11px] font-medium ${theme === t ? "bg-ink text-ink-inverse" : "text-ink-secondary hover:text-ink"}`}>
-                  {THEME_LABEL[t]}
-                </button>
-              ))}
-            </fieldset>
-          </form>
           <form action={signOut} className="mt-2"><button className="text-xs text-ink-secondary hover:text-ink underline underline-offset-4">Sign out</button></form>
         </div>
       </aside>
