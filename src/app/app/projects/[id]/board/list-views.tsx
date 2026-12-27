@@ -273,15 +273,30 @@ function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }
 }
 
 /** The least a column takes, so the headings keep their places when every area is folded away. */
+/** What the Order status pill says: a ready, not yet ordered product is its own answer, so a click on "Ready to order" shows the ready ones only (founder, 27 Dec 2026: "it selects all"). */
+const orderSeen = (it: Item): string => (orderKey(it) === "not_ordered" && it.standing?.approved ? "ready" : orderKey(it));
+const ORDER_SEEN: Record<string, string> = { ready: "Ready to order", ...TRACKING_LABEL };
+const COL_LABEL: Record<string, string> = { area: "Area", quantity: "Quantity", supplier: "Supplier", shop: "Retail price", quote: "Supplier quote", cost: "Supplier price", price: "Client price", profit: "Profit", client: "Client Status", orderedby: "Ordered By", ostatus: "Order status", delivery: "Estimated delivery", notes: "Notes for this project" };
 const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 95, supplier: 216, shop: 115, quote: 216, cost: 130, price: 135, profit: 105, notes: 620, client: 216, orderedby: 216, ostatus: 216, delivery: 264, ready: 216 };
 
 /** A heading stays on top while the lines scroll under it. */
 const FROZEN = "sticky top-0 z-20 bg-subtle shadow-[inset_0_-1px_0_var(--border-hairline)]";
 
-function ColHead({ k, className, right = false, widths, onWidth, children }: {
-  k: string; className: string; right?: boolean; widths: Record<string, number>; onWidth: (k: string, w: number | null) => void; children: React.ReactNode;
+/** What the arrow in a heading opens (founder, 27 Dec 2026, his pick of three, "An arrow in each heading"): tick boxes for the column's values, several at once, and "Hide this column". */
+type ColMenu = { open: string | null; setOpen: (k: string | null) => void; hidden: string[]; hide: (k: string) => void; options: (k: string) => [string, string][] | null; ticks: Record<string, string[]>; tick: (k: string, v: string) => void; clear: (k: string) => void };
+function ColHead({ k, className, right = false, widths, onWidth, menu, children }: {
+  k: string; className: string; right?: boolean; widths: Record<string, number>; onWidth: (k: string, w: number | null) => void; menu?: ColMenu; children: React.ReactNode;
 }) {
   const ref = useRef<HTMLTableCellElement>(null);
+  if (menu?.hidden.includes(k)) return null;
+  const open = menu?.open === k, on = (menu?.ticks[k]?.length ?? 0) > 0, opts = menu ? menu.options(k) : null;
+  const arrow = menu && (
+    <button type="button" data-col-arrow={k} aria-haspopup="menu" aria-expanded={open} aria-label={`Filter or hide the column ${typeof children === "string" ? children : k}`} title="Filter or hide this column"
+      onClick={() => menu.setOpen(open ? null : k)}
+      className={`inline-grid h-[22px] w-[22px] place-items-center rounded-[6px] align-middle ${right ? "mr-1.5" : "ml-1.5"} ${open || on ? "bg-[#161616] text-white" : "text-ink-secondary opacity-0 hover:bg-hover group-hover/th:opacity-100 focus-visible:opacity-100"}`}>
+      <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4.5l3 3 3-3" /></svg>
+    </button>
+  );
   const w = widths[k];
   const start = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -292,8 +307,28 @@ function ColHead({ k, className, right = false, widths, onWidth, children }: {
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
   return (
-    <th ref={ref} data-col={k} data-stick={k === "product" ? "product" : undefined} className={`${className} ${FROZEN} ${right ? "text-right" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
-      {children}
+    <th ref={ref} data-col={k} data-stick={k === "product" ? "product" : undefined} className={`${className} ${FROZEN} group/th ${right ? "text-right" : ""} ${open ? "!z-40" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
+      {right && arrow}{children}{!right && arrow}
+      {menu && open && (
+        <div role="menu" data-col-menu={k} className={`absolute top-full mt-1.5 z-50 w-[280px] rounded-[12px] border border-strong bg-surface px-4 py-3 text-left font-sans text-[14px] font-normal tracking-normal text-ink shadow-[0_14px_34px_rgba(45,37,31,0.16)] ${right ? "right-2" : "left-2"}`}>
+          {opts && opts.length > 0 && <>
+            <div className="mb-1 flex items-center justify-between text-[12.5px] font-semibold text-ink-muted"><span>Show</span>{on && <button type="button" className="font-medium text-ink underline underline-offset-2" onClick={() => menu.clear(k)} data-col-clear={k}>All</button>}</div>
+            <div className="max-h-[300px] overflow-y-auto">
+              {opts.map(([v, l]) => (
+                <label key={v} className="flex h-[34px] cursor-pointer items-center gap-2.5 whitespace-nowrap">
+                  <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#161616]" checked={menu.ticks[k]?.includes(v) ?? false} onChange={() => menu.tick(k, v)} data-col-tick={v} />
+                  <span className="truncate">{l}</span>
+                </label>
+              ))}
+            </div>
+            <div className="-mx-4 my-2 h-px bg-[var(--border-hairline)]" />
+          </>}
+          <button type="button" role="menuitem" className="flex h-[34px] w-full items-center gap-2.5 rounded-[8px] hover:bg-hover -mx-2 px-2" onClick={() => { menu.hide(k); menu.setOpen(null); }} data-col-hide={k}>
+            <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M1.5 8c1.2-2.6 3.6-4.2 6.5-4.2S13.300 5.400 14.500 8c-1.200 2.600-3.600 4.200-6.500 4.200S2.700 10.600 1.500 8z" /><circle cx="8" cy="8" r="1.9" /><path d="M2.500 13.500l11-11" /></svg>
+            Hide this column
+          </button>
+        </div>
+      )}
       <span role="separator" aria-orientation="vertical" aria-label="Drag to set the column's width" title="Drag to set the width. Double click to reset." data-col-edge={k}
         onPointerDown={start} onDoubleClick={() => onWidth(k, null)}
         className="absolute right-0 top-1 bottom-1 w-[9px] cursor-col-resize after:absolute after:right-[4px] after:top-1 after:bottom-1 after:w-px after:bg-[var(--border-strong)] after:opacity-40 hover:after:opacity-100" />
@@ -493,10 +528,36 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     try { localStorage.setItem(FOLD_KEY, JSON.stringify([...next])); } catch {}
     return next;
   });
-  const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who || only.quote);
-  const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null, quote: null }); };
-  const items = useMemo(() => unsorted.filter((it) => (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
-    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderKey(it) === only.order) && (!only.who || it.orderedBy === only.who) && (!only.quote || quoteKey(it) === only.quote)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only]);
+  // Hidden columns and the heading's tick boxes (founder, 27 Dec 2026: "ability to hide unhide columns", filters "for each column", several areas at once). Hidden is kept per device.
+  const [hidden, setHidden] = useState<string[]>([]);
+  useEffect(() => { try { const h = JSON.parse(localStorage.getItem("presents.list.hidden") ?? "[]"); if (Array.isArray(h)) setHidden(h.filter((x) => typeof x === "string" && x in COL_LABEL)); } catch {} }, []);
+  const hideTo = (next: string[]) => { setHidden(next); try { localStorage.setItem("presents.list.hidden", JSON.stringify(next)); } catch {} };
+  const [ticks, setTicks] = useState<Record<string, string[]>>({});
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!menuFor) return;
+    const away = (e: PointerEvent) => { const t = e.target as Element | null; if (!t?.closest?.("[data-col-menu],[data-col-arrow]")) setMenuFor(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuFor(null); };
+    document.addEventListener("pointerdown", away); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [menuFor]);
+  const supplierNames = useMemo(() => [...new Set(unsorted.map((it) => it.supplierName ?? ""))].sort((a, b) => a.localeCompare(b)), [unsorted]);
+  const colMenu: ColMenu = {
+    open: menuFor, setOpen: setMenuFor, hidden, hide: (k) => hideTo([...hidden.filter((x) => x !== k), k]), ticks,
+    tick: (k, v) => setTicks((t) => { const was = t[k] ?? []; return { ...t, [k]: was.includes(v) ? was.filter((x) => x !== v) : [...was, v] }; }),
+    clear: (k) => setTicks((t) => ({ ...t, [k]: [] })),
+    options: (k) => k === "area" ? zones.map((z) => [z.id, z.name])
+      : k === "supplier" ? supplierNames.map((n) => [n, n || "No supplier"])
+      : k === "quote" ? Object.entries(QUOTE_STATUS) : k === "client" ? Object.entries(CLIENT_STATUS)
+      : k === "orderedby" ? [...Object.entries(WHO_ORDERS), ["", "Not chosen"]] : k === "ostatus" ? [["not_ordered", TRACKING_LABEL.not_ordered], ["ready", "Ready to order"], ...Object.entries(TRACKING_LABEL).filter(([v]) => v !== "not_ordered")] as [string, string][] : null,
+  };
+  const show = (k: string) => !hidden.includes(k);
+  const anyTick = Object.values(ticks).some((v) => v.length > 0);
+  const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who || only.quote || anyTick);
+  const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null, quote: null }); setTicks({}); };
+  const items = useMemo(() => unsorted.filter((it) => Object.entries(ticks).every(([k, vs]) => !vs.length || (
+    k === "area" ? placements.some((p) => p.linkId === it.linkId && !!p.zoneId && vs.includes(p.zoneId)) : vs.includes(k === "supplier" ? it.supplierName ?? "" : k === "quote" ? quoteKey(it) : k === "client" ? clientKey(it) : k === "orderedby" ? it.orderedBy ?? "" : orderSeen(it)))) && (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
+    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderSeen(it) === only.order) && (!only.who || it.orderedBy === only.who) && (!only.quote || quoteKey(it) === only.quote)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only, ticks]);
   // The list is grouped per area, per type or per supplier (founder, 24 Dec 2026); the choice is kept on this device.
   const [groupBy, setGroupBy] = useState<"area" | "type" | "supplier">("area");
   // How big the photos are (founder, 27 Dec 2026, his pick of three, "Large, Small, None"): a compact list for reading many lines at once. Kept per device.
@@ -570,7 +631,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 6 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0);
+  const cols = 6 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0) - hidden.filter((k) => (["area", "shop", "price", "client", "notes"].includes(k) || (more && ["quantity", "supplier", "quote", "orderedby", "ostatus", "delivery"].includes(k)) || (more && seeCost && ["cost", "profit"].includes(k)))).length;
   const th = "[font-family:var(--font-logo),serif] text-[18px] leading-[1.25] tracking-[-0.01em] font-semibold px-3 py-3 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -781,7 +842,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       })(),
       order: (
         <span className="relative inline-flex items-center gap-1.5">
-          <OrderStatus item={it} on={only.order === orderKey(it)} onPick={phone ? undefined : () => pick("order", orderKey(it))} />
+          <OrderStatus item={it} on={only.order === orderSeen(it)} onPick={phone ? undefined : () => pick("order", orderSeen(it))} />
           {onOrderStatus && <button type="button" aria-label="Change the order status" title="Change the order status" onClick={() => setOrderFor(it.linkId)} data-order-edit
             className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
           {onOrderStatus && orderFor === it.linkId && <PickMenu label={`Order status of ${it.title}`} name="order-set" current={orderKey(it)} options={Object.entries(TRACKING_LABEL)}
@@ -827,8 +888,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       )}
       <span className="text-[12px] font-medium text-ink-secondary">Show</span>
       {choice("Price", only.price, (v) => setOnly((o) => ({ ...o, price: v })), Object.entries(PRICE_STATUS), "price")}
-      {choice("Area", areaShown, setOnlyArea, zones.map((z) => [z.id, z.name]), "area")}
       {narrowed && <button type="button" className="text-[12.5px] underline underline-offset-4 text-ink" onClick={showAll} data-filter-clear>Show all</button>}
+      {hidden.length > 0 && <span className="inline-flex flex-wrap items-center gap-1.5 text-[12px] text-ink-muted" data-hidden-cols>Hidden
+        {hidden.map((k) => <button key={k} type="button" className="pill pill-neutral hover:bg-hover [&::before]:hidden" title="Show this column again" onClick={() => hideTo(hidden.filter((x) => x !== k))} data-unhide={k}>{COL_LABEL[k]} <IconClose /></button>)}
+      </span>}
       <span className="inline-flex shrink-0 gap-0.5 rounded-[12px] border border-hairline bg-surface p-[3px]" role="group" aria-label="Size of the photos" data-photo-size={photo}>
         {(["large", "small", "none"] as const).map((v) => {
           const say = v === "large" ? "Large photos" : v === "small" ? "Small photos" : "No photos";
@@ -844,7 +907,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <IconClose /></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <IconClose /></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", TRACKING_LABEL[only.order as keyof typeof TRACKING_LABEL])}{only.who && chip("who", `order responsible: ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="text-[13px] text-ink-secondary"><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}{supplierShown && <> from <button type="button" className="pill pill-on align-middle" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">{supplierShown} <IconClose /></button></>}{areaShown && <> in <button type="button" className="pill pill-on align-middle" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">{zones.find((z) => z.id === areaShown)?.name} <IconClose /></button></>}{only.client && chip("client", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", ORDER_SEEN[only.order])}{only.who && chip("who", `ordered by: ${WHO_ORDERS[only.who]?.toLowerCase()}`)}{only.quote && chip("quote", `supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS].toLowerCase()}`)}{onEdit && !phone ? ". Click a cell to change it." : ""}{waiting > 0 && <span data-list-waiting>{" "}<span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the board to make the first area, and its products show here.";
@@ -931,17 +994,17 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   </th>
                 )}
                 <ColHead k="product" className={th} widths={widths} onWidth={setWidth}>Product</ColHead>
-                <ColHead k="area" className={th} widths={widths} onWidth={setWidth}>Area</ColHead>
-                {more && <ColHead k="quantity" className={th} right widths={widths} onWidth={setWidth}>Quantity</ColHead>}
-                {more && <ColHead k="supplier" className={th} widths={widths} onWidth={setWidth}>Supplier</ColHead>}
-                <ColHead k="shop" className={th} right widths={widths} onWidth={setWidth}>Retail price</ColHead>
-                {more && <ColHead k="quote" className={th} widths={widths} onWidth={setWidth}>Supplier quote</ColHead>}
-                {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth}>Supplier price</ColHead>}
-                <ColHead k="price" className={th} right widths={widths} onWidth={setWidth}>Client price</ColHead>
-                {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth}>Profit</ColHead>}
-                <ColHead k="client" className={th} widths={widths} onWidth={setWidth}>Client Status</ColHead>
-                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth}>Order status</ColHead><ColHead k="delivery" className={th} widths={widths} onWidth={setWidth}>Estimated delivery</ColHead></>}
-                <ColHead k="notes" className={th} widths={widths} onWidth={setWidth}>Notes for this project</ColHead>
+                <ColHead k="area" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Area</ColHead>
+                {more && <ColHead k="quantity" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Quantity</ColHead>}
+                {more && <ColHead k="supplier" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier</ColHead>}
+                <ColHead k="shop" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Retail price</ColHead>
+                {more && <ColHead k="quote" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier quote</ColHead>}
+                {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Supplier price</ColHead>}
+                <ColHead k="price" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Client price</ColHead>
+                {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Profit</ColHead>}
+                <ColHead k="client" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Client Status</ColHead>
+                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Order status</ColHead><ColHead k="delivery" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Estimated delivery</ColHead></>}
+                <ColHead k="notes" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Notes for this project</ColHead>
                 {tools && <th className={`px-4 py-2.5 ${FROZEN}`}><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
@@ -967,19 +1030,19 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-middle ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
                     {onToggle && <td data-stick="choose" className="pl-4 py-3.5">{c.choose}</td>}
                     <td data-stick="product" className="px-3 py-2.5 min-w-[424px] max-w-[424px]" style={wide("product")}>{c.product}</td>
-                    <td className="px-3 py-2.5 min-w-[130px]" data-areas style={wide("area")}><div className="relative flex items-center gap-1.5">{c.area}{c.areaCheck}</div></td>
-                    {more && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
-                    {more && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
-                    <td className="px-3 py-2.5 text-right num min-w-[100px] text-ink-secondary" data-shop-price style={wide("shop")}>{c.shop}</td>
-                    {more && <td className="px-3 py-2.5 whitespace-nowrap" data-quote style={wide("quote")}>{c.quote}</td>}
-                    {more && seeCost && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
-                    <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>
-                    {more && seeCost && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
-                    <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
-                    {more && <td className="px-3 py-3 whitespace-nowrap num" style={wide("delivery")} data-delivery>{c.delivery}</td>}
-                    <td className="px-3 py-2.5 w-full min-w-[620px] max-w-0" data-notes style={wide("notes")}>{c.notes}</td>
+                    {show("area") && <td className="px-3 py-2.5 min-w-[130px]" data-areas style={wide("area")}><div className="relative flex items-center gap-1.5">{c.area}{c.areaCheck}</div></td>}
+                    {more && show("quantity") && <td className="px-3 py-2.5 text-right num w-[90px]" data-quantity style={wide("quantity")}>{c.quantity}</td>}
+                    {more && show("supplier") && <td className="px-3 py-2.5 min-w-[120px]" data-supplier style={wide("supplier")}>{c.supplier}</td>}
+                    {show("shop") && <td className="px-3 py-2.5 text-right num min-w-[100px] text-ink-secondary" data-shop-price style={wide("shop")}>{c.shop}</td>}
+                    {more && show("quote") && <td className="px-3 py-2.5 whitespace-nowrap" data-quote style={wide("quote")}>{c.quote}</td>}
+                    {more && seeCost && show("cost") && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
+                    {show("price") && <td className="px-3 py-2.5 text-right num min-w-[120px]" data-client-price style={wide("price")}>{c.price}</td>}
+                    {more && seeCost && show("profit") && <td className="px-3 py-3.5 text-right num whitespace-nowrap" data-profit style={wide("profit")}>{c.profit}</td>}
+                    {show("client") && <td className="px-3 py-2.5 whitespace-nowrap" data-client-answer={c.answer} style={wide("client")}>{c.client}</td>}
+                    {more && show("orderedby") && <td className="px-3 py-3 whitespace-nowrap" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
+                    {more && show("ostatus") && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
+                    {more && show("delivery") && <td className="px-3 py-3 whitespace-nowrap num" style={wide("delivery")} data-delivery>{c.delivery}</td>}
+                    {show("notes") && <td className="px-3 py-2.5 w-full min-w-[620px] max-w-0" data-notes style={wide("notes")}>{c.notes}</td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
                 );
@@ -991,11 +1054,11 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             {items.length > 0 && oneCurrency && (
               <tfoot className="border-t border-strong text-[15px]" data-list-totals>
                 <tr>
-                  <td colSpan={(onToggle ? 1 : 0) + 3 + (more ? 3 : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
-                  {more && seeCost && <td className="px-3 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
-                  <td className="px-3 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>
-                  {more && seeCost && <td className="px-3 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
-                  <td colSpan={2 + (more ? 3 : 0) + (tools ? 1 : 0)} />
+                  <td colSpan={(onToggle ? 1 : 0) + 3 + (more ? 3 : 0) - ["area", "shop"].filter((k) => !show(k)).length - (more ? ["quantity", "supplier", "quote"].filter((k) => !show(k)).length : 0)} className="px-4 py-3 text-ink-secondary">{totalText}</td>
+                  {more && seeCost && show("cost") && <td className="px-3 py-3 text-right num" data-total="cost">{formatMoney(totalCost.toFixed(2), oneCurrency)}</td>}
+                  {show("price") && <td className="px-3 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>}
+                  {more && seeCost && show("profit") && <td className="px-3 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
+                  {(() => { const n = 2 + (more ? 3 : 0) + (tools ? 1 : 0) - ["client", "notes"].filter((k) => !show(k)).length - (more ? ["orderedby", "ostatus", "delivery"].filter((k) => !show(k)).length : 0); return n > 0 ? <td colSpan={n} /> : null; })()}
                 </tr>
               </tfoot>
             )}
