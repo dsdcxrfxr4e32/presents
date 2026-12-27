@@ -690,10 +690,18 @@ function QtyStepper({ title, quantity, onStep }: { title: string; quantity: numb
   );
 }
 
+/**
+ * The only statuses a tile shows (founder, 27 Dec 2026: "why have them here the statuses maybe they are spamming our view";
+ * his pick of three, "Only what needs you"): a client's no and a client who wants changes, in red. Everything else is
+ * in the list and under the pointer.
+ */
+const NEEDS_HER: ReadonlySet<Step> = new Set<Step>(["client_no", "client_price", "client_cheaper"]);
+
 /** The mark before a product's status: one small sign in the status's colour, never on the photo. */
 function StepMark({ step }: { step: Step }) {
   const pill = STEP_PILL[step];
   const [tone, sign] = pill === "pill-approved" || pill === "pill-green" ? ["bg-[#2F7D4F] text-white", "✓"]
+    : step === "client_price" || step === "client_cheaper" ? ["bg-[#C23A2B] text-white", "!"]
     : pill === "pill-rejected" || pill === "pill-red" ? ["bg-[#C23A2B] text-white", "×"]
     : pill === "pill-waiting" ? ["bg-[#F5C63C]", ""] : pill === "pill-yellow" ? ["border-2 border-[#F5C63C]", ""] : ["border border-current opacity-50", ""];
   return <span aria-hidden data-step-mark className={`shrink-0 h-3.5 w-3.5 rounded-full grid place-items-center text-[9px] font-bold leading-none ${tone}`}>{sign}</span>;
@@ -725,13 +733,16 @@ export function TileFace({ item, count, highlighted = false, lifted = false, cho
         {qty > 1 && <span className={`absolute right-1.5 bottom-1.5 h-[18px] px-1.5 rounded-full bg-ink text-surface inline-flex items-center justify-center text-[10.5px] font-medium num ${steps ? "group-hover:opacity-0 group-focus-within:opacity-0" : ""}`} data-qty-badge aria-label={`${qty} pieces`}>× {qty}</span>}
         {chosen && <span className="absolute left-1.5 top-1.5 h-5 w-5 rounded-full bg-ink text-surface grid place-items-center text-[11px] leading-none" aria-hidden data-chosen-mark>✓</span>}
       </div>
-      <p className="mt-2 text-[12.5px] leading-snug text-ink truncate" title={[item.title, item.brand].filter(Boolean).join(", ")}>{item.title}</p>
+      <p className="mt-2 text-[12.5px] leading-snug text-ink truncate" title={[item.title, item.brand, loose ? null : standingTitle(item)].filter(Boolean).join(", ")}>{item.title}</p>
       {loose ? (
         <p className="text-[11.5px] leading-snug text-ink-muted truncate">{item.brand ?? ""}</p>
-      ) : (
-        <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] leading-snug text-ink-secondary" title={standingTitle(item)} data-step={step}>
+      ) : NEEDS_HER.has(step) ? (
+        <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] leading-snug text-[#B03A2E]" title={standingTitle(item)} data-step={step}>
           <StepMark step={step} /><span className="truncate">{stepLabel(item)}</span>
         </p>
+      ) : (
+        // Every other status lives in the list and under the pointer on the name; the board stays quiet.
+        <span hidden data-step={step} />
       )}
     </>
   );
