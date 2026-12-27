@@ -134,7 +134,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   const source = (() => { try { return card.sourceUrl ? new URL(card.sourceUrl).hostname.replace(/^www\./, "") : null; } catch { return null; } })();
 
   return (
-    <div className="max-w-[1180px] mx-auto space-y-6">
+    <div className="max-w-[620px] mx-auto space-y-6" data-product-column>
       <div className="flex items-center gap-3">
         {cameFrom && <EscapeBack href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} />}
         {cameFrom && <Link href={`/app/projects/${cameFrom.projectId}${FROM_TABS[fromTab]}`} className="text-xs text-ink-muted hover:text-ink" data-back-to-project><IconBack /> {cameFrom.code} {cameFrom.name}</Link>}
@@ -143,7 +143,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
       </div>
       <Notice error={sp.error ? ERR[sp.error] ?? "Something went wrong." : undefined} ok={okWithPhotos} />
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] items-start">
+      <div className="space-y-7">
         <section className="space-y-3">
           <div className="rounded-[24px] bg-surface border border-hairline shadow-card p-2.5">
             <div className="relative aspect-[4/3] rounded-[16px] bg-matte overflow-hidden">
@@ -291,7 +291,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
         </section>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2 items-start">
+      <div className="space-y-6">
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
           <div className="p-5 border-b border-hairline flex items-baseline justify-between">
             <h2 className="section-title">In projects</h2>

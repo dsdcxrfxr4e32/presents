@@ -40,7 +40,7 @@ export function ProductPop({ children, edit = false }: { children: React.ReactNo
       <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={edit ? "Edit product" : "Product"}
         onInput={edit ? () => { touched.current = true; } : undefined} onPaste={edit ? () => { touched.current = true; } : undefined}
         onClick={edit ? (e) => { if ((e.target as HTMLElement).closest("form button")) touched.current = true; } : undefined}
-        className={`relative w-full ${edit ? "max-w-[620px]" : "max-w-[1260px]"} h-full overflow-y-auto rounded-[20px] bg-canvas border border-subtle shadow-2xl ${edit ? "px-5 pt-5 pb-0 md:px-7 md:pt-7" : "p-6 md:p-8"} outline-none`} data-product-pop-box>
+        className={`relative w-full ${edit ? "max-w-[620px]" : "max-w-[700px]"} h-full overflow-y-auto rounded-[20px] bg-canvas border border-subtle shadow-2xl ${edit ? "px-5 pt-5 pb-0 md:px-7 md:pt-7" : "p-6 md:p-8"} outline-none`} data-product-pop-box>
         <button type="button" onClick={() => router.back()} aria-label="Close" title="Close (Esc)"
           className="sticky top-0 float-right z-10 h-9 w-9 rounded-full bg-surface border border-subtle grid place-items-center text-[18px] leading-none text-ink-secondary hover:text-ink" data-product-pop-close><IconClose /></button>
         {children}
