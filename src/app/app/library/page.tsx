@@ -139,6 +139,8 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
         {data.groups.map((g) => {
           const n = data.byGroup.find((b) => b.groupId === g.id)?.n ?? 0;
           const on = data.group?.id === g.id;
+          // A type with no products here is not shown (founder, 27 Dec 2026: "Do not display here the unavailable pills").
+          if (n === 0 && !on) return null;
           return (
             <Link key={g.id} href={qs({ group: g.slug })}
               className={`rounded-full border px-3.5 py-1.5 text-[13px] ${on ? "border-ink bg-ink text-ink-inverse" : "border-hairline bg-surface text-ink-secondary hover:text-ink"} ${n === 0 && !on ? "opacity-60" : ""}`}>
