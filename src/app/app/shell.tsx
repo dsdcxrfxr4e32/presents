@@ -75,13 +75,27 @@ const PanelIcon = () => (
   </svg>
 );
 
-/** The pin in the panel's top row (founder, 27 Dec 2026: "add a pin to pin the left panel"): keeps the panel open beside the page, or lets it hide itself again. */
+/** Sits beside the logo in the panel's top row, where the top bar has its button: a click keeps the panel open, or lets it hide itself again. */
 export function SideHide() {
   const { pinned, pin } = useContext(Side);
   return (
+    <button type="button" onClick={pin} data-side-hide aria-pressed={pinned}
+      title={pinned ? "Let this panel hide itself" : "Keep this panel open"} aria-label={pinned ? "Let the menu and projects panel hide itself" : "Keep the menu and projects panel open"}
+      className={`h-9 w-9 shrink-0 grid place-items-center rounded-[10px] border border-hairline bg-surface hover:text-ink hover:bg-hover ${pinned ? "text-ink" : "text-ink-muted"}`}><PanelIcon /></button>
+  );
+}
+
+/**
+ * The pin (founder, 27 Dec 2026: "add a pin to pin the left panel"; his pick of three, after the black box beside the
+ * logo "looks like shit"): a bare pushpin at the top right of the menu, away from the logo. Leaning and quiet while the
+ * panel hides itself, upright and filled while it is kept open beside the page.
+ */
+export function SidePin() {
+  const { pinned, pin } = useContext(Side);
+  return (
     <button type="button" onClick={pin} data-side-pin={pinned ? "on" : "off"} aria-pressed={pinned}
-      title={pinned ? "Unpin: let this panel hide itself" : "Pin: keep this panel open"} aria-label={pinned ? "Let the menu and projects panel hide itself" : "Keep the menu and projects panel open"}
-      className={`h-9 w-9 shrink-0 grid place-items-center rounded-[10px] border ${pinned ? "border-transparent bg-[light-dark(#161616,#F1EAE1)] text-ink-inverse" : "border-hairline bg-surface text-ink-secondary hover:text-ink hover:bg-hover"}`}><IconPin on={pinned} size={18} /></button>
+      title={pinned ? "Unpin: let this panel hide itself" : "Pin: keep this panel open"} aria-label={pinned ? "Unpin the menu and projects panel" : "Pin the menu and projects panel open"}
+      className={`absolute right-3.5 top-2.5 z-10 grid h-9 w-9 place-items-center rounded-[10px] hover:bg-hover ${pinned ? "text-[light-dark(#161616,#F1EAE1)]" : "text-ink-muted hover:text-ink"}`}><IconPin on={pinned} size={20} /></button>
   );
 }
 
