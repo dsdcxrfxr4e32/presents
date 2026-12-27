@@ -321,6 +321,22 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     run(() => takeOutOfArea({ projectId: project.id, linkId, zoneId, ...(at ?? {}) }), () => setPlacements((ps) => [...ps, before]));
   }, [project.id, run, remember]);
 
+  /** "Set aside" (founder, 27 Dec 2026: "it should just land in the board, just outside an existing area"): the product leaves every area it is in and waits on the board. One that is ready to order or ordered stays. */
+  const onAsideMany = useCallback((linkIds: string[]) => {
+    const { placements: ps, items: its } = latest.current;
+    let moved = 0, kept = 0;
+    for (const id of linkIds) {
+      const it = its.find((x) => x.linkId === id);
+      if (it?.standing?.approved) { kept += 1; continue; }
+      const mine = ps.filter((p) => p.linkId === id);
+      for (const p of mine) onTakeOut(id, p.zoneId);
+      if (mine.length) moved += 1;
+    }
+    const said = moved ? `${moved} ${moved === 1 ? "product" : "products"} set aside. ${moved === 1 ? "It waits" : "They wait"} on the board, outside the areas.` : "";
+    const stay = kept ? `${kept} ${kept === 1 ? "is" : "are"} ready to order, so ${kept === 1 ? "it stays" : "they stay"}.` : "";
+    if (said || stay) toast([said, stay].filter(Boolean).join(" "));
+  }, [onTakeOut, toast]);
+
   const onLooseFate = useCallback(async (linkId: string): Promise<boolean | null> => {
     const r = await looseFate({ projectId: project.id, linkId }).catch(() => null);
     return r && r.ok ? r.usedElsewhere : null;
@@ -969,7 +985,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         {showOne && items.some((it) => it.linkId === showOne) && <ShowDialog projectId={project.id} chosen={items.filter((it) => it.linkId === showOne)} suggested={unnamed ? "" : name} onClose={() => setShowOne(null)}
           onMade={(r) => onActed({ ok: true, standing: r.standing, done: r.shown })} onFull={() => router.push(`/app/projects/${project.id}/presentations/new?links=${showOne}`)} />}
         {sheet && can.addProduct && <ImportDialog projectId={project.id} file={sheet} can={{ seeCost: can.seeCost }} onClose={() => setSheet(null)} onDone={() => void onSheetIn()} />}
-        {choosing && <ActionBar right={shown === "list"} projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} toast={toast} />}
+        {choosing && <ActionBar right={shown === "list"} projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} onAside={onAsideMany} toast={toast} />}
         {library && can.addProduct && (
           <LibraryPanel projectId={project.id} added={fromLibrary} onClose={() => setLibrary(false)}
             onAdd={(cardId) => void takeIn({ files: [], urls: [], cardId }, null)} />
