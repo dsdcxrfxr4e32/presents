@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addedToday, readClip, saveClip, type AddedToday, type ClipRead } from "../actions";
-import { Logo, LOGO_NAVY } from "@/components/logo";
+import { Logo, LOGO_INK } from "@/components/logo";
 import { BUTTON_ORIGINS } from "@/lib/browser-button";
 import { downscale } from "@/lib/images-client";
 import type { CaptureDraft } from "@/lib/capture/types";
@@ -144,7 +144,7 @@ export function SidePanel() {
 
   return (
     <main className="min-h-screen bg-surface text-ink px-5 pt-4 pb-6 flex flex-col" data-panel={stage.kind}>
-      <div style={{ color: LOGO_NAVY }}><Logo height={22} /></div>
+      <div style={{ color: LOGO_INK }}><Logo height={22} /></div>
 
       {moved && stage.kind !== "reading" && (
         <div className="mt-4 rounded-[12px] bg-subtle px-3.5 py-2.5 flex items-center justify-between gap-3" data-panel-moved>

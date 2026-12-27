@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Logo, LOGO_NAVY } from "@/components/logo";
+import { Logo, LOGO_INK } from "@/components/logo";
 import { SessionWatch } from "@/components/session-watch";
 import { Submit } from "@/components/submit";
 import { browserName, nextPath } from "@/lib/elsewhere";
@@ -29,7 +29,7 @@ export default async function ElsewherePage({ searchParams }: { searchParams: Pr
     <main className="min-h-screen px-6 py-12 grid place-items-center" data-elsewhere>
       <SessionWatch back={next} />
       <div className="w-full max-w-[880px]">
-        <div className="flex justify-center" style={{ color: LOGO_NAVY }}><Logo height={40} /></div>
+        <div className="flex justify-center" style={{ color: LOGO_INK }}><Logo height={40} /></div>
         <h1 className="page-title mt-6 text-center">This login is open on another computer</h1>
         <p className="mt-3 text-[15px] text-ink-secondary text-center" data-elsewhere-who>
           <span className="text-ink">{user.email}</span>{where && <> is open in {where}</>}
