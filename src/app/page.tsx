@@ -25,9 +25,9 @@ export default async function Home() {
     <main className={NEW_STUDIOS ? "min-h-screen px-6 py-12 grid place-items-center" : "min-h-screen px-6 pt-10 sm:pt-[72px] pb-16 touch-lg"} data-front>
       <div className="w-full max-w-[920px] mx-auto">
         <div className="flex justify-center" style={{ color: LOGO_NAVY }}><Logo height={40} /></div>
-        <h1 className="page-title mt-6 text-center">One place for every product of a project</h1>
+        <h1 className="page-title mt-6 text-center">Interior designed for interior designers</h1>
         <p className="mt-3 text-[15px] text-ink-secondary text-center max-w-[560px] mx-auto">
-          For interior design studios. Drop in photos and links, get one tidy list, and send your client a link in your studio&apos;s name.
+          From the first moodboard to the final product delivered for your client&apos;s project.
         </p>
 
         <div className={NEW_STUDIOS ? "mt-10 grid gap-5 md:grid-cols-2 items-start" : "mt-10 mx-auto max-w-[440px]"}>
