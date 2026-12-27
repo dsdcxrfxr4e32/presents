@@ -352,6 +352,8 @@ export const projectLinks = pgTable("project_links", {
   orderDate: date("order_date"),
   shipDate: date("ship_date"),
   deliveryDate: date("delivery_date"),
+  /** "Not ordered" said by hand in the list (founder, 27 Dec 2026): until then the Order status reads "–". */
+  notOrderedSaid: boolean("not_ordered_said").notNull().default(false),
   trackingStatus: trackingStatus("tracking_status").notNull().default("not_ordered"),
   linkStatus: projectLinkStatus("link_status").notNull().default("dump"),
   substitutedByLinkId: uuid("substituted_by_link_id").references((): AnyPgColumn => projectLinks.id),

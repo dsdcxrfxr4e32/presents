@@ -141,6 +141,13 @@
       "when": 1798368201104,
       "tag": "0019_cuddly_supreme_intelligence",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798395232984,
+      "tag": "0020_sparkling_spot",
+      "breakpoints": true
     }
   ]
 }

@@ -15,7 +15,7 @@ export type Item = {
   /** Who places the order: "studio", "client" or "contractor". */
   orderedBy?: string | null;
   /** When it should arrive: a day set by hand, or worked out from the day of the order and the supplier's lead time. */
-  deliveryDate?: string | null; orderDate?: string | null; leadDays?: number | null; leadText?: string | null;
+  deliveryDate?: string | null; notOrderedSaid?: boolean; orderDate?: string | null; leadDays?: number | null; leadText?: string | null;
   /** Parts of the line to check after it came in from a sheet: name, area, price, link, client, quantity, cost. */
   checks?: string[];
   /** The newest note the client wrote about this product on a link, in their own words. */
