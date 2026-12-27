@@ -332,10 +332,19 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     setItems((its) => its.filter((it) => it.linkId !== linkId));
     run(async () => {
       const r = await removeLoose({ projectId: project.id, linkId, forGood });
-      if (r.ok) toast(forGood ? `“${item.title}” is deleted for good.` : `“${item.title}” is off this project and stays in the library.`);
+      if (r.ok) {
+        toast(forGood ? `“${item.title}” is deleted for good.` : `“${item.title}” is off this project and stays in the library.`);
+        // The × never deletes (founder, 27 Dec 2026), so Undo can always bring the product back from the library.
+        if (!forGood) remember(`“${item.title}” is back on the project`, () => {
+          pending.current++;
+          dropFromLibrary({ projectId: project.id, zoneId: null, cardId: item.cardId })
+            .then((back) => { if (back.ok) setItems((all) => (all.some((it) => it.linkId === back.item.linkId) ? all : [...all, back.item])); else toast(back.error); })
+            .catch(() => toast(OFFLINE)).finally(() => { pending.current--; });
+        });
+      }
       return r;
     }, () => setItems(was));
-  }, [project.id, run, toast]);
+  }, [project.id, run, toast, remember]);
 
   const onMoveLoose = useCallback((linkId: string, at: Point) => {
     const was = latest.current.items.find((it) => it.linkId === linkId);
