@@ -179,7 +179,7 @@ function QtyPop({ title, value, onSave, onClose }: { title: string; value: numbe
   return (
     <div ref={box} role="dialog" aria-label={`Quantity of ${title}`} data-qty-pop style={style} className="fixed z-50 w-[248px] rounded-[18px] border border-hairline bg-surface shadow-lift p-4 text-left whitespace-normal">
       <p className="text-[12px] text-ink-muted">Quantity</p>
-      <p className="font-display text-[17px] leading-tight line-clamp-2">{title}</p>
+      <p className="font-name text-[17px] leading-tight line-clamp-2">{title}</p>
       <form onSubmit={(e) => { e.preventDefault(); if (ok) keep(); }}>
         <div className="mt-3 flex items-center gap-2">
           <button type="button" data-qty-less aria-label="One fewer" disabled={!ok || n <= 1} onClick={() => step(-1)} className={round}>−</button>
@@ -676,7 +676,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             className={`relative shrink-0 bg-matte overflow-hidden hover:ring-2 hover:ring-[var(--border-strong)] ${photo === "small" ? "h-[56px] w-[56px] rounded-[8px]" : "h-[148px] w-[148px] rounded-[10px]"}`}>
             {it.imageUrl && <Image src={it.imageUrl} alt="" fill sizes="176px" className={`object-contain mix-blend-multiply ${photo === "small" ? "p-0.5" : "p-1"}`} />}
           </Link>}
-          <span className="flex min-w-0 flex-1 items-center gap-2 font-display text-[20px] leading-tight" data-title>
+          <span className="flex min-w-0 flex-1 items-center gap-2 font-name text-[20px] leading-tight" data-title>
             <Link href={productHref(it.cardId, projectId, "board")} title={`Open ${it.title}`} data-name-open className="block min-w-0 truncate py-1 hover:underline underline-offset-4">
               {!more && Number(it.quantity) > 1 && <span className="num text-ink-muted" data-row-qty>{Number(it.quantity)} × </span>}{it.title}
             </Link>
@@ -955,7 +955,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           <ul className="space-y-2.5">
             {groups.map(({ zone, home, rows }, gi) => (
               <Fragment key={zone.id}>
-              <li className="pt-3 first:pt-0 px-1 font-display text-[19px]" data-list-area={zone.id}>{zone.name} <span className="font-sans text-[12px] text-ink-muted num">{rows.length}</span></li>
+              <li className="pt-3 first:pt-0 px-1 font-name text-[19px]" data-list-area={zone.id}>{zone.name} <span className="font-sans text-[12px] text-ink-muted num">{rows.length}</span></li>
               {rows.map((it) => {
               const c = cellsOf(it);
               return (
@@ -1043,7 +1043,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                       <span aria-hidden className={`self-center h-8 w-8 shrink-0 grid place-items-center rounded-full border border-hairline bg-surface text-ink group-hover/area:border-strong transition-transform ${folded.has(zone.id) ? "-rotate-90" : ""}`}>
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6" /></svg>
                       </span>
-                      <span className="font-display text-[32px] leading-none group-hover/area:underline underline-offset-8 decoration-[var(--border-strong)] decoration-1">{zone.name}</span>
+                      <span className="font-name text-[32px] leading-none group-hover/area:underline underline-offset-8 decoration-[var(--border-strong)] decoration-1">{zone.name}</span>
                       <span className="text-[12px] text-ink-muted num">{rows.length}</span>
                     </button>
                   </td>

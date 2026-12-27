@@ -124,7 +124,7 @@ export default async function ProjectArchivePage({ params, searchParams }: {
         </span>
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <Link href={productHref(r.cardId, p.id, "archive")} className="font-display text-[19px] leading-tight hover:underline underline-offset-4">{r.title}</Link>
+            <Link href={productHref(r.cardId, p.id, "archive")} className="font-name text-[19px] leading-tight hover:underline underline-offset-4">{r.title}</Link>
             {inOfficeArchive && <span className="pill" data-in-office-archive>In the Library Archive</span>}
             {r.boq && <span className="pill pill-yellow" data-on-boq>Still on the {r.boq.status === "final" ? "final" : "draft"} BOQ</span>}
           </div>

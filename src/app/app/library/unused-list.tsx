@@ -43,7 +43,7 @@ export function UnusedList({ lines }: { lines: UnusedLine[] }) {
               {l.imageUrl && <img src={l.imageUrl} alt="" className="h-full w-full object-cover" />}
             </Link>
             <div className="min-w-0 flex-1">
-              <Link href={`/app/library/${l.id}`} className="block truncate font-display text-[22px] text-ink hover:underline">{l.title}</Link>
+              <Link href={`/app/library/${l.id}`} className="block truncate font-name text-[22px] text-ink hover:underline">{l.title}</Link>
               {l.by && <p className="mt-0.5 truncate text-[13.5px] text-ink-muted">{l.by}</p>}
             </div>
             <p className="num w-[300px] flex-none text-[14px] text-ink">{l.why}</p>

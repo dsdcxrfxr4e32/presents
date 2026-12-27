@@ -197,7 +197,7 @@ export default async function PresentationPage({ params, searchParams }: {
                         {it.frozenImageBlobUrl && <Image src={it.frozenImageBlobUrl} alt="" fill sizes="128px" className="object-contain p-1 mix-blend-multiply" />}
                       </span>
                       <div className="flex-1 min-w-0">
-                        <Link href={productHref(it.productCardId, id, "presentations")} className="font-display text-[18px] leading-snug hover:underline underline-offset-4">{it.frozenTitle}</Link>
+                        <Link href={productHref(it.productCardId, id, "presentations")} className="font-name text-[18px] leading-snug hover:underline underline-offset-4">{it.frozenTitle}</Link>
                         <p className="text-xs text-ink-muted mt-0.5 num">
                           Quantity {Number(it.frozenQuantity)} · {it.frozenClientPrice ? `${formatMoney(it.frozenClientPrice, it.frozenCurrency)}${it.frozenPriceRoughPct ? ` (rough, ±${Number(it.frozenPriceRoughPct)}%)` : ""}` : "Price on request"}
                           {it.zoneNames.length > 1 ? ` · also in ${it.zoneNames.slice(1).join(", ")}` : ""}
