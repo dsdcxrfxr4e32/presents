@@ -10,7 +10,7 @@ import { AltButton } from "./alt-button";
 import { formatMoney } from "@/lib/money";
 import { TILE_W, type Frame, type Item, type Placement } from "@/lib/board-geometry";
 import { TileFace } from "./canvas-view";
-import { CLIENT_STATUS, ClientStatus, OrderStatus, PRICE_STATUS, PriceStatus, QUOTE_STATUS, QuoteStatus, clientKey, orderKey, priceKey, quoteKey } from "./standing";
+import { CLIENT_STATUS, ClientStatus, DELIVERY_STATES, DeliveryStatus, ORDER_SEEN, OrderStatus, deliveryKey, orderSeenKey, PRICE_STATUS, PriceStatus, QUOTE_STATUS, QuoteStatus, clientKey, orderKey, priceKey, quoteKey } from "./standing";
 import { TRACKING_LABEL, type Tracking } from "@/lib/tracking-labels";
 import type { RowField } from "./select-actions";
 import type { ClientAnswer } from "@/lib/item-steps";
@@ -273,11 +273,9 @@ function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }
 }
 
 /** The least a column takes, so the headings keep their places when every area is folded away. */
-/** What the Order status pill says: a ready, not yet ordered product is its own answer, so a click on "Ready to order" shows the ready ones only (founder, 27 Dec 2026: "it selects all"). */
-const orderSeen = (it: Item): string => (orderKey(it) === "not_ordered" && it.standing?.approved ? "ready" : orderKey(it));
-const ORDER_SEEN: Record<string, string> = { ready: "Ready to order", ...TRACKING_LABEL };
-const COL_LABEL: Record<string, string> = { area: "Area", quantity: "Quantity", supplier: "Supplier", shop: "Retail price", quote: "Supplier quote", cost: "Supplier price", price: "Client price", total: "Total", profit: "Profit", client: "Client Status", orderedby: "Ordered By", ostatus: "Order status", delivery: "Estimated delivery", notes: "Notes for this project" };
-const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 118, supplier: 216, shop: 143, quote: 216, cost: 158, price: 163, total: 130, profit: 128, notes: 620, client: 216, orderedby: 216, ostatus: 216, delivery: 264, ready: 216 };
+const orderSeen = orderSeenKey;
+const COL_LABEL: Record<string, string> = { area: "Area", quantity: "Quantity", supplier: "Supplier", shop: "Retail price", quote: "Supplier quote", cost: "Supplier price", price: "Client price", total: "Total", profit: "Profit", client: "Client Status", orderedby: "Ordered By", ostatus: "Order status", delivery: "Estimated delivery", dstatus: "Delivery Status", notes: "Notes for this project" };
+const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 118, supplier: 216, shop: 143, quote: 216, cost: 158, price: 163, total: 130, profit: 128, notes: 620, client: 216, orderedby: 216, ostatus: 216, delivery: 264, dstatus: 216, ready: 216 };
 
 /** A heading stays on top while the lines scroll under it. */
 const FROZEN = "sticky top-0 z-20 bg-subtle shadow-[inset_0_-1px_0_var(--border-hairline)]";
@@ -549,14 +547,14 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     options: (k) => k === "area" ? zones.map((z) => [z.id, z.name])
       : k === "supplier" ? supplierNames.map((n) => [n, n || "No supplier"])
       : k === "quote" ? Object.entries(QUOTE_STATUS) : k === "client" ? Object.entries(CLIENT_STATUS)
-      : k === "orderedby" ? [...Object.entries(WHO_ORDERS), ["", "Not chosen"]] : k === "ostatus" ? [["not_ordered", TRACKING_LABEL.not_ordered], ["ready", "Ready to order"], ...Object.entries(TRACKING_LABEL).filter(([v]) => v !== "not_ordered")] as [string, string][] : null,
+      : k === "orderedby" ? [...Object.entries(WHO_ORDERS), ["", "Not chosen"]] : k === "ostatus" ? Object.entries(ORDER_SEEN) : k === "dstatus" ? [["", "–"], ...DELIVERY_STATES.map((v) => [v, TRACKING_LABEL[v]])] as [string, string][] : null,
   };
   const show = (k: string) => !hidden.includes(k);
   const anyTick = Object.values(ticks).some((v) => v.length > 0);
   const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who || only.quote || anyTick);
   const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null, quote: null }); setTicks({}); };
   const items = useMemo(() => unsorted.filter((it) => Object.entries(ticks).every(([k, vs]) => !vs.length || (
-    k === "area" ? placements.some((p) => p.linkId === it.linkId && !!p.zoneId && vs.includes(p.zoneId)) : vs.includes(k === "supplier" ? it.supplierName ?? "" : k === "quote" ? quoteKey(it) : k === "client" ? clientKey(it) : k === "orderedby" ? it.orderedBy ?? "" : orderSeen(it)))) && (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
+    k === "area" ? placements.some((p) => p.linkId === it.linkId && !!p.zoneId && vs.includes(p.zoneId)) : vs.includes(k === "supplier" ? it.supplierName ?? "" : k === "quote" ? quoteKey(it) : k === "client" ? clientKey(it) : k === "orderedby" ? it.orderedBy ?? "" : k === "dstatus" ? deliveryKey(it) : orderSeen(it)))) && (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
     && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderSeen(it) === only.order) && (!only.who || it.orderedBy === only.who) && (!only.quote || quoteKey(it) === only.quote)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only, ticks]);
   // The list is grouped per area, per type or per supplier (founder, 24 Dec 2026); the choice is kept on this device.
   const [groupBy, setGroupBy] = useState<"area" | "type" | "supplier">("area");
@@ -631,7 +629,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     if (await onAddRow(text, addingIn)) setAdding("");
     setAddBusy(false);
   };
-  const cols = 7 + (onToggle ? 1 : 0) + (more ? 6 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0) - hidden.filter((k) => (["area", "shop", "price", "total", "client", "notes"].includes(k) || (more && ["quantity", "supplier", "quote", "orderedby", "ostatus", "delivery"].includes(k)) || (more && seeCost && ["cost", "profit"].includes(k)))).length;
+  const cols = 7 + (onToggle ? 1 : 0) + (more ? 7 + (seeCost ? 2 : 0) : 0) + (tools ? 1 : 0) - hidden.filter((k) => (["area", "shop", "price", "total", "client", "notes"].includes(k) || (more && ["quantity", "supplier", "quote", "orderedby", "ostatus", "delivery", "dstatus"].includes(k)) || (more && seeCost && ["cost", "profit"].includes(k)))).length;
   const th = "[font-family:var(--font-logo),serif] text-[18px] leading-[1.25] tracking-[-0.01em] font-semibold px-3 py-3 whitespace-nowrap";
   // She sets a column's width by dragging the edge of its heading (founder, 24 Dec 2026); kept on this device.
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -847,8 +845,19 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           <OrderStatus item={it} on={only.order === orderSeen(it)} onPick={phone ? undefined : () => pick("order", orderSeen(it))} />
           {onOrderStatus && <button type="button" aria-label="Change the order status" title="Change the order status" onClick={() => setOrderFor(it.linkId)} data-order-edit
             className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
-          {onOrderStatus && orderFor === it.linkId && <PickMenu label={`Order status of ${it.title}`} name="order-set" current={orderKey(it)} options={Object.entries(TRACKING_LABEL)}
-            onClose={() => setOrderFor(null)} onPick={(v) => { setOrderFor(null); if (v !== orderKey(it)) onOrderStatus(it.linkId, v as Tracking); }} />}
+          {onOrderStatus && orderFor === it.linkId && <PickMenu label={`Order status of ${it.title}`} name="order-set" current={orderKey(it) === "not_ordered" ? "not_ordered" : "ordered"} options={[["not_ordered", "Not ordered"], ["ordered", "Ordered"]]}
+            onClose={() => setOrderFor(null)} onPick={(v) => { setOrderFor(null); if (v !== (orderKey(it) === "not_ordered" ? "not_ordered" : "ordered")) onOrderStatus(it.linkId, v as Tracking); }} />}
+        </span>
+      ),
+      dstatus: (
+        <span className="relative inline-flex items-center gap-1.5">
+          {onOrderStatus && !deliveryKey(it)
+            ? <button type="button" className="text-ink-muted hover:text-ink" title="Set the delivery status" data-delivery-status="" onClick={() => setOrderFor(`d:${it.linkId}`)}>–</button>
+            : <DeliveryStatus item={it} />}
+          {onOrderStatus && <button type="button" aria-label="Change the delivery status" title="Change the delivery status" onClick={() => setOrderFor(`d:${it.linkId}`)} data-delivery-edit
+            className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
+          {onOrderStatus && orderFor === `d:${it.linkId}` && <PickMenu label={`Delivery status of ${it.title}`} name="delivery-set" current={deliveryKey(it)} options={[["", "–"], ...DELIVERY_STATES.map((v) => [v, TRACKING_LABEL[v]] as [string, string])]}
+            onClose={() => setOrderFor(null)} onPick={(v) => { setOrderFor(null); if (v !== deliveryKey(it)) onOrderStatus(it.linkId, (v || "ordered") as Tracking); }} />}
         </span>
       ),
       type: it.groupName ?? <span className="text-ink-muted">Not set</span>,
@@ -1006,7 +1015,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <ColHead k="total" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Total</ColHead>
                 {more && seeCost && <ColHead k="profit" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Profit</ColHead>}
                 <ColHead k="client" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Client Status</ColHead>
-                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Order status</ColHead><ColHead k="delivery" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Estimated delivery</ColHead></>}
+                {more && <><ColHead k="orderedby" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Ordered By</ColHead><ColHead k="ostatus" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Order status</ColHead><ColHead k="delivery" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Estimated delivery</ColHead><ColHead k="dstatus" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Delivery Status</ColHead></>}
                 <ColHead k="notes" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Notes for this project</ColHead>
                 {tools && <th className={`px-4 py-2.5 ${FROZEN}`}><span className="sr-only">Actions</span></th>}
               </tr>
@@ -1049,6 +1058,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {more && show("orderedby") && <td className="px-3 py-3 whitespace-nowrap" style={wide("orderedby")} data-ordered-by={it.orderedBy ?? ""}>{c.orderedBy}</td>}
                     {more && show("ostatus") && <td className="px-3 py-3 whitespace-nowrap" style={wide("ostatus")}>{c.order}</td>}
                     {more && show("delivery") && <td className="px-3 py-3 whitespace-nowrap num" style={wide("delivery")} data-delivery>{c.delivery}</td>}
+                    {more && show("dstatus") && <td className="px-3 py-3 whitespace-nowrap" style={wide("dstatus")}>{c.dstatus}</td>}
                     {show("notes") && <td className="px-3 py-2.5 w-full min-w-[620px] max-w-0" data-notes style={wide("notes")}>{c.notes}</td>}
                     {tools && <td className="px-3 py-2.5">{c.tools}</td>}
                   </tr>
@@ -1066,7 +1076,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                   {show("price") && <td className="px-3 py-3 text-right num font-medium" data-total={show("total") ? undefined : "price"}>{show("total") ? "" : formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>}
                   {show("total") && <td className="px-3 py-3 text-right num font-medium" data-total="price">{formatMoney(totalPrice.toFixed(2), oneCurrency)}</td>}
                   {more && seeCost && show("profit") && <td className="px-3 py-3 text-right num" data-total="profit">{formatMoney(totalProfit.toFixed(2), oneCurrency)}</td>}
-                  {(() => { const n = 2 + (more ? 3 : 0) + (tools ? 1 : 0) - ["client", "notes"].filter((k) => !show(k)).length - (more ? ["orderedby", "ostatus", "delivery"].filter((k) => !show(k)).length : 0); return n > 0 ? <td colSpan={n} /> : null; })()}
+                  {(() => { const n = 2 + (more ? 4 : 0) + (tools ? 1 : 0) - ["client", "notes"].filter((k) => !show(k)).length - (more ? ["orderedby", "ostatus", "delivery", "dstatus"].filter((k) => !show(k)).length : 0); return n > 0 ? <td colSpan={n} /> : null; })()}
                 </tr>
               </tfoot>
             )}

@@ -1,7 +1,7 @@
 "use client";
 import type { Item } from "@/lib/board-geometry";
 import { ANSWER_SAID, ANSWER_TONE, STEP_LABEL, STEP_NEXT, STEP_PILL, type ClientFlag, type Step, type SupplierFlag } from "@/lib/item-steps";
-import { TRACKING_LABEL, TRACKING_PILL, type Tracking } from "@/lib/tracking-labels";
+import { TRACKING_LABEL, type Tracking } from "@/lib/tracking-labels";
 import { formatMoney } from "@/lib/money";
 
 /** A product added a moment ago has no standing from the server yet: it is priced when it brought a price, new otherwise. */
@@ -77,11 +77,21 @@ export function QuoteStatus({ item, on, onPick }: Pick) {
   const k = quoteKey(item);
   return <StatusPill className={`pill ${QUOTE_TONE[k]}`} text={QUOTE_STATUS[k]} check={k === "received"} on={on} onPick={onPick} attrs={{ "data-quote-status": k }} />;
 }
+/** Order status says only whether it is ordered; where the goods are stands in "Delivery Status" (founder, 27 Dec 2026: "Delivery Status column insert"). */
+export const DELIVERY_STATES = ["in_production", "in_transit", "delivered", "issue"] as const;
+export const deliveryKey = (item: Item): string => { const t = orderKey(item); return (DELIVERY_STATES as readonly string[]).includes(t) ? t : ""; };
+export const orderSeenKey = (item: Item): "not_ordered" | "ready" | "ordered" => (orderKey(item) !== "not_ordered" ? "ordered" : item.standing?.approved ? "ready" : "not_ordered");
+export const ORDER_SEEN: Record<string, string> = { not_ordered: "Not ordered", ready: "Ready to order", ordered: "Ordered" };
+const ORDER_SEEN_PILL: Record<string, string> = { not_ordered: "pill pill-neutral", ready: "pill pill-waiting", ordered: "pill pill-approved" };
+const DELIVERY_PILL: Record<string, string> = { in_production: "pill pill-waiting", in_transit: "pill pill-waiting", delivered: "pill pill-approved", issue: "pill pill-rejected" };
 export function OrderStatus({ item, on, onPick }: Pick) {
-  const t = orderKey(item);
-  // The studio's own yes shows here since the "Proceed to Checkout" column went (founder, 27 Dec 2026: "delete"): not ordered yet, and ready.
-  const ready = t === "not_ordered" && Boolean(item.standing?.approved);
-  return <StatusPill className={ready ? "pill pill-waiting" : t === "ordered" ? "pill pill-approved" : TRACKING_PILL[t]} text={ready ? "Ready to order" : TRACKING_LABEL[t]} on={on} onPick={onPick} attrs={ready ? { "data-order-status": t, "data-ready": "yes" } : { "data-order-status": t }} />;
+  const k = orderSeenKey(item);
+  return <StatusPill className={ORDER_SEEN_PILL[k]} text={ORDER_SEEN[k]} on={on} onPick={onPick} attrs={k === "ready" ? { "data-order-status": k, "data-ready": "yes" } : { "data-order-status": k }} />;
+}
+export function DeliveryStatus({ item, on, onPick }: Pick) {
+  const k = deliveryKey(item);
+  if (!k) return <span className="text-ink-muted" data-delivery-status="">–</span>;
+  return <StatusPill className={DELIVERY_PILL[k]} text={TRACKING_LABEL[k as Tracking]} on={on} onPick={onPick} attrs={{ "data-delivery-status": k }} />;
 }
 
 /** The step as plain words, for tight rows. */
