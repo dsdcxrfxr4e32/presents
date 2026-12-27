@@ -1,4 +1,5 @@
 "use server";
+import { tradeChange } from "@/lib/price-history";
 import { redirect, RedirectType } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -310,7 +311,7 @@ export async function updateCard(_: SaveState, form: FormData): Promise<SaveStat
       primaryImageBlobUrl: photos.urls[0] ?? null, galleryImageBlobUrls: photos.urls.slice(1), aiNeedsCheckFields: checksToColumns(after) };
     const changed = Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((card as Record<string, unknown>)[k])).map(([k]) => k);
     await tx.update(schema.productCards).set({ ...next, updatedAt: new Date() }).where(eq(schema.productCards.id, cardId));
-    if (changed.length) await logCard(tx, s, cardId, "updated", null, { fields: changed });
+    if (changed.length) await logCard(tx, s, cardId, "updated", null, { fields: changed, ...(changed.includes("tradePrice") ? tradeChange(card.tradePrice, next.tradePrice ?? null) : {}) });
     // A card edited from inside a project (founder, 24 Dec 2026): that project's own lines of it follow, so the list
     // shows what the card says. Other projects keep the copy they were given.
     if (r.from) {

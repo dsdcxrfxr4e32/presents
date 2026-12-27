@@ -1,4 +1,5 @@
 "use server";
+import { tradeChange } from "@/lib/price-history";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -66,7 +67,7 @@ export async function setField(cardId: string, field: EditField, raw: string, fr
     const changed = Object.entries(set).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((card as Record<string, unknown>)[k])).map(([k]) => k);
     if (!changed.length) return { ok: true as const };
     await tx.update(schema.productCards).set({ ...set, updatedAt: new Date() }).where(eq(schema.productCards.id, cardId));
-    await logCard(tx, s, cardId, "updated", null, { fields: changed.filter((k) => k !== "aiNeedsCheckFields") });
+    await logCard(tx, s, cardId, "updated", null, { fields: changed.filter((k) => k !== "aiNeedsCheckFields"), ...(changed.includes("tradePrice") ? tradeChange(card.tradePrice, set.tradePrice as string | null) : {}) });
     if (projectId) {
       const next = { ...card, ...set };
       const L = schema.projectLinks;

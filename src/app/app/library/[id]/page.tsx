@@ -22,6 +22,8 @@ import { AddToProject } from "./add-to-project";
 import { findAlternatives } from "@/app/app/projects/[id]/alternatives/actions";
 import { FIND_ALTERNATIVES } from "@/lib/features";
 import { FactLine } from "./fact-line";
+import { PriceTrail } from "./price-trail";
+import { priceHistory } from "@/lib/price-history";
 import type { EditField } from "../field-actions";
 import { Submit } from "@/components/submit";
 
@@ -115,8 +117,9 @@ export default async function CardPage({ params, searchParams }: { params: Promi
       .innerJoin(schema.suppliers, eq(schema.suppliers.id, qq.supplierId))
       .where(and(eq(ql.productCardId, id), ne(qq.status, "rejected"))).orderBy(desc(qq.quoteDate), desc(qq.confirmedAt)).limit(60) : [];
     const suppliers = await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).orderBy(schema.suppliers.name);
+    const prices = await priceHistory(tx, id, row.card.currency);
     return {
-      suppliers,
+      suppliers, prices,
       ...row, alternativeOf: alternativeOf ?? null, links, linkAreas, activity, clientNotes, quoteLines,
       projects: projects.map((p) => ({ ...p, areas: areas.filter((a) => a.projectId === p.id).map(({ id: aid, name }) => ({ id: aid, name })) })),
     };
@@ -137,6 +140,12 @@ export default async function CardPage({ params, searchParams }: { params: Promi
   const ok = sp.ok ? OK[sp.ok] : undefined;
   const okWithPhotos = ok && sp.photos === "failed" ? `${ok} Some photos couldn't be copied from the shop; add them again from your computer.` : ok;
   const money = (v: string | null) => (v ? formatMoney(v, card.currency) : null);
+  // The price before the one it has now, and the list behind "Price history".
+  const before = data.prices.find((p) => p.currency === card.currency && card.tradePrice != null && Number(p.price) !== Number(card.tradePrice));
+  const priceTrail = data.prices.length > 0 ? (
+    <PriceTrail was={before ? `Was ${formatMoney(before.price, before.currency)} on ${formatDay(before.at)}` : null}
+      rows={data.prices.map((p) => ({ day: formatDay(p.at), what: p.what, price: formatMoney(p.price, p.currency) }))} />
+  ) : null;
   const source = (() => { try { return card.sourceUrl ? new URL(card.sourceUrl).hostname.replace(/^www\./, "") : null; } catch { return null; } })();
 
   return (
@@ -210,7 +219,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
 
           <dl className="mt-6 rounded-[24px] bg-surface border border-hairline shadow-card divide-y divide-[var(--border-hairline)] text-sm">
             <Fact label="Retail price" value={money(card.publicPrice)} edit={editIn && { ...editIn, field: "publicPrice", raw: card.publicPrice ?? "" }} />
-            <Fact label="Supplier price" value={money(card.tradePrice)} edit={editIn && { ...editIn, field: "tradePrice", raw: card.tradePrice ?? "" }} />
+            <Fact label="Supplier price" value={money(card.tradePrice)} under={priceTrail} edit={editIn && { ...editIn, field: "tradePrice", raw: card.tradePrice ?? "" }} />
             <Fact label="Client price" value={money(card.clientPrice)} strong note={card.isCustomPrice ? "Typed by hand" : FORMULA_LABEL[card.pricingFormulaType] + (card.pricingFormulaValue ? ` (${Number(card.pricingFormulaValue)}${card.pricingFormulaType === "trade_plus_fixed" ? "" : "%"})` : "")}
               edit={editIn && { ...editIn, field: "clientPrice", raw: card.clientPrice ?? "" }} />
             <Fact label="Product code" value={card.skuCode} mono edit={editIn && { ...editIn, field: "skuCode", raw: card.skuCode ?? "" }} />
@@ -482,8 +491,8 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
   }
 }
 
-function Fact({ label, value, note, link, strong, mono, edit }: {
-  label: string; value: string | null | undefined; note?: string; link?: string; strong?: boolean; mono?: boolean;
+function Fact({ label, value, note, link, strong, mono, edit, under }: {
+  label: string; value: string | null | undefined; note?: string; link?: string; strong?: boolean; mono?: boolean; under?: React.ReactNode;
   edit?: { cardId: string; from: string | null; field: EditField; raw: string; options?: { id: string; name: string }[] } | null;
 }) {
   const shown = (
@@ -493,6 +502,7 @@ function Fact({ label, value, note, link, strong, mono, edit }: {
           : <span className={`${strong ? "font-medium text-[15px]" : ""} ${mono ? "font-mono text-[13px]" : ""} num break-words`}>{value}</span>
       ) : <span className="text-ink-muted opacity-45" aria-label="Not set">—</span>}
       {note && value && <p className="text-xs text-ink-muted mt-0.5">{note}</p>}
+      {under}
     </>
   );
   if (edit) return <FactLine label={label} empty={!value} {...edit}>{shown}</FactLine>;
