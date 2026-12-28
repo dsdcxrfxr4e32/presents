@@ -18,7 +18,10 @@ export function SupplierQuote({ items, draft, currency, studioName, answeredAt, 
           <h2 className="font-display text-[34px] leading-tight">Thank you</h2>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">Your quote is with {studioName}, and the studio has been told.</p>
           <p className="mt-1 text-[14px] text-ink-muted">You can change it on this page while the request is open.</p>
-          <button type="button" className="btn-quiet border border-hairline mt-6" onClick={() => setSent(false)}>Change my answer</button>
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <a href={`${uploadUrl.replace(/\/upload$/, "")}/copy`} className="btn-quiet border border-hairline" data-my-copy>Download my copy (PDF)</a>
+            <button type="button" className="btn-quiet border border-hairline" onClick={() => setSent(false)}>Change my answer</button>
+          </div>
         </div>
       )}
       <div className={sent ? "hidden" : ""}>

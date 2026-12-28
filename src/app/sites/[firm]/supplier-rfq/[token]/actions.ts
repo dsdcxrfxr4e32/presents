@@ -5,6 +5,7 @@ import { and, desc, eq, gt } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { notifyTeam } from "@/lib/notifications";
+import { sendSupplierCopy } from "@/lib/quote-copy";
 import { QUOTE_FILE_ERRORS } from "@/lib/quote-files";
 import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";
 import {
@@ -49,7 +50,7 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
   const stored = file?.url ?? null;
 
   try {
-    const out = await withTenantContext(r.firmId, async (tx): Promise<QuoteSaveResult & { replaced?: string | null; saved?: { id: string; file: string | null } }> => {
+    const out = await withTenantContext(r.firmId, async (tx): Promise<QuoteSaveResult & { replaced?: string | null; changed?: boolean; saved?: { id: string; file: string | null } }> => {
       // Re-read the request under a lock: the studio may have closed it or confirmed a quote meanwhile.
       const [rfq] = await tx.select({ status: schema.rfqs.status, expiresAt: schema.rfqs.uploadTokenExpiresAt, number: schema.rfqs.rfqNumber })
         .from(schema.rfqs).where(eq(schema.rfqs.id, r.id)).for("update").limit(1);
@@ -100,13 +101,17 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
       }
       return {
         ok: true, savedAt: new Date().toISOString(), replaced: stored && draft?.file && draft.file !== stored ? draft.file : null,
-        saved: { id: quoteId, file: stored ?? draft?.file ?? null },
+        saved: { id: quoteId, file: stored ?? draft?.file ?? null }, changed: !!draft,
       };
     });
     if (out.ok && out.replaced) await discardQuoteFile(out.replaced, r.firmId);
     if (out.ok && out.saved) {
       const { id, file: keep } = out.saved;
       after(() => tidyQuoteFolder(r.firmId, r.projectId, id, keep));
+      // Their proof (founder, 28 Dec 2026): a confirmation with everything they entered as a PDF.
+      // It goes only to the address the request was emailed to (his pick, "Only the address on file").
+      const changed = out.changed === true;
+      after(() => sendSupplierCopy(r, changed));
     }
     if (!out.ok) {
       // A closed request takes no more answers, so its file goes too. Otherwise the page can send it again.

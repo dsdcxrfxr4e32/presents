@@ -17,7 +17,7 @@ export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (slug) {
-    if (/^\/p\/[A-Za-z0-9_-]+(\/closed|\/preview)?\/?$/.test(pathname) || /^\/supplier-rfq\/[A-Za-z0-9_-]+(\/upload)?\/?$/.test(pathname)) {
+    if (/^\/p\/[A-Za-z0-9_-]+(\/closed|\/preview)?\/?$/.test(pathname) || /^\/supplier-rfq\/[A-Za-z0-9_-]+(\/upload|\/copy)?\/?$/.test(pathname)) {
       const url = req.nextUrl.clone();
       url.pathname = `/sites/${slug}${pathname}`;
       return NextResponse.rewrite(url);
