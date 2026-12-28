@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Image from "next/image";
 import { IconBack } from "@/components/icons";
 import Link from "next/link";
@@ -65,13 +66,27 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     const before = cards.length ? await tx.select({ cardId: l.productCardId, price: l.unitTradePrice, currency: l.currency, date: q.quoteDate })
       .from(l).innerJoin(q, eq(q.id, l.quoteId)).where(and(eq(q.supplierId, quote.supplierId), ne(q.id, qid), inArray(l.productCardId, cards)))
       .orderBy(desc(q.quoteDate), desc(l.createdAt)) : [];
-    return { quote, lines, items, rfq, before };
+    // Every earlier quotation these products got, from any supplier and project (founder, 28 Dec 2026: "in this page,
+    // I should also see any previous quotations that this product got"; his pick of three, "A line that unfolds").
+    const history = cards.length ? await tx.select({
+      id: l.id, cardId: l.productCardId, price: l.unitTradePrice, currency: l.currency, date: q.quoteDate, quoteId: q.id, projectId: q.projectId,
+      status: q.status, accepted: l.acceptedAt, turnedDown: l.rejectedAt, winning: l.isWinningLine, supplier: schema.suppliers.name, code: schema.projects.projectCode,
+    }).from(l).innerJoin(q, eq(q.id, l.quoteId)).innerJoin(schema.suppliers, eq(schema.suppliers.id, q.supplierId)).innerJoin(schema.projects, eq(schema.projects.id, q.projectId))
+      .where(and(ne(q.id, qid), inArray(l.productCardId, cards))).orderBy(desc(q.quoteDate), desc(q.updatedAt)).limit(300) : [];
+    return { quote, lines, items, rfq, before, history };
   });
   if (!data) notFound();
   const { quote, lines, items } = data;
   const dayText = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const earlier = (cardId: string) => data.before.filter((b) => b.cardId === cardId);
   const last = (cardId: string) => earlier(cardId)[0] ?? null;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const got = (cardId: string) => data.history.filter((h) => h.cardId === cardId);
+  const outcome = (h: (typeof data.history)[number]) => h.winning ? { label: "In use", pill: "pill pill-approved" }
+    : h.status === "superseded" ? { label: "Replaced", pill: "pill pill-neutral before:hidden" }
+    : h.turnedDown || h.status === "rejected" ? { label: "Rejected", pill: "pill pill-rejected" }
+    : h.accepted || h.status === "confirmed" ? { label: "Accepted", pill: "pill pill-approved" }
+    : { label: "To review", pill: "pill pill-waiting" };
   // How far this quote's price stands from the supplier's last one: up in the pills' red, down in their green.
   const change = (cardId: string, price: string, currency: string) => {
     const b = last(cardId);
@@ -139,7 +154,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           </thead>
           <tbody>
             {lines.map((l) => (
-              <tr key={l.id} className="border-t border-hairline align-top" data-line={l.linkId}>
+              <Fragment key={l.id}>
+              <tr className="border-t border-hairline align-top" data-line={l.linkId}>
                 <td className="px-5 py-3">
                   <div className="flex items-start gap-3">
                     <span className="relative h-11 w-11 shrink-0 rounded-[10px] bg-matte overflow-hidden">
@@ -149,6 +165,13 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                       <span className="block">{l.title}</span>
                       {l.sku && <span className="block text-xs text-ink-muted font-mono">{l.sku}</span>}
                       {l.note && <span className="block text-xs text-ink-secondary mt-1 whitespace-pre-line">{l.note}</span>}
+                      {seeCost && got(l.cardId).length > 0 && (
+                        <label className="block text-xs mt-1.5 underline underline-offset-4 cursor-pointer w-fit whitespace-nowrap" data-earlier-toggle>
+                          <input type="checkbox" className="peer sr-only" data-earlier-open />
+                          <span className="peer-checked:hidden">{plural(got(l.cardId).length, "earlier quotation", "earlier quotations")}</span>
+                          <span className="hidden peer-checked:inline">Hide {plural(got(l.cardId).length, "earlier quotation", "earlier quotations")}</span>
+                        </label>
+                      )}
                       {quote.status === "confirmed" && !l.rejectedAt && (
                         <span className="block text-xs mt-1 text-ink-muted" data-use={l.winning ? "in-use" : "newer"}>{l.winning ? "This price is in use on the project." : "A newer quote is in use for this product."}</span>
                       )}
@@ -184,6 +207,24 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                   </td>
                 )}
               </tr>
+              {seeCost && got(l.cardId).length > 0 && (
+                <tr className="hidden [tr:has([data-earlier-open]:checked)+&]:table-row" data-earlier-rows>
+                  <td colSpan={12} className="px-5 pb-4 pt-0">
+                    <ul className="rounded-[12px] bg-[#F3EEE7] divide-y divide-[var(--border-hairline)] text-sm">
+                      {got(l.cardId).map((h) => (
+                        <li key={h.id} className="grid grid-cols-[120px_1fr_110px_120px_104px] items-center gap-4 px-4 py-2">
+                          <span className="text-ink-muted num whitespace-nowrap">{dayText(h.date)}</span>
+                          <Link href={`/app/projects/${h.projectId}/quotes/${h.quoteId}`} className="truncate hover:underline underline-offset-4">{h.supplier}</Link>
+                          <span className="text-ink-muted font-mono text-xs">{h.code}</span>
+                          <span className="text-right num whitespace-nowrap">{formatMoney(h.price, h.currency)}</span>
+                          <span><span className={`${outcome(h).pill} whitespace-nowrap`}>{outcome(h).label}</span></span>
+                        </li>
+                      ))}
+                    </ul>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
           <tfoot>
