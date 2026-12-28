@@ -516,7 +516,8 @@ function WaitingQuote({ w, onAccept, href }: { w: NonNullable<Standing["waiting"
   const what = `the quote from ${w.supplier}${w.products > 1 ? `: ${w.products} products` : ""}`;
   return (
     <span className="flex items-center justify-end gap-2 whitespace-nowrap" data-quote-waits>
-      <a href={href} className="text-ink-muted underline-offset-2 hover:underline" title={`Not accepted yet. Open ${what}`}>{w.price ? formatMoney(w.price, w.currency) : "Quote"}</a>
+      {w.price && <span className="text-ink-muted" title="Quoted, not accepted yet">{formatMoney(w.price, w.currency)}</span>}
+      <a href={href} data-view-quote title={`Open ${what}`} className="rounded-[8px] border border-hairline bg-surface px-2.5 py-1 text-[13px] font-medium text-ink-primary hover:border-strong">View</a>
       {onAccept && <button type="button" disabled={busy} data-accept-quote title={`Accept ${what}`}
         onClick={() => { setBusy(true); void onAccept(w.quoteId).finally(() => setBusy(false)); }}
         className="rounded-[8px] bg-[#161616] px-2.5 py-1 text-[13px] font-medium text-white disabled:opacity-60">{busy ? "…" : "Accept"}</button>}
