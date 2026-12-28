@@ -71,6 +71,21 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const { quote, lines, items } = data;
   const dayText = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const earlier = (cardId: string) => data.before.filter((b) => b.cardId === cardId);
+  const last = (cardId: string) => earlier(cardId)[0] ?? null;
+  // How far this quote's price stands from the supplier's last one: up in the pills' red, down in their green.
+  const change = (cardId: string, price: string, currency: string) => {
+    const b = last(cardId);
+    if (!b || b.currency !== currency || Number(b.price) <= 0) return null;
+    const pct = ((Number(price) - Number(b.price)) / Number(b.price)) * 100;
+    if (Math.abs(pct) < 0.05) return <span className="text-ink-muted">same</span>;
+    const up = pct > 0;
+    return (
+      <span className="inline-flex items-center gap-1 font-semibold" style={{ color: up ? "#93291B" : "#1F5A38" }}>
+        <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden><path d={up ? "M5 1 9 8H1z" : "M5 9 9 2H1z"} fill="currentColor" /></svg>
+        {up ? "+" : "−"}{Math.abs(pct).toFixed(1)}%
+      </span>
+    );
+  };
   const seeCost = perms.quotes.canView;
   const draft = quote.status === "draft_ai_review";
   const qtyOf = (linkId: string, fallback: string) => items.find((x) => x.linkId === linkId)?.qty ?? fallback;
@@ -87,7 +102,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const flagged = (lineId: string, field: string) => lineChecks.get(lineId)?.includes(field);
 
   return (
-    <div className="max-w-[1040px] mx-auto space-y-6">
+    <div className="max-w-[1240px] mx-auto space-y-6">
       <div>
         <Link href={`/app/projects/${id}/quotes`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotes</Link>
         <p className="text-xs text-ink-muted mt-3 mb-1.5"><span className="font-mono">{quote.code}</span> · {quote.projectName}</p>
@@ -116,9 +131,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       <section className="rounded-[24px] bg-surface border border-hairline shadow-card overflow-x-auto">
         <table className="w-full text-sm min-w-[760px]" data-quote-lines>
           <thead>
-            <tr className="text-left text-[11px] uppercase tracking-[0.12em] text-ink-muted">
+            <tr className="text-left text-[11px] uppercase tracking-[0.12em] text-ink-muted whitespace-nowrap">
               <th className="px-5 py-3 font-normal">Product</th><th className="px-3 py-3 font-normal text-right">Qty</th>
-              <th className="px-3 py-3 font-normal text-right">Unit price</th><th className="px-3 py-3 font-normal text-right">Total</th>
+              {seeCost && <th className="px-3 py-3 font-normal text-right">Their last price</th>}<th className="px-3 py-3 font-normal text-right">{seeCost ? "This quote" : "Unit price"}</th>{seeCost && <th className="px-3 py-3 font-normal text-right">Change</th>}<th className="px-3 py-3 font-normal text-right">Total</th>
               <th className="px-3 py-3 font-normal">Lead time</th><th className="px-3 py-3 font-normal">Availability</th>{col && <th className="px-5 py-3 font-normal text-right"><span className="sr-only">Accept</span></th>}
             </tr>
           </thead>
@@ -141,12 +156,13 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                   </div>
                 </td>
                 <td className="px-3 py-3 text-right num">{Number(qtyOf(l.linkId, l.linkQty))}</td>
-                <td className="px-3 py-3 text-right num whitespace-nowrap">{formatMoney(l.price, l.currency)}{flagged(l.id, "price") && <Check />}
-                  {seeCost && earlier(l.cardId)[0] && (
-                    <span className="block text-xs text-ink-muted font-normal" data-earlier title={earlier(l.cardId).map((b) => `${formatMoney(b.price, b.currency)} on ${dayText(b.date)}`).join("\n")}>
-                      was {formatMoney(earlier(l.cardId)[0].price, earlier(l.cardId)[0].currency)}, {dayText(earlier(l.cardId)[0].date)}
-                    </span>
-                  )}</td>
+                {seeCost && (
+                  <td className="px-3 py-3 text-right num whitespace-nowrap" data-earlier title={earlier(l.cardId).map((b) => `${formatMoney(b.price, b.currency)} on ${dayText(b.date)}`).join("\n") || undefined}>
+                    {last(l.cardId) ? <>{formatMoney(last(l.cardId)!.price, last(l.cardId)!.currency)}<span className="block text-xs text-ink-muted">{dayText(last(l.cardId)!.date)}</span></> : <span className="text-ink-muted">First quote</span>}
+                  </td>
+                )}
+                <td className="px-3 py-3 text-right num whitespace-nowrap font-semibold">{formatMoney(l.price, l.currency)}{flagged(l.id, "price") && <Check />}</td>
+                {seeCost && <td className="px-3 py-3 text-right num whitespace-nowrap" data-change>{change(l.cardId, l.price, l.currency)}</td>}
                 <td className="px-3 py-3 text-right num">{formatMoney(lineTotal(l.price, qtyOf(l.linkId, l.linkQty)), l.currency)}</td>
                 <td className="px-3 py-3 text-ink-secondary">{l.lead ?? "Not given"}{flagged(l.id, "lead") && <Check />}</td>
                 <td className="px-3 py-3 whitespace-nowrap"><span className={FINISH[l.finish].pill}>{FINISH[l.finish].label}</span>{flagged(l.id, "finish") && <Check />}</td>
@@ -173,7 +189,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <tfoot>
             {[...totals.entries()].map(([cur, sum]) => (
               <tr key={cur} className="border-t border-hairline">
-                <td className="px-5 py-3 text-ink-muted" colSpan={3}>Total in {cur}{quoteChecks.includes("currency") && <Check />}</td>
+                <td className="px-5 py-3 text-ink-muted" colSpan={seeCost ? 5 : 3}>Total in {cur}{quoteChecks.includes("currency") && <Check />}</td>
                 <td className="px-3 py-3 text-right num font-medium" data-total={cur}>{formatMoney(sum.toFixed(2), cur)}</td>
                 <td colSpan={col ? 3 : 2} />
               </tr>
