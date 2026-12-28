@@ -593,7 +593,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     for (const key of new Set(placements.filter((p) => p.zoneId && on.has(p.linkId)).map((p) => `${p.zoneId}\n${p.linkId}`))) add("area", key.split("\n")[0]);
     for (const it of unsorted) { for (const k of ["supplier", "quote", "client", "orderedby", "ostatus", "dstatus"]) add(k, valueOf(k, it)); add("price", priceKey(it)); }
     return m;
-  }, [unsorted, placements]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [unsorted, placements]);
   const colMenu: ColMenu = {
     count: (k, v) => counts.get(`${k}\n${v}`) ?? 0,
     title: (k) => ({ area: "Show areas", supplier: "Show suppliers", quote: "Show quotes", client: "Show client status", orderedby: "Show who orders", ostatus: "Show order status", dstatus: "Show delivery status" } as Record<string, string>)[k] ?? "Show",
@@ -763,7 +763,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             <span className="flex items-center gap-1 py-1">
               <span className="flex min-w-0 items-center gap-1.5">
               {shownAreas.slice(0, 1).map((z) => (
-                <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "pill-neutral pill-press ring-2 ring-[var(--ink-primary)]" : "pill-neutral pill-press"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
+                <button key={z.id} type="button" className={`pill max-w-full ${areaShown === z.id ? "pill-neutral pill-press" : "pill-neutral pill-press"}`} data-area-pill={z.name} aria-pressed={areaShown === z.id}
                   title={areaShown === z.id ? "Show every area again" : `Show only ${z.name}`} onClick={() => setOnlyArea(areaShown === z.id ? null : z.id)}>
                   <span className="truncate">{z.name}</span>
                 </button>
@@ -806,7 +806,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         : <span className="block flex-1 py-1">{qty}</span>}</span>,
       supplier: it.supplierName && !(onEdit && cell(it, "supplier").active) ? (
         <span className="flex items-center gap-1.5 py-1">
-          <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "pill-neutral pill-press ring-2 ring-[var(--ink-primary)]" : "pill-neutral pill-press"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
+          <button type="button" className={`pill max-w-full ${supplierShown === it.supplierName ? "pill-neutral pill-press" : "pill-neutral pill-press"}`} data-supplier-pill={it.supplierName} aria-pressed={supplierShown === it.supplierName}
             title={supplierShown === it.supplierName ? "Show every supplier again" : `Show only ${it.supplierName}`} onClick={() => setOnlySupplier(supplierShown === it.supplierName ? null : it.supplierName)}>
             <span className="truncate">{it.supplierName}</span>
           </button>
@@ -869,7 +869,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       orderedBy: (
         <span className="inline-flex items-center gap-1.5">
           {it.orderedBy && WHO_ORDERS[it.orderedBy] && (
-            <button type="button" className={`pill ${only.who === it.orderedBy ? "pill-neutral pill-press ring-2 ring-[var(--ink-primary)]" : "pill-neutral pill-press"}`} aria-pressed={only.who === it.orderedBy} data-who-pill={it.orderedBy}
+            <button type="button" className={`pill ${only.who === it.orderedBy ? "pill-neutral pill-press" : "pill-neutral pill-press"}`} aria-pressed={only.who === it.orderedBy} data-who-pill={it.orderedBy}
               title={only.who === it.orderedBy ? "Show every product again" : `Show only: ${WHO_ORDERS[it.orderedBy]}`} onClick={() => pick("who", it.orderedBy!)}>{WHO_ORDERS[it.orderedBy]}</button>
           )}
           {onEdit && !it.orderedBy && <button type="button" className="border border-strong bg-surface text-[14px] font-medium text-ink-secondary hover:bg-hover" onClick={() => setWhoFor(it.linkId)} data-who-choose>Choose</button>}
@@ -1115,7 +1115,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {!folded.has(zone.id) && rows.map((it) => {
                 const c = cellsOf(it);
                 return (
-                  <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className={`group/row align-middle ${selected.has(it.linkId) ? "bg-hover" : "hover:bg-hover/60"}`}>
+                  <tr key={it.linkId} data-zone={zone.id} data-link={it.linkId} data-chosen={selected.has(it.linkId) || undefined} className="group/row align-middle hover:bg-hover/60">
                     {onToggle && <td data-stick="choose" className="pl-4 py-3.5">{c.choose}</td>}
                     <td data-stick="product" className="px-3 py-2.5 min-w-[424px] max-w-[424px]" style={wide("product")}>{c.product}</td>
                     {show("area") && <td className="group/cell px-3 py-2.5 min-w-[130px]" data-areas data-mid style={wide("area")}><div className="relative flex items-center gap-1.5">{c.area}{c.areaCheck}</div></td>}
