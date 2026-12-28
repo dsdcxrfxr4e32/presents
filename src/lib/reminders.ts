@@ -19,11 +19,13 @@ export const VALID_EVENT = "quote.valid_ending";
  */
 export async function remindDates(tx: Tx, a: { firmId: string; userId: string; admin: boolean }) {
   const L = schema.projectLinks, P = schema.projects, n = schema.notifications, T = schema.projectTeamMembers;
+  // Only products that stand in an area are part of the project.
+  const placed = sql`exists (select 1 from project_link_zones z where z.project_link_id = "project_links"."id")`;
   const mine = a.admin ? sql`true` : sql`(${P.createdBy} = ${a.userId} or exists (select 1 from ${T} where ${T.projectId} = ${P.id} and ${T.userId} = ${a.userId}))`;
 
   const late = await tx.select({ projectId: P.id, name: P.name, count: sql<number>`count(*)::int` }).from(L).innerJoin(P, eq(P.id, L.projectId))
     .where(and(eq(P.status, "active"), inArray(L.trackingStatus, ["ordered", "in_production", "in_transit", "issue"]), inArray(L.linkStatus, ["dump", "active", "approved"]),
-      sql`coalesce(${L.deliveryDate}, ${L.orderDate} + ${L.leadTimeDays}) < current_date`, mine))
+      sql`coalesce(${L.deliveryDate}, ${L.orderDate} + ${L.leadTimeDays}) < current_date`, placed, mine))
     .groupBy(P.id, P.name);
   if (late.length) {
     const seen = await tx.select({ id: n.id, projectId: n.projectId, readAt: n.readAt }).from(n)
@@ -42,7 +44,7 @@ export async function remindDates(tx: Tx, a: { firmId: string; userId: string; a
   const ending = await tx.select({ quoteId: q.id, projectId: P.id, name: P.name, supplier: S.name, until: q.validUntil, count: sql<number>`count(*)::int` })
     .from(L).innerJoin(ql, eq(ql.id, L.activeQuoteLineId)).innerJoin(q, eq(q.id, ql.quoteId)).innerJoin(S, eq(S.id, q.supplierId)).innerJoin(P, eq(P.id, L.projectId))
     .where(and(eq(P.status, "active"), eq(L.trackingStatus, "not_ordered"), inArray(L.linkStatus, ["dump", "active", "approved"]), isNotNull(q.validUntil),
-      sql`${q.validUntil} >= current_date and ${q.validUntil} <= current_date + 7`, mine))
+      sql`${q.validUntil} >= current_date and ${q.validUntil} <= current_date + 7`, placed, mine))
     .groupBy(q.id, P.id, P.name, S.name, q.validUntil);
   if (ending.length) {
     const urls = ending.map((e) => `/app/projects/${e.projectId}/quotes/${e.quoteId}`);
@@ -53,7 +55,7 @@ export async function remindDates(tx: Tx, a: { firmId: string; userId: string; a
       const day = new Date(`${e.until}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
       await tx.insert(n).values({
         firmId: a.firmId, recipientUserId: a.userId, projectId: e.projectId, eventKey: VALID_EVENT, actionUrl: url,
-        title: `${e.supplier}'s price is valid until ${day}`,
+        title: `The price from ${e.supplier} is valid until ${day}`,
         body: `${e.count} ${e.count === 1 ? "product" : "products"} on ${e.name} ${e.count === 1 ? "uses" : "use"} it and ${e.count === 1 ? "is" : "are"} not ordered yet.`,
       });
     }

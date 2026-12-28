@@ -6,6 +6,7 @@ import { tagLabel } from "./document-files";
 import { STATUS_LABEL, STATUS_PILL } from "./projects";
 import { QUOTE_STATUS } from "./quote-labels";
 import { formatDay } from "./tracking";
+import { quotationNo } from "@/lib/request-name";
 
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 
@@ -109,7 +110,7 @@ export async function searchStudio(tx: Tx, perms: Permissions, q: string): Promi
     if (quotes.length) groups.push({
       kind: "quotes", label: "Quotes",
       hits: take(quotes).map((x) => ({
-        id: x.id, title: x.number, sub: [x.supplier, x.code, formatDay(x.date)].join(" · "), href: `/app/projects/${x.projectId}/quotes/${x.id}`,
+        id: x.id, title: `Quotation ${quotationNo(x.number)}`, sub: [x.supplier, x.code, formatDay(x.date)].join(" · "), href: `/app/projects/${x.projectId}/quotes/${x.id}`,
         badge: { label: QUOTE_STATUS[x.status].label, pill: QUOTE_STATUS[x.status].pill },
       })),
     });

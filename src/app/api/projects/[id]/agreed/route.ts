@@ -54,7 +54,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     c.alignment = { vertical: "middle", horizontal: n >= 2 && n <= 4 ? "right" : "left" };
     c.border = { bottom: { style: "thin", color: { argb: RULE } } };
   });
-  const rows = lines.map((l) => ({ ...l, areas: areas.filter((a) => a.linkId === l.id), sort: areas.find((a) => a.linkId === l.id)?.sort ?? 1e9 })).sort((a, b) => a.sort - b.sort);
+  const rows = lines.map((l) => ({ ...l, areas: areas.filter((a) => a.linkId === l.id), sort: areas.find((a) => a.linkId === l.id)?.sort ?? 1e9 }))
+    .filter((l) => l.areas.length) // a product outside the areas takes no part in the project
+    .sort((a, b) => a.sort - b.sort);
   let r = 6;
   for (const l of rows) {
     const row = ws.getRow(r);

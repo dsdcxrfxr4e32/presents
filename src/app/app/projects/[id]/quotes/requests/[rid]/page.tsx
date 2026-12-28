@@ -12,7 +12,7 @@ import { QUOTE_STATUS, RFQ_STATUS, SOURCE_LABEL, rfqState } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { markRfqSent, setRfqClosed } from "../../actions";
 import { LinkPanel } from "./link-panel";
-import { requestName, requestNo } from "@/lib/request-name";
+import { quotationNo, requestName, requestNo } from "@/lib/request-name";
 
 export const metadata = { title: "Quotation request · presents.design" };
 
@@ -112,7 +112,7 @@ export default async function RfqPage({ params, searchParams }: { params: Promis
                   <li key={x.id}>
                     <Link href={`/app/projects/${id}/quotes/${x.id}`} className="px-5 py-3.5 flex items-center gap-4 hover:bg-hover" data-quote={x.id}>
                       <span className="flex-1 min-w-0">
-                        <span className="block text-sm">Quotation <span className="font-mono">{x.number}</span></span>
+                        <span className="block text-sm">Quotation <span className="font-mono">{quotationNo(x.number)}</span></span>
                         <span className="block text-xs text-ink-muted">{SOURCE_LABEL[x.source]} · updated <LocalTime iso={x.updatedAt.toISOString()} /></span>
                       </span>
                       <span className={QUOTE_STATUS[x.status].pill}>{QUOTE_STATUS[x.status].label}</span>

@@ -44,7 +44,7 @@ export async function sendSupplierCopy(r: RfqToken, changed: boolean) {
     const facts = `Request ${data.requestNumber}${data.reference ? `, your reference ${data.reference}` : ""}. ${priced} of ${data.lines.length} products priced. Submitted ${data.submittedOn}.`;
     const last = "The attached PDF holds everything you entered. Keep it as your record.";
     await sendEmail({
-      to, fromName: data.studio, subject: `${changed ? "Quotation updated" : "Quotation received"}: ${data.requestNumber}`,
+      to, fromName: data.studio, subject: `${changed ? "Quotation updated" : "Quotation received"}: Request ${data.requestNumber}`,
       text: `${first}\n\n${facts}\n\n${last}\n\nSent with presents.design`,
       html: `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#2A2522;max-width:560px">
 <p style="font-size:20px;margin:0 0 12px">${esc(first)}</p><p style="margin:0 0 12px;color:#5F564E">${esc(facts)}</p><p style="margin:0 0 24px">${esc(last)}</p>

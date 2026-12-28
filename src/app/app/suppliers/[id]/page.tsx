@@ -14,7 +14,7 @@ import { requireSession } from "@/lib/session";
 import { SUPPLIER_ERRORS } from "@/lib/suppliers";
 import { setSupplierArchived } from "../actions";
 import { SupplierLine } from "../supplier-line";
-import { requestName, requestNo } from "@/lib/request-name";
+import { quotationNo, requestName, requestNo } from "@/lib/request-name";
 
 export const metadata = { title: "Supplier · presents.design" };
 
@@ -86,7 +86,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                   {list.map((qt) => (
                     <li key={qt.id}>
                       <Link href={`/app/projects/${qt.projectId}/quotes/${qt.id}`} className="text-xs text-ink-secondary hover:text-ink">
-                        Quotation <span className="font-mono">{qt.number}</span> · <LocalTime iso={`${qt.date}T12:00:00Z`} withTime={false} />
+                        Quotation <span className="font-mono">{quotationNo(qt.number)}</span> · <LocalTime iso={`${qt.date}T12:00:00Z`} withTime={false} />
                       </Link>
                       <ul className="mt-1.5 space-y-1">
                         {data.lines.filter((l) => l.quoteId === qt.id).map((l, i) => (

@@ -14,7 +14,7 @@ import { formatMoney } from "@/lib/money";
 import { checkList, FINISH, QUOTE_STATUS, SOURCE_LABEL } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { acceptLineAction, confirmQuoteAction, declineQuoteAction } from "../actions";
-import { requestName, requestNo } from "@/lib/request-name";
+import { quotationNo, requestName, requestNo } from "@/lib/request-name";
 
 export const metadata = { title: "Quotation · presents.design" };
 
@@ -126,7 +126,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <div className="flex-1 min-w-0">
             <h1 className="page-title"><Link href={`/app/suppliers/${quote.supplierId}`} className="hover:underline underline-offset-4">{quote.supplier}</Link></h1>
             <p className="text-sm text-ink-secondary mt-1.5">
-              Quotation <span className="font-mono">{quote.number}</span>{quoteChecks.includes("reference") && <Check />} · {day(quote.date)}
+              Quotation <span className="font-mono">{quotationNo(quote.number)}</span>{quoteChecks.includes("reference") && <Check />} · {day(quote.date)}
               {quote.validUntil && <> · valid until {day(quote.validUntil)}{quoteChecks.includes("validUntil") && <Check />}</>} · {SOURCE_LABEL[quote.source]}
               {quote.emailId && perms.quotes.canView && <> · <Link href={`/app/inbox/${quote.emailId}`} className="underline underline-offset-4" data-quote-email>See the email</Link></>}
               {quote.rfqId && data.rfq && <> · for <Link href={`/app/projects/${id}/quotes/requests/${quote.rfqId}`} className="underline underline-offset-4">{requestName(data.rfq.number)}</Link></>}

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import type { Permissions } from "./access";
 import { standingOf } from "./item-standing";
@@ -25,9 +25,9 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
   const live = and(eq(L.projectId, p.id), inArray(L.linkStatus, [...LIVE_LINK]));
   const links = await tx.select({
     id: L.id, order: L.orderDate, lead: L.leadTimeDays, delivery: L.deliveryDate,
-    placed: sql<boolean>`exists (select 1 from ${Z} where ${Z.projectLinkId} = ${L.id})`,
   }).from(L).where(live);
-  const inList = links.filter((l) => l.placed);
+  const placed = new Set(links.length ? (await tx.selectDistinct({ id: Z.projectLinkId }).from(Z).where(inArray(Z.projectLinkId, links.map((l) => l.id)))).map((r) => r.id) : []);
+  const inList = links.filter((l) => placed.has(l.id));
   const loose = links.length - inList.length;
   const st = await standingOf(tx, p.id, inList.map((l) => l.id), { seeCost: false });
   const all = inList.map((l) => ({ ...l, s: st.get(l.id) })).filter((x) => x.s);

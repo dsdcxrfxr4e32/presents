@@ -10,6 +10,7 @@ import { quoteFileLabel, quoteFilePrefix } from "@/lib/quote-files";
 import { checkList, type QuoteDraft } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { updateQuote } from "../../actions";
+import { quotationNo } from "@/lib/request-name";
 
 export const metadata = { title: "Correct a quotation · presents.design" };
 
@@ -56,7 +57,7 @@ export default async function EditQuotePage({ params }: { params: Promise<{ id: 
   return (
     <div className="max-w-[760px] mx-auto space-y-6">
       <div>
-        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotation {quote.number}</Link>
+        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotation {quotationNo(quote.number)}</Link>
         <h1 className="page-title mt-3">Correct the quotation from {quote.supplier}</h1>
       </div>
       {!perms.quotes.canEdit ? <p className="text-sm text-ink-secondary">You don&apos;t have permission to change quotes. Ask your admin.</p>

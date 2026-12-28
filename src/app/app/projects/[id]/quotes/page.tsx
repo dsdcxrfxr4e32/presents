@@ -10,7 +10,7 @@ import { getPermissions } from "@/lib/access";
 import { formatMoney } from "@/lib/money";
 import { FINISH, QUOTE_STATUS, RFQ_STATUS } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
-import { requestName, requestNo } from "@/lib/request-name";
+import { quotationNo, requestName, requestNo } from "@/lib/request-name";
 
 export const metadata = { title: "Quotations · presents.design" };
 
@@ -99,7 +99,7 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
                     <Link href={`/app/projects/${p.id}/quotes/${x.id}`} className="px-5 py-3.5 flex items-center gap-4 hover:bg-hover">
                       <span className="flex-1 min-w-0">
                         <span className="block text-sm">{x.supplier}</span>
-                        <span className="block text-xs text-ink-muted num">Quotation <span className="font-mono">{x.number}</span> · {day(x.date)} · {plural(lines.filter((l) => l.quoteId === x.id).length, "product", "products")}</span>
+                        <span className="block text-xs text-ink-muted num">Quotation <span className="font-mono">{quotationNo(x.number)}</span> · {day(x.date)} · {plural(lines.filter((l) => l.quoteId === x.id).length, "product", "products")}</span>
                       </span>
                       <span className={QUOTE_STATUS[x.status].pill}>{QUOTE_STATUS[x.status].label}</span>
                     </Link>
