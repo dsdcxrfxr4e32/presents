@@ -37,7 +37,7 @@ export type Standing = {
   supplier: SupplierFlag | null;
   quote: QuoteFlag;
   /** A supplier's quote that came in and waits for a person to accept it (founder, 28 Dec 2026). The newest one. */
-  waiting: { quoteId: string; supplier: string; price: string | null; currency: string; products: number } | null;
+  waiting: { quoteId: string; supplier: string; price: string | null; currency: string; products: number; lead: string | null; finish: string } | null;
   /** What the studio pays per unit, when the person may see supplier prices. */
   cost: string | null;
   clientPrice: string | null; currency: string;

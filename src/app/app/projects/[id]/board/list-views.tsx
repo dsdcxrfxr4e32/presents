@@ -14,6 +14,7 @@ import { CLIENT_STATUS, ClientStatus, DELIVERY_STATES, DeliveryStatus, ORDER_SEE
 import { TRACKING_LABEL, type Tracking } from "@/lib/tracking-labels";
 import type { RowField } from "./select-actions";
 import type { ClientAnswer, Standing } from "@/lib/item-steps";
+import { FINISH } from "@/lib/quote-labels";
 
 const NO_GROUP = "No type yet";
 const byArrival = (a: Placement, b: Placement) => (a.id < b.id ? -1 : 1);
@@ -510,18 +511,40 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
  * price, note and what the client said. Every column always shows (founder, 24 Dec 2026: no "Fewer columns"),
  * and the shop's page is an arrow beside the name; its address is kept on the product.
  */
-/** A quote that waits: its price in grey and one button. The price counts only once a person accepts (founder, 28 Dec 2026). */
+/**
+ * A quote that waits (founder, 28 Dec 2026, his pick of three, "Yellow pill, small window"): one yellow pill in the
+ * list's own shape, "Review €299.00"; a click opens a small window with what the supplier said, the quotation
+ * itself and Accept. The price counts only once a person accepts.
+ */
 function WaitingQuote({ w, onAccept, href }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string) => Promise<void>) | null; href: string }) {
-  const [busy, setBusy] = useState(false);
-  const what = `the quote from ${w.supplier}${w.products > 1 ? `: ${w.products} products` : ""}`;
+  const [open, setOpen] = useState(false);
   return (
-    <span className="flex items-center justify-end gap-2 whitespace-nowrap" data-quote-waits>
-      {w.price && <span className="text-ink-muted" title="Quoted, not accepted yet">{formatMoney(w.price, w.currency)}</span>}
-      <a href={href} data-view-quote title={`Open ${what}`} className="rounded-[8px] border border-hairline bg-surface px-2.5 py-1 text-[13px] font-medium text-ink-primary hover:border-strong">View</a>
-      {onAccept && <button type="button" disabled={busy} data-accept-quote title={`Accept ${what}`}
-        onClick={() => { setBusy(true); void onAccept(w.quoteId).finally(() => setBusy(false)); }}
-        className="rounded-[8px] bg-[#161616] px-2.5 py-1 text-[13px] font-medium text-white disabled:opacity-60">{busy ? "…" : "Accept"}</button>}
+    <span className="relative flex justify-end" data-quote-waits>
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} title={`Review the quote from ${w.supplier}`}
+        className="pill pill-waiting pill-press whitespace-nowrap">Review{w.price ? ` ${formatMoney(w.price, w.currency)}` : ""}</button>
+      {open && <WaitingPop w={w} onAccept={onAccept} href={href} onClose={() => setOpen(false)} />}
     </span>
+  );
+}
+function WaitingPop({ w, onAccept, href, onClose }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string) => Promise<void>) | null; href: string; onClose: () => void }) {
+  const { box, style } = useAtCell(onClose, onClose);
+  const [busy, setBusy] = useState(false);
+  const line = "flex items-baseline justify-between gap-4 py-1";
+  return (
+    <div ref={box} role="dialog" aria-label={`Quotation from ${w.supplier}`} data-quote-pop style={style} className="fixed z-50 w-[320px] max-w-[calc(100vw-16px)] rounded-[18px] border border-hairline bg-surface shadow-lift p-4 text-left text-[15px] leading-snug whitespace-normal">
+      <p className="font-display text-[22px] leading-tight">Quotation from {w.supplier}</p>
+      <dl className="mt-2">
+        {w.price && <div className={line}><dt className="text-ink-muted">Supplier price</dt><dd className="num font-semibold">{formatMoney(w.price, w.currency)}</dd></div>}
+        <div className={line}><dt className="text-ink-muted">Lead time</dt><dd className="font-semibold">{w.lead ?? "Not said"}</dd></div>
+        <div className={line}><dt className="text-ink-muted">Availability</dt><dd className="font-semibold">{FINISH[w.finish as keyof typeof FINISH]?.label ?? "Not said"}</dd></div>
+      </dl>
+      {w.products > 1 && <p className="mt-2 text-[13px] text-ink-muted">Accept takes the whole quotation: {w.products} products.</p>}
+      <div className="mt-3 flex gap-2">
+        <a href={href} data-view-quote className="btn-quiet border border-hairline flex-1 justify-center">Open the quotation</a>
+        {onAccept && <button type="button" disabled={busy} data-accept-quote className="btn-primary justify-center"
+          onClick={() => { setBusy(true); void onAccept(w.quoteId).finally(() => { setBusy(false); onClose(); }); }}>{busy ? "Accepting…" : "Accept"}</button>}
+      </div>
+    </div>
   );
 }
 
