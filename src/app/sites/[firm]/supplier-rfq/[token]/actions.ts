@@ -71,7 +71,9 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
       };
       let quoteId: string;
       if (draft) {
-        if (draft.status === "confirmed") await reopenFilledQuote(tx, draft.id);
+        // Its lines are written anew, so products that took a price from it let go of the line first; the changed
+        // answer waits for a person again.
+        await reopenFilledQuote(tx, draft.id);
         await tx.update(q).set({ ...values, ...(stored ? { sourceBlobUrl: stored } : {}) }).where(eq(q.id, draft.id));
         quoteId = draft.id;
       } else {

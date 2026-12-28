@@ -531,6 +531,8 @@ export const quoteLines = pgTable("quote_lines", {
   finishNotes: text("finish_notes"),
   aiNeedsCheckFields: jsonb("ai_needs_check_fields").$type<Record<string, boolean>>().notNull().default({}),
   isWinningLine: boolean("is_winning_line").notNull().default(false),
+  /** A person accepted this one product of a quote that otherwise still waits (founder, 28 Dec 2026). */
+  acceptedAt: ts("accepted_at"),
   createdAt: createdAt(),
 }, (t) => [
   index("quote_lines_quote_idx").on(t.firmId, t.quoteId),

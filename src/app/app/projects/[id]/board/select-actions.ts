@@ -9,7 +9,7 @@ import { approveIntoBoq, currentBoq, removeFromDraft, touchBoq } from "@/lib/boq
 import { standingOf } from "@/lib/item-standing";
 import { ANSWER_KIND, type Standing } from "@/lib/item-steps";
 import { clientPrice, parseMoney } from "@/lib/money";
-import { confirmQuote } from "@/lib/quotes";
+import { acceptQuoteLine, confirmQuote } from "@/lib/quotes";
 import { freezePresentation } from "@/lib/presentation-create";
 import { presentationUrl } from "@/lib/presentations";
 import { LIVE_LINK, setAsideLink } from "@/lib/project-archive";
@@ -570,8 +570,8 @@ export async function showToClient(input: z.input<typeof ShowInput>): Promise<Sh
  * A supplier's quote waits in the list until a person accepts it (founder, 28 Dec 2026: "Review, then one click").
  * Accepting puts its prices, lead times and availability on every product it prices.
  */
-export async function acceptQuote(input: { projectId: string; quoteId: string }): Promise<{ ok: true; standing: Record<string, Standing> } | { ok: false; error: string }> {
-  const d = z.object({ projectId: z.string().uuid(), quoteId: z.string().uuid() }).safeParse(input);
+export async function acceptQuote(input: { projectId: string; quoteId: string; linkId?: string }): Promise<{ ok: true; standing: Record<string, Standing> } | { ok: false; error: string }> {
+  const d = z.object({ projectId: z.string().uuid(), quoteId: z.string().uuid(), linkId: z.string().uuid().optional() }).safeParse(input);
   if (!d.success) return { ok: false, error: MSG.invalid };
   const s = await requireSession();
   const perms = await getPermissions(s);
@@ -580,7 +580,7 @@ export async function acceptQuote(input: { projectId: string; quoteId: string })
     const [q] = await tx.select({ id: schema.quotes.id }).from(schema.quotes)
       .where(and(eq(schema.quotes.id, d.data.quoteId), eq(schema.quotes.projectId, d.data.projectId))).limit(1);
     if (!q) return { ok: false as const, error: MSG.none };
-    const out = await confirmQuote(tx, s, q.id);
+    const out = d.data.linkId ? await acceptQuoteLine(tx, s, q.id, d.data.linkId) : await confirmQuote(tx, s, q.id);
     if (out !== "confirmed") {
       return { ok: false as const, error: out === "not_draft" ? "This quote was already accepted or declined." : out === "project_locked" ? "Make the project active before accepting a quote." : "This quote could not be accepted." };
     }

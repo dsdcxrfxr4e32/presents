@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { leadText } from "./boq";
 import type { Tracking } from "./tracking";
@@ -41,7 +41,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     lineId: ql.id, linkId: ql.projectLinkId, price: ql.unitTradePrice, currency: ql.currency, leadText: ql.leadTimeText, leadDays: ql.leadTimeDays,
     supplierId: q.supplierId, supplier: sup.name,
   }).from(ql).innerJoin(q, eq(q.id, ql.quoteId)).innerJoin(sup, eq(sup.id, q.supplierId))
-    .where(and(eq(q.projectId, projectId), eq(q.status, "confirmed"), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.quoteDate), desc(ql.createdAt));
+    .where(and(eq(q.projectId, projectId), or(eq(q.status, "confirmed"), isNotNull(ql.acceptedAt)), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.quoteDate), desc(ql.createdAt));
 
   const R = schema.rfqs, ri = schema.rfqItems;
   const asked = await tx.select({ linkId: ri.projectLinkId, at: R.sentAt }).from(ri).innerJoin(R, eq(R.id, ri.rfqId))
@@ -53,9 +53,9 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
   // Quotes nobody accepted yet, newest first, with how many products each one prices.
   const open = await tx.select({ linkId: ql.projectLinkId, quoteId: q.id, price: ql.unitTradePrice, currency: ql.currency, supplier: sup.name, leadText: ql.leadTimeText, leadDays: ql.leadTimeDays, finish: ql.finishStatus })
     .from(ql).innerJoin(q, eq(q.id, ql.quoteId)).innerJoin(sup, eq(sup.id, q.supplierId))
-    .where(and(eq(q.projectId, projectId), eq(q.status, "draft_ai_review"), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.createdAt), desc(ql.createdAt));
+    .where(and(eq(q.projectId, projectId), eq(q.status, "draft_ai_review"), isNull(ql.acceptedAt), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.createdAt), desc(ql.createdAt));
   const sizes = open.length ? await tx.select({ quoteId: ql.quoteId, n: count() }).from(ql)
-    .where(inArray(ql.quoteId, [...new Set(open.map((o) => o.quoteId))])).groupBy(ql.quoteId) : [];
+    .where(and(isNull(ql.acceptedAt), inArray(ql.quoteId, [...new Set(open.map((o) => o.quoteId))]))).groupBy(ql.quoteId) : [];
 
   const F = schema.itemFlags;
   const flags = await tx.select({ linkId: F.projectLinkId, kind: F.kind, via: F.via, by: F.actorLabel, at: F.createdAt })
