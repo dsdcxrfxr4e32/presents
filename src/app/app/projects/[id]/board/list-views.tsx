@@ -914,9 +914,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       })(),
       order: (
         <span className="relative inline-flex items-center gap-1.5">
-          {onOrderStatus && orderSeen(it) === "none"
-            ? <button type="button" className="inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted hover:bg-hover hover:text-ink" title="Set the order status" data-order-status="none" onClick={() => setOrderFor(it.linkId)}>–</button>
-            : <OrderStatus item={it} on={only.order === orderSeen(it)} onPick={phone ? undefined : () => pick("order", orderSeen(it))} />}
+          <OrderStatus item={it} on={only.order === orderSeen(it)} onPick={phone ? undefined : () => pick("order", orderSeen(it))} />
           {onOrderStatus && <button type="button" aria-label="Change the order status" title="Change the order status" onClick={() => setOrderFor(it.linkId)} data-order-edit
             className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
           {onOrderStatus && orderFor === it.linkId && <PickMenu label={`Order status of ${it.title}`} name="order-set" current={orderSeen(it) === "ready" ? "none" : orderSeen(it)} options={[["none", "–"], ["not_ordered", "Not ordered"], ["ordered", "Ordered"]]}
@@ -932,9 +930,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       ),
       dstatus: (
         <span className="relative inline-flex items-center gap-1.5">
-          {onOrderStatus && !deliveryKey(it)
-            ? <button type="button" className="inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted hover:bg-hover hover:text-ink" title="Set the delivery status" data-delivery-status="" onClick={() => setOrderFor(`d:${it.linkId}`)}>–</button>
-            : <DeliveryStatus item={it} />}
+          <DeliveryStatus item={it} on={ticks.dstatus?.includes(deliveryKey(it)) ?? false} onPick={phone ? undefined : () => colMenu.tick("dstatus", deliveryKey(it))} />
           {onOrderStatus && <button type="button" aria-label="Change the delivery status" title="Change the delivery status" onClick={() => setOrderFor(`d:${it.linkId}`)} data-delivery-edit
             className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
           {onOrderStatus && orderFor === `d:${it.linkId}` && <PickMenu label={`Delivery status of ${it.title}`} name="delivery-set" current={deliveryKey(it)} options={[["", "–"], ...DELIVERY_STATES.map((v) => [v, TRACKING_LABEL[v]] as [string, string])]}
