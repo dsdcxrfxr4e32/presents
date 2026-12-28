@@ -51,7 +51,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
   const came = await tx.select({ linkId: ql.projectLinkId, at: q.createdAt }).from(ql).innerJoin(q, eq(q.id, ql.quoteId))
     .where(and(eq(q.projectId, projectId), ne(q.status, "rejected"), inArray(ql.projectLinkId, linkIds)));
   // Quotes nobody accepted yet, newest first, with how many products each one prices.
-  const open = await tx.select({ linkId: ql.projectLinkId, quoteId: q.id, price: ql.unitTradePrice, currency: ql.currency, supplier: sup.name })
+  const open = await tx.select({ linkId: ql.projectLinkId, quoteId: q.id, price: ql.unitTradePrice, currency: ql.currency, supplier: sup.name, leadText: ql.leadTimeText, leadDays: ql.leadTimeDays, finish: ql.finishStatus })
     .from(ql).innerJoin(q, eq(q.id, ql.quoteId)).innerJoin(sup, eq(sup.id, q.supplierId))
     .where(and(eq(q.projectId, projectId), eq(q.status, "draft_ai_review"), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.createdAt), desc(ql.createdAt));
   const sizes = open.length ? await tx.select({ quoteId: ql.quoteId, n: count() }).from(ql)
@@ -84,7 +84,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     });
     out.set(l.id, {
       step, approved: l.status === "approved", withClient, tracking: l.tracking as Tracking, client, quote,
-      waiting: wait ? { quoteId: wait.quoteId, supplier: wait.supplier, price: opts.seeCost ? wait.price : null, currency: wait.currency, products: sizes.find((x) => x.quoteId === wait.quoteId)?.n ?? 1 } : null,
+      waiting: wait ? { quoteId: wait.quoteId, supplier: wait.supplier, price: opts.seeCost ? wait.price : null, currency: wait.currency, products: sizes.find((x) => x.quoteId === wait.quoteId)?.n ?? 1, lead: leadText(wait.leadText, wait.leadDays), finish: wait.finish } : null,
       supplier: inUse
         ? { name: inUse.supplier, price: opts.seeCost ? inUse.price : null, currency: inUse.currency, lead: leadText(inUse.leadText, inUse.leadDays), answers: new Set(mine.map((p) => p.supplierId)).size }
         : null,
