@@ -123,7 +123,6 @@ html, body {
   .list-table td[data-stick] { z-index: 5; background: var(--bg-surface); }
   .list-table tr:hover > td[data-stick] { z-index: 6; background: color-mix(in srgb, var(--bg-hover) 60%, var(--bg-surface)); }
   .list-table tr:focus-within > td[data-stick] { z-index: 7; }
-  .list-table tr[data-chosen] > td[data-stick] { background: var(--bg-hover); }
   .list-table th[data-stick] { z-index: 30; }
   .list-table [data-stick="product"] { box-shadow: inset -1px 0 0 var(--border-hairline); }
   .list-table th[data-stick="product"] { box-shadow: inset -1px 0 0 var(--border-hairline), inset 0 -1px 0 var(--border-hairline); }
@@ -286,3 +285,15 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
 .list-table td[data-mid] { text-align: center; }
 .list-table td[data-mid] > :is(div, span) { display: inline-flex; position: relative; text-align: left; }
 .list-table td[data-mid] > :is(div, span) > button[class*="group-hover/cell"] { position: absolute; left: calc(100% + 6px); top: 50%; transform: translateY(-50%); }
+
+/* Chosen products in the list (founder, 28 Dec 2026, his pick of three, "Dark edge, dark bar"): the row stays white, a dark line stands at its left edge,
+   the tick is round, and a pill whose filter is on carries no border (the chips above the list say what is filtered). */
+.list-table tr[data-chosen] > td:first-child { box-shadow: inset 3px 0 0 #161616; }
+.list-table input[type="checkbox"][data-choose], .list-table thead input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; width: 22px; height: 22px; border-radius: 999px; border: 1.5px solid #BDB4A8; background: var(--bg-surface); cursor: pointer; vertical-align: middle;
+}
+.list-table input[type="checkbox"][data-choose]:hover, .list-table thead input[type="checkbox"]:hover { border-color: #161616; }
+.list-table input[type="checkbox"][data-choose]:checked, .list-table thead input[type="checkbox"]:checked, .list-table thead input[type="checkbox"]:indeterminate {
+  border-color: #161616; background: #161616 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.3l2.7 2.7L11 4.5'/%3E%3C/svg%3E") center / 13px no-repeat;
+}
+.list-table thead input[type="checkbox"]:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 7h7'/%3E%3C/svg%3E"); }

@@ -985,7 +985,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         {showOne && items.some((it) => it.linkId === showOne) && <ShowDialog projectId={project.id} chosen={items.filter((it) => it.linkId === showOne)} suggested={unnamed ? "" : name} onClose={() => setShowOne(null)}
           onMade={(r) => onActed({ ok: true, standing: r.standing, done: r.shown })} onFull={() => router.push(`/app/projects/${project.id}/presentations/new?links=${showOne}`)} />}
         {sheet && can.addProduct && <ImportDialog projectId={project.id} file={sheet} can={{ seeCost: can.seeCost }} onClose={() => setSheet(null)} onDone={() => void onSheetIn()} />}
-        {choosing && <ActionBar right={shown === "list"} projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} onAside={onAsideMany} toast={toast} />}
+        {choosing && <ActionBar projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} onAside={onAsideMany} toast={toast} />}
         {library && can.addProduct && (
           <LibraryPanel projectId={project.id} added={fromLibrary} onClose={() => setLibrary(false)}
             onAdd={(cardId) => void takeIn({ files: [], urls: [], cardId }, null)} />

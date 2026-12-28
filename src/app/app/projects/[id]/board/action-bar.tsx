@@ -1,6 +1,5 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { IconClose } from "@/components/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "@/lib/board-geometry";
 import { clientPrice, formatMoney } from "@/lib/money";
@@ -21,7 +20,7 @@ type How = "markup" | "retail" | "typed";
 const plural = (n: number, one = "product", more = "products") => `${n} ${n === 1 ? one : more}`;
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export function ActionBar({ projectId, projectName, chosen, can, usualPct, right = false, onDone, onClear, onAside, toast }: {
+export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDone, onClear, onAside, toast }: {
   /** In the list the bar stands at the far right, the checkout last (founder, 24 Dec 2026). */
   right?: boolean;
   projectId: string; projectName: string; chosen: Item[]; can: Can;
@@ -77,25 +76,26 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, right
   const line = "text-left text-[13px] rounded-[8px] px-3 py-2 hover:bg-hover";
   const said = (answer: "yes" | "no") => { setMenu(false); void run("answer", () => recordAnswer({ projectId, linkIds: ids, answer }), (d) => `${plural(d)} set to "Client ${answer === "yes" ? "approved" : "rejected"}".`); };
 
+  // The dark bar of the Library (founder, 28 Dec 2026, his pick of three, "Dark edge, dark bar"): centred at the foot, the count in serif, More and Clear as words.
+  const dark = "inline-flex h-9 items-center rounded-[10px] bg-white/[0.12] px-[15px] text-[13.5px] font-medium text-white whitespace-nowrap hover:bg-white/20 disabled:opacity-50";
   if (!n) return null;
   return (
     <>
       <div role="toolbar" aria-label="Actions for the chosen products" data-action-bar data-no-gesture
-        className={`absolute ${right ? "right-5" : "left-1/2 -translate-x-1/2"} bottom-5 z-40 max-w-[calc(100%-2rem)] rounded-[16px] bg-surface border border-strong shadow-lift px-3 py-2.5 flex flex-wrap items-center gap-1.5`}>
-        <span className="px-2 text-[13px] font-medium whitespace-nowrap" data-chosen-count><span className="num">{n}</span> chosen</span>
-        <span className="w-px h-5 bg-[var(--border-strong)] mx-1" aria-hidden />
+        className="absolute left-1/2 -translate-x-1/2 bottom-6 z-40 max-w-[calc(100%-2rem)] rounded-[16px] bg-[#161616] text-white shadow-[0_14px_34px_rgba(22,22,22,0.28)] pl-[18px] pr-2.5 py-2 flex flex-wrap items-center gap-2">
+        <span className="mr-2.5 font-display text-[21px] leading-none whitespace-nowrap" data-chosen-count>{n} chosen</span>
         {/* Three buttons only (founder, 24 Dec 2026): the rest is set in the list's own columns, and for many products at once in the "…". */}
-        {can.askPrices && <button type="button" className="btn-quiet" data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask supplier for a quote</button>}
-        {can.show && <button type="button" className="btn-quiet" data-act="show" disabled={!!busy} onClick={() => { if (n > 300) { toast("Choose up to 300 products for one link."); return; } setShowing(true); }}>Show to client</button>}
+        {can.askPrices && <button type="button" className={dark} data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask supplier for a quote</button>}
+        {can.show && <button type="button" className={dark} data-act="show" disabled={!!busy} onClick={() => { if (n > 300) { toast("Choose up to 300 products for one link."); return; } setShowing(true); }}>Show to client</button>}
         {!allApproved && can.approve && (
-          <button type="button" className="btn-quiet" data-act="approve" disabled={!!busy}
+          <button type="button" className={dark} data-act="approve" disabled={!!busy}
             onClick={() => void run("approve", () => approve({ projectId, linkIds: ids, approved: true }), (d) => `${plural(d)} ready to order.`)}>Ready to order</button>
         )}
         {(can.setPrice || can.recordAnswer || can.setAside || can.unapprove) && (
           <span className="relative" ref={more}>
-            <button type="button" className="btn-quiet" data-act="more" aria-label="More" aria-expanded={menu} disabled={!!busy} onClick={() => setMenu((v) => !v)}>…</button>
+            <button type="button" className={dark} data-act="more" aria-haspopup="menu" aria-expanded={menu} disabled={!!busy} onClick={() => setMenu((v) => !v)}>More</button>
             {menu && (
-              <span role="menu" className="absolute bottom-[calc(100%+8px)] right-0 w-[210px] rounded-[12px] bg-surface border border-hairline shadow-lift p-1.5 flex flex-col" data-more-menu>
+              <span role="menu" className="absolute bottom-[calc(100%+8px)] right-0 w-[210px] rounded-[12px] bg-surface text-ink border border-hairline shadow-lift p-1.5 flex flex-col" data-more-menu>
                 {can.setPrice && <button type="button" role="menuitem" className={line} data-act="price" onClick={() => { setMenu(false); setPricing(true); }}>Set the client price</button>}
                 {can.recordAnswer && <button type="button" role="menuitem" className={line} data-answer="yes" onClick={() => said("yes")}>The client said yes</button>}
                 {can.recordAnswer && <button type="button" role="menuitem" className={line} data-answer="no" onClick={() => said("no")}>The client said no</button>}
@@ -107,10 +107,10 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, right
             )}
           </span>
         )}
-        <span className="w-px h-5 bg-[var(--border-strong)] mx-1" aria-hidden />
-        <button type="button" className="tile-btn" aria-label="Clear the selection" data-act="clear" onClick={onClear}><IconClose /></button>
+        <span className="w-px h-[22px] bg-white/25 mx-1" aria-hidden />
+        <button type="button" className="h-9 rounded-[10px] px-2.5 text-[13.5px] text-[#D9D2C6] hover:bg-white/10 hover:text-white" data-act="clear" onClick={onClear}>Clear</button>
         {/* The checkout shows only for ticked products, never by itself (founder, 24 Dec 2026). */}
-        {ready.length > 0 && <button type="button" className="btn-primary ml-1" data-checkout-open disabled={!!busy} onClick={() => setPaying(true)}>Proceed to checkout</button>}
+        {ready.length > 0 && <button type="button" className="ml-1 inline-flex h-9 items-center rounded-[10px] bg-white px-[15px] text-[13.5px] font-semibold text-[#161616] hover:bg-[#EFEAE2] disabled:opacity-50" data-checkout-open disabled={!!busy} onClick={() => setPaying(true)}>Proceed to checkout</button>}
       </div>
 
       {paying && <Checkout projectId={projectId} ready={ready} leftOut={chosen.filter((it) => !it.standing?.approved).length} seeCost={can.seeCost} canOrder={can.order} onDone={onDone} toast={toast} onClose={() => setPaying(false)} />}

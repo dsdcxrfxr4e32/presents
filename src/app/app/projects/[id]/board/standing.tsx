@@ -61,7 +61,7 @@ type Pick = { item: Item; on?: boolean; onPick?: () => void };
 function StatusPill({ className, text, check, on, onPick, attrs, title }: { className: string; text: string; check?: boolean; on?: boolean; onPick?: () => void; attrs: Record<string, string>; title?: string }) {
   const body = <>{check && <span aria-hidden>✓</span>}{text}</>;
   if (!onPick) return <span className={className} title={title} {...attrs}>{body}</span>;
-  return <button type="button" className={`${className} pill-press ${on ? "ring-2 ring-[var(--ink-primary)]" : ""}`} aria-pressed={!!on} onClick={onPick}
+  return <button type="button" className={`${className} pill-press`} aria-pressed={!!on} onClick={onPick}
     title={on ? "Show every product again" : `Show only: ${text}`} {...attrs}>{body}</button>;
 }
 export function PriceStatus({ item, on, onPick }: Pick) {
@@ -88,7 +88,7 @@ const DELIVERY_PILL: Record<string, string> = { in_production: "pill pill-waitin
 function Dash({ on, onPick, attrs }: { on?: boolean; onPick?: () => void; attrs: Record<string, string> }) {
   const box = "inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted";
   if (!onPick) return <span className={box} {...attrs}>–</span>;
-  return <button type="button" className={`${box} pill-press ${on ? "ring-2 ring-[var(--ink-primary)]" : ""}`} aria-pressed={!!on} onClick={onPick} title={on ? "Show every product again" : "Show only: –"} {...attrs}>–</button>;
+  return <button type="button" className={`${box} pill-press`} aria-pressed={!!on} onClick={onPick} title={on ? "Show every product again" : "Show only: –"} {...attrs}>–</button>;
 }
 export function OrderStatus({ item, on, onPick }: Pick) {
   const k = orderSeenKey(item);
