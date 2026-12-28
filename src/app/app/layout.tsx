@@ -58,7 +58,8 @@ export default async function WorkspaceLayout({ children, modal }: { children: R
         </div>
         <nav className="relative p-2 shrink-0 space-y-0.5">
           <SidePin />
-          {NAV.map((n) => (
+          {/* Projects is said once, as the heading of its list below (founder, 28 Dec 2026). */}
+          {NAV.filter((n) => n.href !== "/app").map((n) => (
             <Link key={n.href} href={n.href} className={`flex items-center ${SIDE_ITEM}`}>
               <span className="flex-1">{n.label}</span>
               {n.href === "/app/inbox" && toSort > 0 && (

@@ -125,8 +125,8 @@ export function SideProjects({ projects, more, unnamed }: { projects: { id: stri
   const path = usePathname();
   return (
     <div className="min-h-0 flex-1 flex flex-col border-t border-hairline" data-side-projects>
-      <div className="px-5 pt-4 pb-1.5 flex items-center">
-        <Link href="/app" className="eyebrow hover:text-ink">Your projects</Link>
+      <div className="px-5 pt-3 pb-1.5 flex items-center">
+        <Link href="/app" className="font-display text-[25px] leading-[1.15] text-ink hover:underline underline-offset-4" data-side-all>Projects</Link>
         <Link href="/app/projects/new" title="Start a new project" aria-label="Start a new project" data-side-new
           className="ml-auto -mr-1.5 h-6 w-6 grid place-items-center rounded-[6px] text-ink-muted hover:text-ink hover:bg-hover text-[17px] leading-none">+</Link>
       </div>
