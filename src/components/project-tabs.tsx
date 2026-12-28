@@ -4,7 +4,7 @@ import { LATER_STEPS } from "@/lib/features";
 const TABS = [
   { key: "overview", label: "Overview", path: "" },
   { key: "board", label: "Board", path: "/board" },
-  { key: "quotes", label: "Quotes", path: "/quotes" },
+  { key: "quotes", label: "Quotations", path: "/quotes" },
   { key: "presentations", label: "Client links", path: "/presentations" },
   { key: "boq", label: "Final list", path: "/boq" },
   { key: "tracking", label: "Tracking", path: "/tracking" },
