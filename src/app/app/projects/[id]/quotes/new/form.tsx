@@ -143,7 +143,7 @@ export function NewRfqForm({ projectId, products, suppliers, canEmail, chosen: c
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <label className={`${tile(mode === "auto_email")} ${!canEmail ? "opacity-50 cursor-not-allowed" : ""}`}>
               <input type="radio" name="mode" value="auto_email" checked={mode === "auto_email"} disabled={!canEmail} onChange={() => setMode("auto_email")} className="mt-1 accent-[var(--ink-primary)]" />
-              <span><span className="block text-sm">Email each supplier</span>
+              <span><span className="block text-sm">Direct Email by Presents.Design</span>
                 <span className="block text-xs text-ink-muted mt-0.5">{canEmail ? "Sent now from your studio's name. Their replies come to your studio's email." : "Your admin hasn't let you email suppliers."}</span></span>
             </label>
             <label className={tile(mode === "manual_link")}>
