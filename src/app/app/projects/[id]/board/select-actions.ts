@@ -9,6 +9,7 @@ import { approveIntoBoq, currentBoq, removeFromDraft, touchBoq } from "@/lib/boq
 import { standingOf } from "@/lib/item-standing";
 import { ANSWER_KIND, type Standing } from "@/lib/item-steps";
 import { clientPrice, parseMoney } from "@/lib/money";
+import { confirmQuote } from "@/lib/quotes";
 import { freezePresentation } from "@/lib/presentation-create";
 import { presentationUrl } from "@/lib/presentations";
 import { LIVE_LINK, setAsideLink } from "@/lib/project-archive";
@@ -563,4 +564,28 @@ export async function showToClient(input: z.input<typeof ShowInput>): Promise<Sh
     console.error("board: show to client failed", e);
     return { ok: false, error: MSG.failed };
   }
+}
+
+/**
+ * A supplier's quote waits in the list until a person accepts it (founder, 28 Dec 2026: "Review, then one click").
+ * Accepting puts its prices, lead times and availability on every product it prices.
+ */
+export async function acceptQuote(input: { projectId: string; quoteId: string }): Promise<{ ok: true; standing: Record<string, Standing> } | { ok: false; error: string }> {
+  const d = z.object({ projectId: z.string().uuid(), quoteId: z.string().uuid() }).safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.quotes.canApprove) return { ok: false, error: "You don't have permission to accept a quote. Ask your studio admin." };
+  return withTenantContext(s.firm.id, async (tx) => {
+    const [q] = await tx.select({ id: schema.quotes.id }).from(schema.quotes)
+      .where(and(eq(schema.quotes.id, d.data.quoteId), eq(schema.quotes.projectId, d.data.projectId))).limit(1);
+    if (!q) return { ok: false as const, error: MSG.none };
+    const out = await confirmQuote(tx, s, q.id);
+    if (out !== "confirmed") {
+      return { ok: false as const, error: out === "not_draft" ? "This quote was already accepted or declined." : out === "project_locked" ? "Make the project active before accepting a quote." : "This quote could not be accepted." };
+    }
+    const ids = (await tx.select({ id: schema.quoteLines.projectLinkId }).from(schema.quoteLines).where(eq(schema.quoteLines.quoteId, q.id))).map((x) => x.id);
+    const standing = await standingOf(tx, d.data.projectId, ids, { seeCost: perms.quotes.canView });
+    return { ok: true as const, standing: Object.fromEntries(standing) };
+  });
 }

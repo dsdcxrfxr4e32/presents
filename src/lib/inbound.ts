@@ -12,7 +12,7 @@ import { notifyTeam } from "./notifications";
 import { QUOTE_FILE_MAX, QUOTE_FILE_TYPES, quoteFileType } from "./quote-files";
 import { forwardedSender, isForward, QuoteReadError, READ_MAX_BYTES, READ_MAX_FILES, readQuotation, type ReadFile } from "./quote-reading";
 import { aiTurn } from "./ai-limits";
-import { FILL_WAITS, checkRecord, fillFromQuote, inputFromReading, quoteNotes, writeQuoteLines } from "./quotes";
+import { checkRecord, inputFromReading, quoteNotes, writeQuoteLines } from "./quotes";
 import { resendApiBase as resendBase } from "./resend";
 import { storeImage } from "./storage";
 
@@ -485,16 +485,14 @@ export async function readEmailIntoQuote(firmId: string, emailId: string, opts: 
       aiNeedsCheckFields: checkRecord(reading.check.quote), createdBy: opts.by ?? null,
     }).returning({ id: q.id });
     await writeQuoteLines(tx, firmId, quote.id, input, r.items, reading.check);
-    // Founder, 24 Dec 2026: a supplier's quotation fills in by itself. What the AI wasn't sure of says "Check" in the list;
-    // a currency it wasn't sure of waits for a person.
-    const filled = reading.check.quote?.includes("currency") ? "other_currency" : await fillFromQuote(tx, firmId, quote.id);
+    // Founder, 28 Dec 2026: a quote waits in the list until a person accepts it.
     await tx.update(schema.rfqs).set({ status: "replied", updatedAt: new Date() }).where(and(eq(schema.rfqs.id, r.id), inArray(schema.rfqs.status, ["draft", "sent"])));
     await tx.update(ie).set({
       matchStatus: "processed", readError: null, projectId: r.projectId, supplierId: r.supplierId, handledBy: opts.by ?? null, handledAt: new Date(),
     }).where(eq(ie.id, emailId));
     await notifyTeam(tx, {
       module: "quotes", firmId, projectId: r.projectId, createdBy: r.createdBy, eventKey: "quote.arrived", actionUrl: `/app/projects/${r.projectId}/quotes/${quote.id}`,
-      title: `Quote from ${r.supplier} by email`, body: `${r.number}: ${input.lines.length} of ${r.items.length} products priced. ${filled === "filled" ? "The supplier prices are filled in. Look at the ones marked Check." : FILL_WAITS[filled] ?? "It waits for you to confirm it."}`,
+      title: `Quote from ${r.supplier} by email`, body: `${r.number}: ${input.lines.length} of ${r.items.length} products priced. It waits in the list for you to accept it.`,
       actorId: opts.by,
     });
     return { ok: true, quoteId: quote.id, projectId: r.projectId };

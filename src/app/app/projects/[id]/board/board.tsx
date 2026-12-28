@@ -9,7 +9,7 @@ import { CanvasView } from "./canvas-view";
 import { GridView, ListView } from "./list-views";
 import { LibraryPanel } from "./library-panel";
 import { ActionBar, ShowDialog } from "./action-bar";
-import { approve, editRow, recordAnswer, setOrderStatus, type RowField, type SelectResult } from "./select-actions";
+import { acceptQuote, approve, editRow, recordAnswer, setOrderStatus, type RowField, type SelectResult } from "./select-actions";
 import type { Tracking } from "@/lib/tracking-labels";
 import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { addNamed, copyTile, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
@@ -32,7 +32,7 @@ export type Can = {
   rename: boolean;
   seeProducts: boolean; edit: boolean; createArea: boolean; deleteArea: boolean; addProduct: boolean; findAlternatives: boolean; setAside: boolean; removeLoose: boolean;
   /** What the person may do to a selection of products. `seeCost`: may see what suppliers charge. */
-  setPrice: boolean; editRow: boolean; seeCost: boolean; askPrices: boolean; show: boolean; recordAnswer: boolean; approve: boolean; unapprove: boolean; order: boolean;
+  setPrice: boolean; editRow: boolean; seeCost: boolean; acceptQuote: boolean; askPrices: boolean; show: boolean; recordAnswer: boolean; approve: boolean; unapprove: boolean; order: boolean;
 };
 const mayChoose = (c: Can) => c.setPrice || c.askPrices || c.show || c.recordAnswer || c.approve || c.unapprove || c.order || c.setAside;
 type Toast = { id: number; text: string };
@@ -439,6 +439,15 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       if (r.note) toast(r.note);
       return true;
     } catch { toast(OFFLINE); return false; }
+  }, [project.id, toast]);
+
+  const onAcceptQuote = useCallback(async (quoteId: string) => {
+    try {
+      const r = await acceptQuote({ projectId: project.id, quoteId });
+      if (!r.ok) { toast(r.error); return; }
+      setItems((its) => its.map((it) => { const st = r.standing[it.linkId]; return st ? { ...it, standing: st, clientPrice: st.clientPrice } : it; }));
+      toast("Quote accepted. Its prices are on the products.");
+    } catch { toast(OFFLINE); }
   }, [project.id, toast]);
 
   /** The quantity being clicked up or down, per product, so quick clicks count from the last click and not from the last save. */
@@ -983,7 +992,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         )}
         {shown === "list" && <ListView zones={zones} items={inArea} waiting={waiting} placements={placements} altFor={can.findAlternatives ? project.id : null} projectId={project.id}
           seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
-          onEdit={can.editRow ? onRowEdit : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers}
+          onEdit={can.editRow ? onRowEdit : null} onAcceptQuote={can.acceptQuote ? onAcceptQuote : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers}
           onSeen={can.editRow ? onSeen : null} onPickSheet={can.addProduct ? onPickSheet : null}
           onReady={can.approve && can.unapprove ? onReady : null} onOrderStatus={can.order ? onOrderStatus : null} onShow={can.show ? setShowOne : null} />}
         {showOne && items.some((it) => it.linkId === showOne) && <ShowDialog projectId={project.id} chosen={items.filter((it) => it.linkId === showOne)} suggested={unnamed ? "" : name} onClose={() => setShowOne(null)}
