@@ -5,7 +5,7 @@ import { and, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
 import { LocalTime } from "@/components/local-time";
-import { ProjectHeader } from "@/components/project-header";
+import { IconBack } from "@/components/icons";
 import { getPermissions } from "@/lib/access";
 import { formatMoney } from "@/lib/money";
 import { FINISH, QUOTE_STATUS, RFQ_STATUS } from "@/lib/quotes";
@@ -60,16 +60,27 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
     .sort((a, b) => a[0].title.localeCompare(b[0].title));
 
   return (
-    <div className="max-w-[1180px] mx-auto space-y-6">
-      <ProjectHeader p={p} current="quotes" />
-      {/* The board's own switch, so Board, List and Quotations stay one click apart (founder, 28 Dec 2026). */}
-      <div className="flex justify-end">
+    <div className="-m-4 md:-m-8" data-quotes-view>
+      {/* The board's own top, so Quotations reads as a third view beside Board and List and never as a page of its own
+          (founder, 28 Dec 2026: "Quotations opens as a page on its own, and it's very confusing"). */}
+      <header className="min-h-14 md:h-[76px] border-b border-hairline bg-surface/80 px-3 md:px-4 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2">
+        <div className="basis-full md:basis-0 flex-1 min-w-0 flex items-center gap-2.5">
+          <Link href={`/app/projects/${p.id}`} aria-label="Back to the project"
+            className="h-10 w-10 shrink-0 grid place-items-center rounded-[8px] text-[22px] leading-none text-ink-secondary hover:bg-hover hover:text-ink"><IconBack /></Link>
+          <h1 className="font-display text-[28px] md:text-[38px] leading-[1.2] truncate">{p.name}</h1>
+          <span className="font-mono text-[14px] text-ink-muted shrink-0">{p.code}</span>
+        </div>
         <div role="tablist" aria-label="Board view" data-quotes-switch className="shrink-0 rounded-[10px] bg-subtle border border-hairline p-0.5 flex">
           <Link href={`/app/projects/${p.id}/board`} className="h-8 px-3.5 rounded-[8px] text-[13px] font-medium text-ink-secondary hover:text-ink inline-flex items-center">Board</Link>
           <Link href={`/app/projects/${p.id}/board?view=list`} className="h-8 px-3.5 rounded-[8px] text-[13px] font-medium text-ink-secondary hover:text-ink inline-flex items-center">List</Link>
           <span aria-current="page" className="h-8 px-3.5 rounded-[8px] text-[13px] font-medium bg-surface text-ink shadow-card inline-flex items-center">Quotations</span>
         </div>
-      </div>
+        {/* As wide as the board's three buttons, so the switch keeps its place between the views. */}
+        <div className="flex-1 md:flex-none md:w-[244px] min-w-0 flex items-center justify-end gap-2 whitespace-nowrap">
+          {canRequest && <Link href={`/app/projects/${p.id}/quotes/new`} className="btn-quiet" data-request-top>+ Request quotes</Link>}
+        </div>
+      </header>
+      <div className="max-w-[1180px] mx-auto space-y-6 p-4 md:p-8">
 
       {!canView ? (
         <p className="text-sm text-ink-secondary">Your admin hasn&apos;t given you access to quotes.</p>
@@ -197,6 +208,7 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
           )}
         </>
       )}
+      </div>
     </div>
   );
 }
