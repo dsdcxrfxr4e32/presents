@@ -57,7 +57,7 @@ async function markSent(tx: Tx, s: Session, rfqId: string) {
     .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.status, "draft"))).returning({ number: schema.rfqs.rfqNumber, projectId: schema.rfqs.projectId });
   if (!r) return;
   const items = await tx.select({ cardId: schema.rfqItems.productCardId, linkId: schema.rfqItems.projectLinkId }).from(schema.rfqItems).where(eq(schema.rfqItems.rfqId, rfqId));
-  if (items.length) await tx.update(schema.projectLinks).set({ quoteNotNeeded: false }).where(inArray(schema.projectLinks.id, items.map((x) => x.linkId)));
+  if (items.length) await tx.update(schema.projectLinks).set({ quoteNotNeeded: false, quoteUnavailable: false, quoteUnavailableNote: null }).where(inArray(schema.projectLinks.id, items.map((x) => x.linkId)));
   for (const cardId of new Set(items.map((x) => x.cardId))) await logCard(tx, s, cardId, "rfq_sent", r.projectId, { rfq: r.number });
 }
 
@@ -98,7 +98,6 @@ export async function createRfqs(projectId: string, _prev: RfqResult | null, for
     const [p] = await tx.select({ id: schema.projects.id, code: schema.projects.projectCode, status: schema.projects.status })
       .from(schema.projects).where(eq(schema.projects.id, projectId)).for("update").limit(1);
     if (!p) return { ok: false, error: "That project no longer exists." };
-    if (p.status === "upcoming") return { ok: false, error: "Quote requests open once the project is active. Change its status on the Overview tab." };
     if (p.status === "completed") return { ok: false, error: "This project is completed, so it can't send quote requests." };
 
     const L = schema.projectLinks;
@@ -230,6 +229,38 @@ export async function newRfqLink(projectId: string, rfqId: string, _prev: LinkRe
   const emailed = wantEmail ? await emailRfq(s, rfqId, token) : false;
   const mail = await withTenantContext(s.firm.id, (tx) => mailFor(tx, s, rfqId, token));
   return { ok: true, link: mail.link, subject: mail.subject, message: mail.text, emailed, emailFailed: wantEmail && !emailed, to: mail.to ?? null };
+}
+
+export type RemindResult = { ok: false; error: string } | { ok: true; emailed: boolean; supplier: string; to: string | null; text: string };
+
+/**
+ * Founder, 28 Dec 2026 ("Count the days, offer 'Remind'"): the same request goes to a silent supplier again, with a
+ * fresh link that is open for another 30 days. With no email address on file, or when the send fails, the words come
+ * back for her to paste into her own email or message. presents never chases by itself.
+ */
+export async function remindSupplier(projectId: string, rfqId: string): Promise<RemindResult> {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  if (!perms.rfq.canEdit && !perms.rfq.canCreate) return { ok: false, error: "You don't have permission to remind suppliers. Ask your studio admin." };
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(rfqId).success) return { ok: false, error: "That request no longer exists." };
+  const token = randomToken(32);
+  const ok = await withTenantContext(s.firm.id, async (tx) => {
+    const [r] = await tx.update(schema.rfqs).set({ uploadTokenHash: sha256(token), uploadTokenExpiresAt: new Date(Date.now() + RFQ_TTL_MS), remindedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.projectId, projectId), eq(schema.rfqs.status, "sent"))).returning({ id: schema.rfqs.id });
+    return !!r;
+  });
+  if (!ok) return { ok: false, error: "That request is answered or closed, so there is nothing to remind." };
+  const mail = await withTenantContext(s.firm.id, (tx) => mailFor(tx, s, rfqId, token));
+  const text = `A reminder of our request below.\n\n${mail.text}`;
+  let emailed = false;
+  if (mail.to && perms.rfq.canSendExternal) {
+    try {
+      const studio = s.firm.contactEmail ?? s.user.email;
+      await sendEmail({ to: mail.to, subject: `Reminder: ${mail.subject}`, text, html: mail.html.replace("<body", "<body data-reminder"), fromName: s.firm.name, replyTo: inboundReplyTo(rfqId, studio) });
+      emailed = true;
+    } catch (e) { console.error("rfq reminder failed", rfqId, e instanceof Error ? e.message : e); }
+  }
+  return { ok: true, emailed, supplier: mail.supplier, to: mail.to ?? null, text };
 }
 
 /* ---------- quotes ---------- */

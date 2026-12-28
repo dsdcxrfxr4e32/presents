@@ -89,9 +89,6 @@ export default async function TrackingPage({ params, searchParams }: {
         <p className="text-sm text-ink-secondary">Your admin hasn&apos;t given you access to tracking.</p>
       ) : (
         <>
-          {p.status === "upcoming" && (
-            <p className="notice notice-ok" data-locked>Tracking opens once the project is active. Until then you can see what it will follow.</p>
-          )}
           {p.status === "completed" && (
             <p className="text-sm text-ink-secondary" data-locked>This project is archived, so its tracking is read-only.</p>
           )}

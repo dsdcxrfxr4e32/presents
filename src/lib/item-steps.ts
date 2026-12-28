@@ -26,7 +26,15 @@ export type ClientFlag = { answer: ClientAnswer; at: string; via: "link" | "stud
 export type SupplierFlag = { name: string; price: string | null; currency: string; lead: string | null; answers: number };
 
 /** The supplier's quote for a product: asked for or not, in or not, and the day of each. `appAsked` and `appReceived`: that day was recorded by presents itself, so it is not changed by hand. */
-export type QuoteFlag = { state: "none" | "asked" | "received" | "rejected" | "unneeded"; askedOn: string | null; receivedOn: string | null; appAsked: boolean; appReceived: boolean };
+export type QuoteFlag = {
+  state: "none" | "asked" | "received" | "rejected" | "unneeded" | "unavailable"; askedOn: string | null; receivedOn: string | null; appAsked: boolean; appReceived: boolean;
+  /** The supplier's own words when they cannot supply it. */
+  why?: string | null;
+  /** The request still waiting for an answer, when presents sent it: the list offers "Send a reminder" for it. */
+  rfqId?: string | null;
+  /** The day the price in use stops being valid, when the supplier gave one. */
+  validUntil?: string | null;
+};
 
 export type Standing = {
   /** `approved` is the studio's own yes, shown as "Ready to order". `withClient`: still in front of the client, with no answer yet. */
@@ -42,6 +50,10 @@ export type Standing = {
   cost: string | null;
   clientPrice: string | null; currency: string;
   pricing: { formula: Formula; value: string | null };
+  /** What the supplier price was before a higher one was accepted on a product the client had agreed to. */
+  costWas?: string | null;
+  /** How many were on the line when it was ordered, when the number changed since. */
+  orderedQty?: string | null;
 };
 
 export function stepOf(x: { tracking: Tracking; approved: boolean; client: ClientAnswer | null; withClient: boolean; priced: boolean; hasCost: boolean; asked: boolean }): Step {

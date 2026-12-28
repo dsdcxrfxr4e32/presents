@@ -175,7 +175,7 @@ export function readQuoteForm(form: FormData, items: Array<{ id: string; title: 
     }
     lines.push({ itemId: it.id, price, lead: lead || null, leadDays: lead ? parseLeadTime(lead) : null, finish: finish as Finish, note: note || null });
   }
-  if (!lines.length) return { error: "Add a price for at least one product.", field: items[0] ? `price:${items[0].id}` : undefined };
+  if (!lines.length && !unpriced.length) return { error: "Add a price for at least one product, or a note saying why you cannot supply it.", field: items[0] ? `price:${items[0].id}` : undefined };
   return { data: { currency, reference: reference || null, validUntil: validUntil || null, notes: notes || null, lines, unpriced } };
 }
 
@@ -381,7 +381,13 @@ async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string, onlyLink?: st
     const wins = winner.quoteId === quoteId;
     if (wins) {
       let formula = link.pricingFormulaType as Formula, value = link.pricingFormulaValue, price = link.snapshotClientPrice;
-      const agreed = auto && link.linkStatus === "approved" && price != null;
+      // Founder, 28 Dec 2026 ("Keep approved price, flag the line"): once the client said yes, or the studio marked
+      // it ready, a supplier's new price never moves the client price. A higher one leaves what it was on the line,
+      // which reads "Supplier price up"; raising the client price is the designer's own step.
+      const [flag] = await tx.select({ kind: schema.itemFlags.kind }).from(schema.itemFlags)
+        .where(eq(schema.itemFlags.projectLinkId, link.id)).orderBy(desc(schema.itemFlags.createdAt), desc(schema.itemFlags.id)).limit(1);
+      const agreed = (link.linkStatus === "approved" || flag?.kind === "client_yes") && price != null;
+      const was = agreed && link.snapshotTradePrice != null && Number(winner.price) > Number(link.snapshotTradePrice) ? (link.supplierPriceWas ?? link.snapshotTradePrice) : agreed ? link.supplierPriceWas : null;
       if (!agreed && !link.isCustomPrice) {
         // With no price for the client yet, the studio's usual percentage starts it, as when a price is typed in the list.
         if (price == null && value == null && p.markup != null) { formula = "trade_plus_pct"; value = String(Number(p.markup)); }
@@ -393,6 +399,8 @@ async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string, onlyLink?: st
         activeQuoteLineId: winner.id, snapshotTradePrice: winner.price, currency: winner.currency, finishStatus: winner.finish,
         finishNotes: winner.finishNotes, leadTimeDays: winner.leadDays, leadTimeText: winner.leadText, snapshotClientPrice: price,
         pricingFormulaType: formula, pricingFormulaValue: value, checkFields: checks, quoteNotNeeded: false, updatedAt: now,
+        // Founder, 28 Dec 2026 ("Supplier follows the accepted price"): the line is now this supplier's. The product in the library keeps its own.
+        snapshotSupplierId: quote.supplierId, supplierPriceWas: was, quoteUnavailable: false, quoteUnavailableNote: null,
       }).where(eq(L.id, link.id));
       await onQuoteInUse(tx, by.kind === "user" ? by : { firmId: by.firmId, userId: quote.createdBy, label, kind: "supplier" }, quote.projectId, link.id, {
         quoteLineId: winner.id, quoteId, quoteNumber: quote.number, supplierId: quote.supplierId, supplierName: quote.supplier,

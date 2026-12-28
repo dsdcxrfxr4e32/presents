@@ -38,7 +38,6 @@ export default async function NewRfqPage({ params, searchParams }: { params: Pro
   const { p, links, suppliers, asked } = data;
   const back = `/app/projects/${p.id}/quotes`;
   const blocked = !perms.rfq.canCreate ? "You don't have permission to request quotes. Ask your studio admin."
-    : p.status === "upcoming" ? "Quote requests open once the project is active. Change its status on the Overview tab."
     : p.status === "completed" ? "This project is completed, so it can't send quote requests." : null;
 
   return (

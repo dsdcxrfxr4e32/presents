@@ -11,6 +11,7 @@ import { LibraryPanel } from "./library-panel";
 import { ActionBar, ShowDialog } from "./action-bar";
 import { acceptQuote, approve, editRow, recordAnswer, setOrderStatus, type RowField, type SelectResult } from "./select-actions";
 import type { Tracking } from "@/lib/tracking-labels";
+import { remindSupplier } from "../quotes/actions";
 import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { addNamed, copyTile, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, takeHeldArea, takeHeldDrop, type Dropped } from "./drops";
@@ -409,7 +410,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     const gone = new Set(r.gone ?? []);
     setItems((its) => its.filter((it) => !gone.has(it.linkId)).map((it) => {
       const st = r.standing[it.linkId];
-      return st ? { ...it, standing: st, clientPrice: st.clientPrice } : it;
+      const sup = r.supplierFor?.linkIds.includes(it.linkId) ? { supplierName: r.supplierFor.name } : {};
+      return st ? { ...it, standing: st, clientPrice: st.clientPrice, ...sup } : it;
     }));
     if (gone.size) {
       setPlacements((ps) => ps.filter((p) => !gone.has(p.linkId)));
@@ -445,8 +447,20 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     try {
       const r = await acceptQuote({ projectId: project.id, quoteId, linkId, reject });
       if (!r.ok) { toast(r.error); return; }
-      setItems((its) => its.map((it) => { const st = r.standing[it.linkId]; return st ? { ...it, standing: st, clientPrice: st.clientPrice } : it; }));
+      // An accepted price makes its supplier the line's supplier (founder, 28 Dec 2026).
+      setItems((its) => its.map((it) => { const st = r.standing[it.linkId]; return st ? { ...it, standing: st, clientPrice: st.clientPrice, ...(!reject && st.supplier && st.supplier.price === st.cost ? { supplierName: st.supplier.name } : {}) } : it; }));
       toast(reject ? (linkId ? "Rejected. The product keeps its price." : "Offer rejected. Nothing changed on the products.") : linkId ? "Accepted. The price is on the product." : "Quotation accepted. Its prices are on the products.");
+    } catch { toast(OFFLINE); }
+  }, [project.id, toast]);
+
+  /** A reminder to a supplier who has not answered (founder, 28 Dec 2026): by email when there is an address, otherwise as words to paste. */
+  const onRemind = useCallback(async (rfqId: string) => {
+    try {
+      const r = await remindSupplier(project.id, rfqId);
+      if (!r.ok) { toast(r.error); return; }
+      if (r.emailed) { toast(`Reminder sent to ${r.supplier}.`); return; }
+      try { await navigator.clipboard.writeText(r.text); toast(`${r.supplier} has no email here, so the reminder is copied. Paste it into your own email or message.`); }
+      catch { toast(`The reminder for ${r.supplier} could not be copied. Open the request under Quotations to send it yourself.`); }
     } catch { toast(OFFLINE); }
   }, [project.id, toast]);
 
@@ -994,11 +1008,11 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
           seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           onEdit={can.editRow ? onRowEdit : null} onAcceptQuote={can.acceptQuote ? onAcceptQuote : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers}
           onSeen={can.editRow ? onSeen : null} onPickSheet={can.addProduct ? onPickSheet : null}
-          onReady={can.approve && can.unapprove ? onReady : null} onOrderStatus={can.order ? onOrderStatus : null} onShow={can.show ? setShowOne : null} />}
+          onReady={can.approve && can.unapprove ? onReady : null} onOrderStatus={can.order ? onOrderStatus : null} onShow={can.show ? setShowOne : null} onRemind={can.askPrices ? onRemind : null} />}
         {showOne && items.some((it) => it.linkId === showOne) && <ShowDialog projectId={project.id} chosen={items.filter((it) => it.linkId === showOne)} suggested={unnamed ? "" : name} onClose={() => setShowOne(null)}
           onMade={(r) => onActed({ ok: true, standing: r.standing, done: r.shown })} onFull={() => router.push(`/app/projects/${project.id}/presentations/new?links=${showOne}`)} />}
         {sheet && can.addProduct && <ImportDialog projectId={project.id} file={sheet} can={{ seeCost: can.seeCost }} onClose={() => setSheet(null)} onDone={() => void onSheetIn()} />}
-        {choosing && <ActionBar projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} onAside={onAsideMany} toast={toast} />}
+        {choosing && <ActionBar projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} onAside={onAsideMany} toast={toast} suppliers={suppliers} />}
         {library && can.addProduct && (
           <LibraryPanel projectId={project.id} added={fromLibrary} onClose={() => setLibrary(false)}
             onAdd={(cardId) => void takeIn({ files: [], urls: [], cardId }, null)} />

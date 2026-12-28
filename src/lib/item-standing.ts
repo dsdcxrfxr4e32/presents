@@ -34,17 +34,18 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     currency: L.currency, leadText: L.leadTimeText, leadDays: L.leadTimeDays, activeLine: L.activeQuoteLineId,
     formula: L.pricingFormulaType, formulaValue: L.pricingFormulaValue, askedAt: L.clientAskedAt,
     quoteAskedOn: L.quoteAskedOn, quoteReceivedOn: L.quoteReceivedOn, quoteNotNeeded: L.quoteNotNeeded,
+    unavailable: L.quoteUnavailable, why: L.quoteUnavailableNote, costWas: L.supplierPriceWas, orderedQty: L.quantityWhenOrdered,
   }).from(L).where(and(eq(L.projectId, projectId), inArray(L.id, linkIds)));
 
   // Confirmed prices from suppliers, newest first. The one in use is the product's active quote line.
   const prices = await tx.select({
     lineId: ql.id, linkId: ql.projectLinkId, price: ql.unitTradePrice, currency: ql.currency, leadText: ql.leadTimeText, leadDays: ql.leadTimeDays,
-    supplierId: q.supplierId, supplier: sup.name,
+    supplierId: q.supplierId, supplier: sup.name, validUntil: q.validUntil,
   }).from(ql).innerJoin(q, eq(q.id, ql.quoteId)).innerJoin(sup, eq(sup.id, q.supplierId))
     .where(and(eq(q.projectId, projectId), or(eq(q.status, "confirmed"), isNotNull(ql.acceptedAt)), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.quoteDate), desc(ql.createdAt));
 
   const R = schema.rfqs, ri = schema.rfqItems;
-  const asked = await tx.select({ linkId: ri.projectLinkId, at: R.sentAt }).from(ri).innerJoin(R, eq(R.id, ri.rfqId))
+  const asked = await tx.select({ linkId: ri.projectLinkId, at: R.sentAt, rfqId: R.id, status: R.status }).from(ri).innerJoin(R, eq(R.id, ri.rfqId))
     .where(and(eq(R.projectId, projectId), inArray(R.status, ["sent", "replied"]), inArray(ri.projectLinkId, linkIds)));
 
   // Every quote that came in through presents, also one still being checked: the day it arrived is what counts here.
@@ -85,6 +86,10 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
       const day = newest.at.toISOString().slice(0, 10);
       if ((!quote.askedOn || quote.askedOn <= day) && (!l.quoteReceivedOn || l.quoteReceivedOn <= day)) { quote.state = "rejected"; quote.receivedOn = day; quote.appReceived = true; }
     }
+    if (l.unavailable && quote.state !== "unneeded") { quote.state = "unavailable"; quote.why = l.why; }
+    // The request that still waits, newest first: the one a reminder goes to.
+    if (quote.state === "asked") quote.rfqId = asked.filter((a) => a.linkId === l.id && a.status === "sent" && a.at).sort((a, b) => b.at!.getTime() - a.at!.getTime())[0]?.rfqId ?? null;
+    quote.validUntil = (mine.find((p) => p.lineId === l.activeLine)?.validUntil as string | null | undefined) ?? null;
     const withClient = (lastShown !== undefined && (!flag || lastShown > flag.at.getTime())) || (l.askedAt != null && (!flag || l.askedAt.getTime() > flag.at.getTime()));
     const step = stepOf({
       tracking: l.tracking as Tracking, approved: l.status === "approved", client: client?.answer ?? null,
@@ -100,6 +105,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
       cost: opts.seeCost ? (inUse?.price ?? l.tradePrice) : null,
       clientPrice: l.clientPrice, currency: l.currency,
       pricing: { formula: l.formula, value: l.formulaValue },
+      costWas: opts.seeCost ? l.costWas : null, orderedQty: l.orderedQty,
     });
   }
   return out;

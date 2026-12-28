@@ -166,9 +166,6 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
               </div>
               {canRequest && <Link href={`/app/projects/${p.id}/quotes/new`} className="btn-primary">Request quotes</Link>}
             </div>
-            {p.status === "upcoming" && perms.rfq.canCreate && (
-              <p className="px-5 pt-4 text-xs text-ink-muted">Quote requests open once the project is active. Change its status on the Overview tab.</p>
-            )}
             {rfqs.length === 0 ? (
               <p className="p-5 text-sm text-ink-secondary">No quote requests yet.{canRequest ? " Choose products from this project and each supplier gets a request with only their products." : ""}</p>
             ) : (

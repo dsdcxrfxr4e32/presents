@@ -39,6 +39,24 @@ async function itemOf(tx: Parameters<Parameters<typeof withTenantContext>[1]>[0]
   return item ?? null;
 }
 
+type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
+/**
+ * Founder, 28 Dec 2026 ("One notice per client link"): a client who answers fifty products rings the bell once. The
+ * one notice says where the answers stand and what the newest one was, and is brought up to date with each answer.
+ */
+async function tell(tx: Tx, p: SharedPresentation, eventKey: string, last: string, sent = false) {
+  const t = schema.presentationItems;
+  const tally = await tx.select({ decision: t.clientDecision, remark: t.clientRemark, n: count() }).from(t).where(eq(t.presentationId, p.id)).groupBy(t.clientDecision, t.clientRemark);
+  const n = (k: string) => tally.filter((x) => (x.decision === "pending" ? (x.remark ? "changes" : "pending") : x.decision) === k).reduce((a, x) => a + x.n, 0);
+  const [{ notes }] = await tx.select({ notes: count() }).from(schema.cardClientComments).where(eq(schema.cardClientComments.presentationId, p.id));
+  const parts = [`${n("approved")} yes`, `${n("rejected")} no`, n("changes") ? `${n("changes")} unsure` : null, notes ? `${notes} ${notes === 1 ? "note" : "notes"}` : null, `${n("pending")} without an answer`];
+  await notifyTeam(tx, {
+    firmId: p.firmId, projectId: p.projectId, createdBy: p.createdBy, eventKey, actionUrl: answerUrl(p), oneFor: "presentation.",
+    title: sent ? `Client sent their answers for ${p.description}` : `Client is answering ${p.description}`,
+    body: `${parts.filter(Boolean).join(", ")}. ${last}`.slice(0, 400),
+  });
+}
+
 /** A client clicks a few times a minute; hundreds of changes in ten minutes is a script, not a person. */
 async function tooBusy(tx: Parameters<Parameters<typeof withTenantContext>[1]>[0], p: SharedPresentation) {
   const l = schema.cardActivityLogs;
@@ -91,14 +109,10 @@ export async function decide(input: z.input<typeof DecideInput>): Promise<Client
         actorType: "client", actorUserId: null, actorLabel: "Client",
         metadata: !answer ? { presentation: p.title, clientCleared: true } : remark ? { presentation: p.title, clientRemark: remark } : { presentation: p.title, flag: true },
       });
-      await notifyTeam(tx, {
-        firmId: p.firmId, projectId: p.projectId, createdBy: p.createdBy, body: p.title, actionUrl: answerUrl(p),
-        eventKey: next === "approved" ? "presentation.item_approved" : next === "rejected" ? "presentation.item_rejected" : remark ? "presentation.client_commented" : "presentation.item_cleared",
-        title: answer === "yes" ? `Client said yes to ${item.title}` : answer === "no" ? `Client said no to ${item.title}`
-          : answer === "price" ? `Client likes ${item.title} but is unsure about the price`
-          : answer === "cheaper" ? `Client asks for something similar to ${item.title}, but cheaper`
-          : `Client took back their answer on ${item.title}`,
-      });
+      await tell(tx, p,
+        next === "approved" ? "presentation.item_approved" : next === "rejected" ? "presentation.item_rejected" : remark ? "presentation.client_commented" : "presentation.item_cleared",
+        answer === "yes" ? `Newest: yes to ${item.title}.` : answer === "no" ? `Newest: no to ${item.title}.`
+          : answer ? `Newest: unsure about ${item.title}.` : `Newest: took back the answer on ${item.title}.`);
       return { ok: true };
     });
   } catch (e) {
@@ -107,7 +121,11 @@ export async function decide(input: z.input<typeof DecideInput>): Promise<Client
   }
 }
 
-const NoteInput = z.object({ token: z.string(), itemId: z.string().uuid(), body: z.string().trim().min(1).max(2000), author: z.string().trim().max(80) });
+const NoteInput = z.object({
+  token: z.string(), itemId: z.string().uuid(), body: z.string().trim().min(1).max(2000), author: z.string().trim().max(80),
+  /** The note being typed: saving again writes over it instead of adding another (founder, 28 Dec 2026: "Save the note as they type"). */
+  noteId: z.string().uuid().optional(),
+});
 
 /** A client note goes on the product card for the whole studio to see (OD-14), tied to this presentation. */
 export async function addNote(input: z.input<typeof NoteInput>): Promise<{ ok: true; comment: ClientComment } | ClientFail> {
@@ -121,16 +139,20 @@ export async function addNote(input: z.input<typeof NoteInput>): Promise<{ ok: t
       const item = await itemOf(tx, p, d.data.itemId);
       if (!item) return GONE;
       const c = schema.cardClientComments;
+      if (d.data.noteId) {
+        // Only a note of this link and this piece, written in the last day, is typed over.
+        const [mine] = await tx.update(c).set({ body: d.data.body, clientAuthorLabel: author })
+          .where(and(eq(c.id, d.data.noteId), eq(c.presentationId, p.id), eq(c.presentationItemId, item.id), gt(c.createdAt, new Date(Date.now() - 86_400_000))))
+          .returning({ id: c.id, createdAt: c.createdAt });
+        if (mine) return { ok: true, comment: { id: mine.id, itemId: item.id, author, body: d.data.body, createdAt: mine.createdAt.toISOString() } } as const;
+      }
       const [{ n }] = await tx.select({ n: count() }).from(c).where(eq(c.presentationId, p.id));
       if (n >= NOTE_LIMIT) return { ok: false, error: "This presentation can't take more notes. Please contact the studio directly." } as const;
       const [row] = await tx.insert(c).values({
         firmId: p.firmId, productCardId: item.cardId, projectId: p.projectId, presentationId: p.id, presentationItemId: item.id,
         clientAuthorLabel: author, body: d.data.body,
       }).returning({ id: c.id, createdAt: c.createdAt });
-      await notifyTeam(tx, {
-        firmId: p.firmId, projectId: p.projectId, createdBy: p.createdBy, eventKey: "presentation.client_commented", actionUrl: answerUrl(p),
-        title: `${author} left a note on ${item.title}`, body: d.data.body.slice(0, 280),
-      });
+      await tell(tx, p, "presentation.client_commented", `Newest: a note on ${item.title}, "${d.data.body.slice(0, 160)}".`);
       return { ok: true, comment: { id: row.id, itemId: item.id, author, body: d.data.body, createdAt: row.createdAt.toISOString() } } as const;
     });
   } catch (e) {
@@ -149,15 +171,7 @@ export async function sendChoices(input: { token: string }): Promise<ClientResul
       const done = await tx.update(t).set({ submittedAt: new Date(), isLockedBySubmission: true })
         .where(and(eq(t.id, p.id), isNull(t.submittedAt), eq(t.isLinkActive, true))).returning({ id: t.id });
       if (!done.length) return CLOSED;
-      const tally = await tx.select({ decision: schema.presentationItems.clientDecision, remark: schema.presentationItems.clientRemark, n: count() }).from(schema.presentationItems)
-        .where(eq(schema.presentationItems.presentationId, p.id)).groupBy(schema.presentationItems.clientDecision, schema.presentationItems.clientRemark);
-      const n = (k: string) => tally.filter((x) => (x.decision === "pending" ? x.remark ?? "pending" : x.decision) === k).reduce((a, x) => a + x.n, 0);
-      const parts = [`${n("approved")} yes`, n("price") ? `${n("price")} unsure about the price` : null, n("cheaper") ? `${n("cheaper")} to find cheaper` : null, `${n("rejected")} no`, `${n("pending")} without an answer`];
-      await notifyTeam(tx, {
-        firmId: p.firmId, projectId: p.projectId, createdBy: p.createdBy, eventKey: "presentation.submitted", actionUrl: answerUrl(p),
-        title: `Client sent their choices for ${p.description}`,
-        body: parts.filter(Boolean).join(", "),
-      });
+      await tell(tx, p, "presentation.submitted", "The link is now closed.", true);
       return { ok: true };
     });
   } catch (e) {

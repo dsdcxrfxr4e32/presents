@@ -39,6 +39,12 @@ export async function notifyTeam(tx: Tx, a: {
   module?: NotifyModule;
   /** The team member whose change this is. They know already, so they are left out. */
   actorId?: string;
+  /**
+   * Founder, 28 Dec 2026 ("One notice per client link"): while a person has an unread notice of this kind for the
+   * same place, that notice is brought up to date instead of a new one being added. Give the start of the event key
+   * the notices share, such as "presentation.".
+   */
+  oneFor?: string;
 }) {
   const [rule] = await tx.select({ inApp: schema.notificationRules.notifyInApp, email: schema.notificationRules.notifyEmail })
     .from(schema.notificationRules)
@@ -48,13 +54,26 @@ export async function notifyTeam(tx: Tx, a: {
   if (!inApp && !email) return;
   const team = await tx.select({ id: schema.projectTeamMembers.userId }).from(schema.projectTeamMembers)
     .where(eq(schema.projectTeamMembers.projectId, a.projectId));
-  const ids = [...new Set([...team.map((m) => m.id), a.createdBy])].filter((id) => id !== a.actorId);
+  // Founder, 28 Dec 2026 ("The owner hears everything"): the studio's admins hear about every project, on its team or not.
+  const admins = await tx.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.role, "admin"), eq(schema.users.status, "active")));
+  const ids = [...new Set([...team.map((m) => m.id), a.createdBy, ...admins.map((u) => u.id)])].filter((id) => id !== a.actorId);
   if (!ids.length) return;
   const people = await tx.select({ id: schema.users.id }).from(schema.users)
     .where(and(inArray(schema.users.id, ids), eq(schema.users.status, "active")));
   if (!people.length) return;
+  let fresh = people;
+  if (a.oneFor && inApp) {
+    const n = schema.notifications;
+    const open = await tx.select({ id: n.id, who: n.recipientUserId }).from(n)
+      .where(and(inArray(n.recipientUserId, people.map((u) => u.id)), eq(n.actionUrl, a.actionUrl), isNull(n.readAt), sql`${n.eventKey} like ${a.oneFor + "%"}`));
+    if (open.length) {
+      await tx.update(n).set({ eventKey: a.eventKey, title: a.title, body: a.body, createdAt: new Date() }).where(inArray(n.id, open.map((x) => x.id)));
+      fresh = people.filter((u) => !open.some((x) => x.who === u.id));
+    }
+  }
+  if (!fresh.length) return;
   // An email-only event is stored as already read, so it never waits in the app.
-  const rows = await tx.insert(schema.notifications).values(people.map((u) => ({
+  const rows = await tx.insert(schema.notifications).values(fresh.map((u) => ({
     firmId: a.firmId, recipientUserId: u.id, projectId: a.projectId, eventKey: a.eventKey, title: a.title, body: a.body,
     actionUrl: a.actionUrl, readAt: inApp ? null : new Date(),
   }))).returning({ id: schema.notifications.id });

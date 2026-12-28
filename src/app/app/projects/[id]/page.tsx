@@ -33,7 +33,7 @@ const OK: Record<string, string> = {
   product: "Product added to the project.",
 };
 const LOCK_NOTE = {
-  upcoming: "Upcoming: you can collect products, set up areas, add documents and start a draft final list. Quotes, RFQs, a final list and tracking unlock once the client signs and you make the project active.",
+  upcoming: null,
   active: null,
   completed: "Completed: this project is a read-only archive. Client links that are still live keep working. Reopen it for a new phase of the same work, or start a new linked project.",
 } as const;
@@ -93,7 +93,7 @@ export default async function ProjectPage({ params, searchParams }: {
   return (
     <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
-        <Link href={`/app?tab=${p.status}`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Projects</Link>
+        <Link href={`/app?tab=${p.status === "completed" ? "completed" : "active"}`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Projects</Link>
         <div className="mt-2 flex items-start gap-4">
           <div className="flex-1 min-w-0">
             <p className="font-mono text-xs text-ink-muted mb-1.5">{p.projectCode}</p>
@@ -106,8 +106,8 @@ export default async function ProjectPage({ params, searchParams }: {
           {NEXT_STATUS[p.status].map((to) => (
             <form key={to} action={changeStatus}>
               <input type="hidden" name="projectId" value={p.id} /><input type="hidden" name="to" value={to} />
-              <button className={to === "active" && p.status === "upcoming" ? "btn-primary" : "btn-quiet border border-hairline"}>
-                {TRANSITION_LABEL[`${p.status}>${to}`]}
+              <button className="btn-quiet border border-hairline">
+                {TRANSITION_LABEL[`${p.status === "upcoming" ? "active" : p.status}>${to}`]}
               </button>
             </form>
           ))}

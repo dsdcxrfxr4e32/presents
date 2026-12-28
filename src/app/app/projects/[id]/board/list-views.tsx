@@ -167,10 +167,12 @@ function PickMenu({ label, name, options, current, onPick, onClose, foot }: {
  * How many the project needs, in a small window (founder, 24 Dec 2026): − and +, or a number typed over. Done, Enter
  * and a click elsewhere keep the number; Escape leaves it as it was. It is saved once, when the window closes.
  */
-function QtyPop({ title, value, onSave, onClose }: { title: string; value: number; onSave: (v: string) => void; onClose: () => void }) {
+function QtyPop({ title, value, ordered = false, onSave, onClose }: { title: string; value: number; ordered?: boolean; onSave: (v: string) => void; onClose: () => void }) {
   const [text, setText] = useState(String(value));
+  // Founder, 28 Dec 2026 ("Ask once, then note it"): a number changed after the order is asked about once.
+  const [ask, setAsk] = useState(false);
   const n = Number(text.trim().replace(",", ".")), ok = text.trim() !== "" && Number.isFinite(n) && n > 0;
-  const keep = () => { onClose(); if (ok && n !== value) onSave(text.trim()); };
+  const keep = () => { if (ok && n !== value && ordered && !ask) { setAsk(true); return; } onClose(); if (ok && n !== value) onSave(text.trim()); };
   const { box, style } = useAtCell(keep, onClose);
   // Focused once it stands in its place; a hidden window can't take the cursor.
   const placed = !("visibility" in style);
@@ -181,16 +183,42 @@ function QtyPop({ title, value, onSave, onClose }: { title: string; value: numbe
     <div ref={box} role="dialog" aria-label={`Quantity of ${title}`} data-qty-pop style={style} className="fixed z-50 w-[248px] rounded-[18px] border border-hairline bg-surface shadow-lift p-4 text-left whitespace-normal">
       <p className="text-[12px] text-ink-muted">Quantity</p>
       <p className="font-name text-[17px] leading-tight line-clamp-2">{title}</p>
-      <form onSubmit={(e) => { e.preventDefault(); if (ok) keep(); }}>
+      {ask ? (
+        <div data-qty-ask>
+          <p className="mt-3 text-[15px] leading-snug">{value} {value === 1 ? "is" : "are"} ordered. Change to {n}?</p>
+          <p className="mt-1 text-[13px] text-ink-secondary">The order itself does not change. The line will say it was {value} when ordered.</p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" data-qty-yes className="btn-primary flex-1 justify-center whitespace-nowrap" onClick={() => { onClose(); onSave(text.trim()); }}>Yes, change</button>
+            <button type="button" data-qty-no className="btn-quiet border border-hairline flex-1 justify-center whitespace-nowrap" onClick={onClose}>Keep {value}</button>
+          </div>
+        </div>
+      ) : <form onSubmit={(e) => { e.preventDefault(); if (ok) keep(); }}>
         <div className="mt-3 flex items-center gap-2">
           <button type="button" data-qty-less aria-label="One fewer" disabled={!ok || n <= 1} onClick={() => step(-1)} className={round}>−</button>
           <input value={text} onChange={(e) => setText(e.target.value)} inputMode="decimal" aria-label="Quantity" aria-invalid={!ok} className="input h-11 min-w-0 flex-1 num text-center text-[20px]" />
           <button type="button" data-qty-more aria-label="One more" onClick={() => step(1)} className={round}>+</button>
         </div>
         <button type="submit" disabled={!ok} className="btn-primary mt-3 w-full justify-center">Done</button>
-      </form>
+      </form>}
     </div>
   );
+}
+
+/**
+ * What the line must not let her miss (founder, 28 Dec 2026), said in the notes column and its window: the supplier
+ * cannot supply it, the supplier price rose after the client's yes, the price's last valid day, a number changed
+ * after the order. Each is information; she decides what follows.
+ */
+function lineFacts(it: Item): { key: string; head: string; text: string; red: boolean }[] {
+  const st = it.standing, q = st?.quote, out: { key: string; head: string; text: string; red: boolean }[] = [];
+  if (q?.state === "unavailable") out.push({ key: "gone", head: "Supplier:", text: q.why ? `\u201C${q.why}\u201D` : "not available", red: true });
+  if (st?.costWas && st.cost && Number(st.cost) > Number(st.costWas)) out.push({ key: "up", head: "Supplier price up:", text: `${formatMoney(st.costWas, st.currency)} to ${formatMoney(st.cost, st.currency)}`, red: true });
+  if (q?.validUntil && (st?.tracking ?? "not_ordered") === "not_ordered") {
+    const left = Math.ceil((Date.parse(q.validUntil) - Date.now()) / 86_400_000);
+    out.push(left < 0 ? { key: "valid", head: "Price was valid until", text: day(q.validUntil), red: true } : { key: "valid", head: "Price valid until", text: day(q.validUntil), red: left <= 7 });
+  }
+  if (st?.orderedQty && Number(st.orderedQty) !== Number(it.quantity ?? 1)) out.push({ key: "qty", head: "Quantity:", text: `was ${Number(st.orderedQty)} when ordered`, red: false });
+  return out;
 }
 
 /** What the client said on an older link beside a yes or a no. */
@@ -211,6 +239,7 @@ function NotesCell({ item: it, open, onOpen, onClose, onTab, onSave, onQuoteDay 
   const remark = client?.via === "link" ? REMARK[client.answer] : undefined;
   const at = client?.at ?? said?.at;
   const quote = k === "received" ? `${day(q!.receivedOn!)}${q!.askedOn ? `, asked ${day(q!.askedOn)}` : ""}` : k === "asked" && q?.askedOn ? `asked ${day(q.askedOn)}` : null;
+  const facts = lineFacts(it);
   const save = (text: string) => { const next = text.trim(); if (!onSave || next === (it.notes ?? "").trim()) return; setSaving(next); void onSave(next).finally(() => setSaving(null)); };
   const parts = [
     mine && <span key="mine" className="min-w-[120px] shrink-[3] truncate" data-note-mine>{mine}</span>,
@@ -218,8 +247,10 @@ function NotesCell({ item: it, open, onOpen, onClose, onTab, onSave, onQuoteDay 
       ? <><b className="font-semibold">Client, {day(at)}:</b> {remark}{remark && said ? ". " : ""}{said && <span data-client-note>&ldquo;{said.body}&rdquo;</span>}</>
       : <><b className="font-semibold">Client:</b> {day(at)}</>}</span>,
     quote && <span key="quote" className="shrink-0 whitespace-nowrap" data-quote-when><b className="font-semibold">Quote:</b> {quote}</span>,
+    ...facts.map((f) => <span key={f.key} className={`${f.key === "gone" ? "min-w-[110px] truncate" : "shrink-0 whitespace-nowrap"} num`} style={f.red ? { color: "#93291B" } : undefined} {...{ [`data-note-${f.key}`]: "" }}><b className="font-semibold">{f.head}</b> {f.text}</span>),
   ].filter(Boolean) as React.ReactElement[];
   if (!parts.length && !onSave) return null;
+  void facts;
   return (
     <span className="relative block">
       <button type="button" onClick={onOpen} data-cell="notes" aria-haspopup="dialog" aria-label={`Notes on ${it.title}. Click to read them all${onSave ? " or write" : ""}`}
@@ -263,6 +294,12 @@ function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }
           {said && <p className="mt-1 max-h-[200px] overflow-y-auto whitespace-pre-line">&ldquo;{said.body}&rdquo;{said.more > 0 && <span className="ml-1.5 text-ink-secondary num">and {said.more} more</span>}</p>}
         </div>
       )}
+      {lineFacts(it).map((f) => (
+        <div key={f.key} className="mt-3 border-t border-hairline pt-3 first:mt-0 first:border-0 first:pt-0 num" data-pop-fact={f.key}>
+          <p style={f.red ? { color: "#93291B" } : undefined}><b className="font-semibold">{f.head}</b> {f.text}</p>
+          {f.key === "up" && <p className="mt-1 text-[13px] text-ink-secondary">The client price stays as the client agreed it. Type a new one in the Client price column when you have told them.</p>}
+        </div>
+      ))}
       {(k === "received" || k === "asked") && (q?.receivedOn || q?.askedOn) && (
         <div className="mt-3 border-t border-hairline pt-3 first:mt-0 first:border-0 first:pt-0 num" data-pop-quote>
           <p className={head}>Supplier quote</p>
@@ -516,22 +553,27 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
  * list's own shape, "Review €299.00"; a click opens a small window with what the supplier said, the quotation
  * itself and Accept. The price counts only once a person accepts.
  */
-function WaitingQuote({ w, onAccept, href, linkId }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string, reject?: boolean) => Promise<void>) | null; href: string; linkId: string }) {
+function WaitingQuote({ w, onAccept, href, linkId, now, ordered }: { now?: string | null; ordered?: boolean; w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string, reject?: boolean) => Promise<void>) | null; href: string; linkId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="relative flex justify-end" data-quote-waits>
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} title={`Review the quote from ${w.supplier}`}
         className="pill pill-waiting pill-press whitespace-nowrap">Review{w.price ? ` ${formatMoney(w.price, w.currency)}` : ""}</button>
-      {open && <WaitingPop w={w} onAccept={onAccept} href={href} linkId={linkId} onClose={() => setOpen(false)} />}
+      {open && <WaitingPop w={w} now={now} ordered={ordered} onAccept={onAccept} href={href} linkId={linkId} onClose={() => setOpen(false)} />}
     </span>
   );
 }
-function WaitingPop({ w, onAccept, href, linkId, onClose }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string, reject?: boolean) => Promise<void>) | null; href: string; linkId: string; onClose: () => void }) {
+function WaitingPop({ w, onAccept, href, linkId, onClose, now, ordered }: { now?: string | null; ordered?: boolean; w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string, reject?: boolean) => Promise<void>) | null; href: string; linkId: string; onClose: () => void }) {
   const { box, style } = useAtCell(onClose, onClose);
   const [busy, setBusy] = useState(false);
   const line = "flex items-baseline justify-between gap-4 py-1";
   const [sure, setSure] = useState(false);
   const go = (only?: string, reject?: boolean) => { if (!onAccept) return; setBusy(true); void onAccept(w.quoteId, only, reject).finally(() => { setBusy(false); onClose(); }); };
+  // Founder, 28 Dec 2026 ("Supplier follows the accepted price"): accepting another supplier's price makes them the
+  // line's supplier. The window says so, and asks once when the product is already ordered from somebody else.
+  const other = !!now && now !== w.supplier;
+  const [swap, setSwap] = useState(false);
+  const accept = (only?: string) => { if (other && ordered && !swap) { setSwap(true); return; } go(only); };
   const no = "btn-quiet border border-hairline justify-center whitespace-nowrap";
   const red = { color: "#93291B" };
   return (
@@ -542,9 +584,11 @@ function WaitingPop({ w, onAccept, href, linkId, onClose }: { w: NonNullable<Sta
         <div className={line}><dt className="text-ink-muted">Lead time</dt><dd className="font-semibold">{w.lead ?? "Not said"}</dd></div>
         <div className={line}><dt className="text-ink-muted">Availability</dt><dd className="font-semibold">{FINISH[w.finish as keyof typeof FINISH]?.label ?? "Not said"}</dd></div>
       </dl>
+      {onAccept && other && <p className="mt-2 text-[13px] leading-snug text-ink-secondary" data-supplier-follows style={swap ? { color: "#93291B" } : undefined}>
+        {swap ? `This product is already ordered from ${now}. Accept again to make ${w.supplier} its supplier.` : `Accepting makes ${w.supplier} the supplier of this line, in place of ${now}.`}</p>}
       {onAccept && <div className="mt-3 flex gap-2">
-        <button type="button" disabled={busy} data-accept-one className="btn-primary flex-1 justify-center whitespace-nowrap" onClick={() => go(w.products > 1 ? linkId : undefined)}>{busy ? "Accepting…" : w.products > 1 ? "Accept this product" : "Accept"}</button>
-        {w.products > 1 && <button type="button" disabled={busy} data-accept-quote className="btn-quiet border border-hairline justify-center whitespace-nowrap" onClick={() => go()}>Accept all {w.products}</button>}
+        <button type="button" disabled={busy} data-accept-one className="btn-primary flex-1 justify-center whitespace-nowrap" onClick={() => accept(w.products > 1 ? linkId : undefined)}>{busy ? "Accepting…" : w.products > 1 ? "Accept this product" : "Accept"}</button>
+        {w.products > 1 && <button type="button" disabled={busy} data-accept-quote className="btn-quiet border border-hairline justify-center whitespace-nowrap" onClick={() => accept()}>Accept all {w.products}</button>}
       </div>}
       {onAccept && <div className="mt-2 flex gap-2">
         <button type="button" disabled={busy} data-reject-one style={red} className={`${no} flex-1`} onClick={() => go(w.products > 1 ? linkId : undefined, true)}>{w.products > 1 ? "Reject this product" : "Reject"}</button>
@@ -555,7 +599,9 @@ function WaitingPop({ w, onAccept, href, linkId, onClose }: { w: NonNullable<Sta
   );
 }
 
-export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, seeCost, selected, onToggle, onChooseMany, onEdit, onAcceptQuote, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet, onReady, onOrderStatus, onShow }: {
+export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, seeCost, selected, onToggle, onChooseMany, onEdit, onAcceptQuote, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet, onReady, onOrderStatus, onShow, onRemind }: {
+  /** Reminds the supplier of a request that still waits (founder, 28 Dec 2026). */
+  onRemind?: ((rfqId: string) => void) | null;
   zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string;
   /** How many products wait on the canvas in no area; they are not part of this list. */
   waiting?: number;
@@ -848,7 +894,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         ? <span className="relative block min-w-0 flex-1">
             <button type="button" onClick={() => cell(it, "quantity").onStart()} data-cell="quantity" aria-haspopup="dialog" aria-label={`Quantity: ${qty}. Click to change`}
               className={`block w-[calc(100%+16px)] min-h-[32px] rounded-[8px] px-2 -mx-2 py-1 border hover:border-hairline hover:bg-surface focus-visible:border-strong ${cell(it, "quantity").active ? "border-strong bg-surface" : "border-transparent"} ${side === "right" ? "text-right" : "text-left"}`}>{qty}</button>
-            {cell(it, "quantity").active && <QtyPop title={it.title} value={qty} onClose={() => setEditing(null)} onSave={(v) => void onEdit(it.linkId, "quantity", v)} />}
+            {cell(it, "quantity").active && <QtyPop title={it.title} value={qty} ordered={orderKey(it) !== "not_ordered"} onClose={() => setEditing(null)} onSave={(v) => void onEdit(it.linkId, "quantity", v)} />}
           </span>
         : <span className="block flex-1 py-1">{qty}</span>}</span>,
       supplier: it.supplierName && !(onEdit && cell(it, "supplier").active) ? (
@@ -876,11 +922,12 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
               )}
               {onEdit && quoteFor === it.linkId && <PickMenu label={`The supplier's quote for ${it.title}`} name="quote-set" current={k}
                 options={(Object.entries(QUOTE_STATUS) as [string, string][]).filter(([v]) => v !== "rejected" && (v !== "none" || !(q?.appAsked || q?.appReceived)))}
-                onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" || v === "unneeded" ? v : `${v}:${todayHere()}`); }} />}
+                foot={k === "asked" && q?.rfqId && onRemind ? { text: "Send a reminder", run: () => { setQuoteFor(null); onRemind(q.rfqId!); } } : undefined}
+                onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" || v === "unneeded" || v === "unavailable" ? v : `${v}:${todayHere()}`); }} />}
             </span>
         );
       })(),
-      cost: it.standing?.waiting ? <WaitingQuote w={it.standing.waiting} linkId={it.linkId} onAccept={onAcceptQuote ?? null} href={`/app/projects/${projectId}/quotes/${it.standing.waiting.quoteId}`} />
+      cost: it.standing?.waiting ? <WaitingQuote w={it.standing.waiting} now={it.supplierName} ordered={orderKey(it) !== "not_ordered"} linkId={it.linkId} onAccept={onAcceptQuote ?? null} href={`/app/projects/${projectId}/quotes/${it.standing.waiting.quoteId}`} />
         : <span className="flex items-center gap-2">{mark("cost", "the supplier price")}<span className="block min-w-0 flex-1">{onEdit
         ? <EditCell {...cell(it, "cost")} label="Supplier price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
         : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}</span></span>,
@@ -1153,7 +1200,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 <Fragment key={zone.id}>
                 <tr className="bg-subtle/60" data-list-area={zone.id} data-zone={zone.id}>
                   <td colSpan={cols} className="px-4 pt-5 pb-3">
-                    <button type="button" className="group/area inline-flex items-baseline gap-3 text-left" aria-expanded={!folded.has(zone.id)} onClick={() => fold(zone.id)} data-area-fold={zone.id}
+                    <button type="button" className="group/area sticky left-4 inline-flex items-baseline gap-3 text-left" aria-expanded={!folded.has(zone.id)} onClick={() => fold(zone.id)} data-area-fold={zone.id}
                       title={folded.has(zone.id) ? "Show these products" : "Fold these away"}>
                       <span aria-hidden className={`self-center h-8 w-8 shrink-0 grid place-items-center rounded-full border border-hairline bg-surface text-ink group-hover/area:border-strong transition-transform ${folded.has(zone.id) ? "-rotate-90" : ""}`}>
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6" /></svg>

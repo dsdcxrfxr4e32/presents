@@ -7,7 +7,7 @@ import { FirstDrop } from "./first-drop";
 
 export const metadata = { title: "Projects · presents.design" };
 
-const TABS: Array<ProjectStatus | "mine"> = ["active", "upcoming", "completed", "mine"];
+const TABS: Array<ProjectStatus | "mine"> = ["active", "completed", "mine"];
 
 export default async function ProjectsHome({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab: rawTab } = await searchParams;
@@ -17,7 +17,7 @@ export default async function ProjectsHome({ searchParams }: { searchParams: Pro
     const counts = await tx.select({ status: schema.projects.status, n: count() }).from(schema.projects).groupBy(schema.projects.status);
     // With no tab asked for, open on the first one that has projects, so a new project is never hidden behind an empty tab.
     const tab = (TABS as string[]).includes(rawTab ?? "") ? (rawTab as (typeof TABS)[number])
-      : (["active", "upcoming", "completed"] as const).find((t) => counts.some((c) => c.status === t && c.n > 0)) ?? "active";
+      : (["active", "completed"] as const).find((t) => counts.some((c) => c.status === t && c.n > 0)) ?? "active";
     const base = tx.select({ p: schema.projects }).from(schema.projects);
     const rows = tab === "mine"
       ? await tx.selectDistinct({ p: schema.projects }).from(schema.projects)
