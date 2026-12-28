@@ -3,7 +3,7 @@ import { IconBack } from "@/components/icons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { alias } from "drizzle-orm/pg-core";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
 import { Notice } from "@/components/auth-card";
@@ -55,15 +55,23 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     const l = schema.quoteLines, L = schema.projectLinks;
     const lines = await tx.select({
       id: l.id, linkId: l.projectLinkId, price: l.unitTradePrice, currency: l.currency, lead: l.leadTimeText, finish: l.finishStatus, note: l.finishNotes,
-      winning: l.isWinningLine, acceptedAt: l.acceptedAt, rejectedAt: l.rejectedAt, checks: l.aiNeedsCheckFields, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, linkQty: L.quantity,
+      cardId: l.productCardId, winning: l.isWinningLine, acceptedAt: l.acceptedAt, rejectedAt: l.rejectedAt, checks: l.aiNeedsCheckFields, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, linkQty: L.quantity,
     }).from(l).innerJoin(L, eq(L.id, l.projectLinkId)).where(eq(l.quoteId, qid)).orderBy(asc(L.snapshotTitle), asc(l.id));
     const items = quote.rfqId ? await tx.select({ linkId: schema.rfqItems.projectLinkId, title: schema.rfqItems.snapshotTitle, qty: schema.rfqItems.requestedQuantity })
       .from(schema.rfqItems).where(eq(schema.rfqItems.rfqId, quote.rfqId)) : [];
     const [rfq] = quote.rfqId ? await tx.select({ number: schema.rfqs.rfqNumber }).from(schema.rfqs).where(eq(schema.rfqs.id, quote.rfqId)).limit(1) : [];
-    return { quote, lines, items, rfq };
+    // What this supplier asked for the same products before (founder, 28 Dec 2026), newest first, from every project.
+    const cards = [...new Set(lines.map((x) => x.cardId))];
+    const before = cards.length ? await tx.select({ cardId: l.productCardId, price: l.unitTradePrice, currency: l.currency, date: q.quoteDate })
+      .from(l).innerJoin(q, eq(q.id, l.quoteId)).where(and(eq(q.supplierId, quote.supplierId), ne(q.id, qid), inArray(l.productCardId, cards)))
+      .orderBy(desc(q.quoteDate), desc(l.createdAt)) : [];
+    return { quote, lines, items, rfq, before };
   });
   if (!data) notFound();
   const { quote, lines, items } = data;
+  const dayText = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const earlier = (cardId: string) => data.before.filter((b) => b.cardId === cardId);
+  const seeCost = perms.quotes.canView;
   const draft = quote.status === "draft_ai_review";
   const qtyOf = (linkId: string, fallback: string) => items.find((x) => x.linkId === linkId)?.qty ?? fallback;
   const can = draft && perms.quotes.canApprove && quote.projectStatus === "active";
@@ -133,7 +141,12 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                   </div>
                 </td>
                 <td className="px-3 py-3 text-right num">{Number(qtyOf(l.linkId, l.linkQty))}</td>
-                <td className="px-3 py-3 text-right num whitespace-nowrap">{formatMoney(l.price, l.currency)}{flagged(l.id, "price") && <Check />}</td>
+                <td className="px-3 py-3 text-right num whitespace-nowrap">{formatMoney(l.price, l.currency)}{flagged(l.id, "price") && <Check />}
+                  {seeCost && earlier(l.cardId)[0] && (
+                    <span className="block text-xs text-ink-muted font-normal" data-earlier title={earlier(l.cardId).map((b) => `${formatMoney(b.price, b.currency)} on ${dayText(b.date)}`).join("\n")}>
+                      was {formatMoney(earlier(l.cardId)[0].price, earlier(l.cardId)[0].currency)}, {dayText(earlier(l.cardId)[0].date)}
+                    </span>
+                  )}</td>
                 <td className="px-3 py-3 text-right num">{formatMoney(lineTotal(l.price, qtyOf(l.linkId, l.linkQty)), l.currency)}</td>
                 <td className="px-3 py-3 text-ink-secondary">{l.lead ?? "Not given"}{flagged(l.id, "lead") && <Check />}</td>
                 <td className="px-3 py-3 whitespace-nowrap"><span className={FINISH[l.finish].pill}>{FINISH[l.finish].label}</span>{flagged(l.id, "finish") && <Check />}</td>
