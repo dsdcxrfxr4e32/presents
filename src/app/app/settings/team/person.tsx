@@ -44,16 +44,3 @@ export function RevokeButton({ userId, name }: { userId: string; name: string })
     </>
   );
 }
-
-/** The role as one small menu (for a list with one line per person). */
-export function RoleMenu({ userId, role, name, locked }: { userId: string; role: TeamRole; name: string; locked?: boolean }) {
-  return (
-    <form action={setRole} data-role-of={userId}>
-      <input type="hidden" name="userId" value={userId} />
-      <select name="role" defaultValue={role} disabled={locked} aria-label={`Role of ${name}`} onChange={(e) => e.currentTarget.form?.requestSubmit()}
-        className="h-9 w-[132px] rounded-[9px] border border-hairline bg-surface px-3 text-[13.5px] text-ink disabled:opacity-60">
-        {(Object.keys(ROLE_LABEL) as TeamRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-      </select>
-    </form>
-  );
-}

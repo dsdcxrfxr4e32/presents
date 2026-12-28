@@ -136,3 +136,5 @@ FF&E procurement and client presentation platform for interior design firms. The
   - One word each: "Quotation" (never "quote" as a noun), "Accept" (never "confirm") and "Request 003" for a request's number (`src/lib/request-name.ts`; the saved `RFQ-…` number stays). Suppliers read the same words.
   - The area's name stays in view when the List scrolls sideways.
   - He turned down: a flag when a client says no after the order, a guard when an ordered product is dragged off its area, keeping the client price when the product page changes the supplier price, and "Available" no longer picked by itself on the supplier's page. Do not build these unless he asks.
+  - The five steps are rows, one line per step, with the List's pill colours at the right (his pick of three, 28 Dec 2026, over big numbers and small cards; `WhereItStands`): red for trouble, yellow for what waits for the studio, grey for nothing to do.
+  - The Team page is a card per person with a three-part switch, Admin, Designer, View only, and a sentence that says what the role allows (his pick of three, 28 Dec 2026; `RoleSwitch`); one click saves.
