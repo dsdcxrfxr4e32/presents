@@ -8,7 +8,7 @@ import { notifyTeam } from "@/lib/notifications";
 import { QUOTE_FILE_ERRORS } from "@/lib/quote-files";
 import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";
 import {
-  FILL_WAITS, RFQ_TOKEN_RE, confirmedByHand, fillFromQuote, localDay, openAnswer, reopenFilledQuote, quoteNotes, readQuoteForm, readQuoteRefs, resolveRfqToken, rfqState, writeQuoteLines, type QuoteSaveResult,
+  RFQ_TOKEN_RE, confirmedByHand, localDay, openAnswer, reopenFilledQuote, quoteNotes, readQuoteForm, readQuoteRefs, resolveRfqToken, rfqState, writeQuoteLines, type QuoteSaveResult,
 } from "@/lib/quotes";
 
 /**
@@ -81,8 +81,8 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
         quoteId = row.id;
       }
       await writeQuoteLines(tx, r.firmId, quoteId, read.data, items);
-      // Founder, 24 Dec 2026: their prices go onto the products at once, with nobody pressing anything.
-      const filled = await fillFromQuote(tx, r.firmId, quoteId);
+      // Founder, 28 Dec 2026 ("Review, then one click", over his 24 Dec "fill in by themselves"): the quote waits in
+      // the list with its prices until a person accepts it.
       await tx.update(schema.rfqs).set({ status: "replied", updatedAt: new Date() }).where(eq(schema.rfqs.id, r.id));
 
       // The team hears about a new answer at once, and about changes to it at most every ten minutes.
@@ -95,7 +95,7 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
         await notifyTeam(tx, {
           module: "quotes", firmId: r.firmId, projectId: r.projectId, createdBy: r.createdBy, eventKey: "quote.arrived", actionUrl,
           title: draft ? `${sup?.name ?? "A supplier"} changed their quote` : `Quote from ${sup?.name ?? "a supplier"}`,
-          body: `${rfq.number}: ${read.data.lines.length} of ${items.length} products priced. ${filled === "filled" ? "The supplier prices are filled in." : FILL_WAITS[filled] ?? "It waits for you to confirm it."}`,
+          body: `${rfq.number}: ${read.data.lines.length} of ${items.length} products priced. It waits in the list for you to accept it.`,
         });
       }
       return {

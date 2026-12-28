@@ -54,7 +54,7 @@ export default async function BoardPage({ params, searchParams }: {
         setAside: perms.capture.canEdit && !readOnly,
         setPrice: perms.capture.canEdit && !readOnly,
         editRow: perms.capture.canEdit && !readOnly,
-        seeCost: perms.quotes.canView,
+        seeCost: perms.quotes.canView, acceptQuote: perms.quotes.canApprove,
         askPrices: perms.rfq.canCreate && !readOnly,
         show: perms.presentations.canCreate && !readOnly,
         recordAnswer: perms.presentations.canEdit && !readOnly,

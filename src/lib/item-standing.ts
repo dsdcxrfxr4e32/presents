@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { leadText } from "./boq";
 import type { Tracking } from "./tracking";
@@ -50,6 +50,12 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
   // Every quote that came in through presents, also one still being checked: the day it arrived is what counts here.
   const came = await tx.select({ linkId: ql.projectLinkId, at: q.createdAt }).from(ql).innerJoin(q, eq(q.id, ql.quoteId))
     .where(and(eq(q.projectId, projectId), ne(q.status, "rejected"), inArray(ql.projectLinkId, linkIds)));
+  // Quotes nobody accepted yet, newest first, with how many products each one prices.
+  const open = await tx.select({ linkId: ql.projectLinkId, quoteId: q.id, price: ql.unitTradePrice, currency: ql.currency, supplier: sup.name })
+    .from(ql).innerJoin(q, eq(q.id, ql.quoteId)).innerJoin(sup, eq(sup.id, q.supplierId))
+    .where(and(eq(q.projectId, projectId), eq(q.status, "draft_ai_review"), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.createdAt), desc(ql.createdAt));
+  const sizes = open.length ? await tx.select({ quoteId: ql.quoteId, n: count() }).from(ql)
+    .where(inArray(ql.quoteId, [...new Set(open.map((o) => o.quoteId))])).groupBy(ql.quoteId) : [];
 
   const F = schema.itemFlags;
   const flags = await tx.select({ linkId: F.projectLinkId, kind: F.kind, via: F.via, by: F.actorLabel, at: F.createdAt })
@@ -67,6 +73,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     const flag = flags.find((f) => f.linkId === l.id) ?? null;
     const lastShown = shown.filter((x) => x.linkId === l.id).map((x) => x.at.getTime()).sort((a, b) => b - a)[0];
     const hasCost = Boolean(inUse) || l.tradePrice != null;
+    const wait = open.find((o) => o.linkId === l.id) ?? null;
     const client = flag ? { answer: answerOfKind(flag.kind), at: flag.at.toISOString(), via: flag.via as "link" | "studio", by: flag.by } : null;
     const quote = quoteOf(latestDay(asked, l.id), l.quoteAskedOn, latestDay(came, l.id), l.quoteReceivedOn, l.quoteNotNeeded);
     const withClient = (lastShown !== undefined && (!flag || lastShown > flag.at.getTime())) || (l.askedAt != null && (!flag || l.askedAt.getTime() > flag.at.getTime()));
@@ -77,6 +84,7 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     });
     out.set(l.id, {
       step, approved: l.status === "approved", withClient, tracking: l.tracking as Tracking, client, quote,
+      waiting: wait ? { quoteId: wait.quoteId, supplier: wait.supplier, price: opts.seeCost ? wait.price : null, currency: wait.currency, products: sizes.find((x) => x.quoteId === wait.quoteId)?.n ?? 1 } : null,
       supplier: inUse
         ? { name: inUse.supplier, price: opts.seeCost ? inUse.price : null, currency: inUse.currency, lead: leadText(inUse.leadText, inUse.leadDays), answers: new Set(mine.map((p) => p.supplierId)).size }
         : null,

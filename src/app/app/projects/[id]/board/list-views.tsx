@@ -13,7 +13,7 @@ import { TileFace } from "./canvas-view";
 import { CLIENT_STATUS, ClientStatus, DELIVERY_STATES, DeliveryStatus, ORDER_SEEN, OrderStatus, deliveryKey, orderSeenKey, PRICE_STATUS, PriceStatus, QUOTE_STATUS, QuoteStatus, clientKey, orderKey, priceKey, quoteKey } from "./standing";
 import { TRACKING_LABEL, type Tracking } from "@/lib/tracking-labels";
 import type { RowField } from "./select-actions";
-import type { ClientAnswer } from "@/lib/item-steps";
+import type { ClientAnswer, Standing } from "@/lib/item-steps";
 
 const NO_GROUP = "No type yet";
 const byArrival = (a: Placement, b: Placement) => (a.id < b.id ? -1 : 1);
@@ -510,7 +510,21 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
  * price, note and what the client said. Every column always shows (founder, 24 Dec 2026: no "Fewer columns"),
  * and the shop's page is an arrow beside the name; its address is kept on the product.
  */
-export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, seeCost, selected, onToggle, onChooseMany, onEdit, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet, onReady, onOrderStatus, onShow }: {
+/** A quote that waits: its price in grey and one button. The price counts only once a person accepts (founder, 28 Dec 2026). */
+function WaitingQuote({ w, onAccept, href }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string) => Promise<void>) | null; href: string }) {
+  const [busy, setBusy] = useState(false);
+  const what = `the quote from ${w.supplier}${w.products > 1 ? `: ${w.products} products` : ""}`;
+  return (
+    <span className="flex items-center justify-end gap-2 whitespace-nowrap" data-quote-waits>
+      <a href={href} className="text-ink-muted underline-offset-2 hover:underline" title={`Not accepted yet. Open ${what}`}>{w.price ? formatMoney(w.price, w.currency) : "Quote"}</a>
+      {onAccept && <button type="button" disabled={busy} data-accept-quote title={`Accept ${what}`}
+        onClick={() => { setBusy(true); void onAccept(w.quoteId).finally(() => setBusy(false)); }}
+        className="rounded-[8px] bg-[#161616] px-2.5 py-1 text-[13px] font-medium text-white disabled:opacity-60">{busy ? "…" : "Accept"}</button>}
+    </span>
+  );
+}
+
+export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, seeCost, selected, onToggle, onChooseMany, onEdit, onAcceptQuote, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet, onReady, onOrderStatus, onShow }: {
   zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string;
   /** How many products wait on the canvas in no area; they are not part of this list. */
   waiting?: number;
@@ -519,6 +533,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   selected: Set<string>; onToggle: ((linkId: string) => void) | null; onChooseMany: ((linkIds: string[]) => void) | null;
   /** Saves one typed cell. Null when the person may not change products. */
   onEdit: ((linkId: string, field: RowField, value: string) => Promise<boolean>) | null;
+  /** Accepts a supplier's quote that waits (founder, 28 Dec 2026). Null for people who may not. */
+  onAcceptQuote?: ((quoteId: string) => Promise<void>) | null;
   /** One tap for what the client said; the date is kept by itself. */
   onAnswer: ((linkId: string, answer: ClientAnswer | "clear" | "asked" | "never") => void) | null;
   onArea: ((linkId: string, zoneId: string) => void) | null;
@@ -833,7 +849,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             </span>
         );
       })(),
-      cost: <span className="flex items-center gap-2">{mark("cost", "the supplier price")}<span className="block min-w-0 flex-1">{onEdit
+      cost: it.standing?.waiting ? <WaitingQuote w={it.standing.waiting} onAccept={onAcceptQuote ?? null} href={`/app/projects/${projectId}/quotes/${it.standing.waiting.quoteId}`} />
+        : <span className="flex items-center gap-2">{mark("cost", "the supplier price")}<span className="block min-w-0 flex-1">{onEdit
         ? <EditCell {...cell(it, "cost")} label="Supplier price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
         : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}</span></span>,
       // The shop's own price, as read from its page or typed on the card; the client's price stands beside it (founder, 24 Dec 2026).

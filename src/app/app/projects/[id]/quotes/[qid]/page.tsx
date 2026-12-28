@@ -167,7 +167,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           ) : (
             <>
               <p className="text-sm text-ink-secondary">
-                Confirming puts these prices, lead times and availability on the project&apos;s products, and works out the client prices again unless one is set by hand.
+                Accepting puts these prices, lead times and availability on the project&apos;s products, and works out the client prices again unless one is set by hand.
                 When products have more than one confirmed quote, the newest one is used.
               </p>
               {quote.projectStatus !== "active" ? <p className="text-xs text-ink-muted">Quotes can only be confirmed while the project is active.</p>
@@ -175,7 +175,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                   <div className="flex flex-wrap gap-2">
                     <form action={confirmQuoteAction}>
                       <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} />
-                      <button className="btn-primary" data-confirm>Confirm quote</button>
+                      <button className="btn-primary" data-confirm>Accept quote</button>
                     </form>
                     <form action={declineQuoteAction}>
                       <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} />
