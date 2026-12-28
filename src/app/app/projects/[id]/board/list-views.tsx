@@ -935,12 +935,15 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           <OrderStatus item={it} on={only.order === orderSeen(it)} onPick={phone ? undefined : () => pick("order", orderSeen(it))} />
           {onOrderStatus && <button type="button" aria-label="Change the order status" title="Change the order status" onClick={() => setOrderFor(it.linkId)} data-order-edit
             className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>}
-          {onOrderStatus && orderFor === it.linkId && <PickMenu label={`Order status of ${it.title}`} name="order-set" current={orderSeen(it) === "ready" ? "none" : orderSeen(it)} options={[["none", "–"], ["not_ordered", "Not ordered"], ["ordered", "Ordered"]]}
+          {onOrderStatus && orderFor === it.linkId && <PickMenu label={`Order status of ${it.title}`} name="order-set" current={orderSeen(it)} options={[["none", "–"], ["not_ordered", "Not ordered"], ...(onReady ? [["ready", "Ready to order"] as [string, string]] : []), ["ordered", "Ordered"]]}
             onClose={() => setOrderFor(null)} onPick={(v) => {
               setOrderFor(null);
               const was = orderSeen(it);
               if (v === was) return;
               if (v === "ordered") { onOrderStatus(it.linkId, "ordered"); return; }
+              // Founder, 28 Dec 2026: a product that is ready goes back to "–" or "Not ordered" from this menu too.
+              if (v === "ready") { if (orderKey(it) !== "not_ordered") onOrderStatus(it.linkId, "not_ordered"); onReady?.(it.linkId, true); return; }
+              if (was === "ready") onReady?.(it.linkId, false);
               if (orderKey(it) !== "not_ordered") onOrderStatus(it.linkId, "not_ordered");
               if (onEdit && (v === "not_ordered") !== Boolean(it.notOrderedSaid)) void onEdit(it.linkId, "notOrdered", v === "not_ordered" ? "yes" : "");
             }} />}
