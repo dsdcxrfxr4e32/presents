@@ -261,6 +261,30 @@ export const acceptQuoteLine = (tx: Tx, s: Session, quoteId: string, linkId: str
   applyQuote(tx, { firmId: s.firm.id, kind: "user", userId: s.user.id, label: s.user.fullName }, quoteId, linkId) as Promise<ConfirmOutcome>;
 
 /**
+ * Founder, 28 Dec 2026: "rejects per item", "reject item or reject offer". One product of a quote, or every product
+ * nobody decided yet, is turned down: its price never reaches the project and it stops waiting. When nothing waits
+ * any more the quote is closed: accepted if any product of it was accepted, rejected otherwise.
+ */
+export async function rejectQuoteLines(tx: Tx, s: Session, quoteId: string, onlyLink?: string): Promise<"rejected" | "missing" | "not_draft" | "no_lines"> {
+  const q = schema.quotes, l = schema.quoteLines;
+  const [quote] = await tx.select({ id: q.id, status: q.status, projectId: q.projectId }).from(q).where(eq(q.id, quoteId)).for("update").limit(1);
+  if (!quote) return "missing";
+  if (quote.status !== "draft_ai_review") return "not_draft";
+  const every = await tx.select({ id: l.id, linkId: l.projectLinkId, acceptedAt: l.acceptedAt, rejectedAt: l.rejectedAt }).from(l).where(eq(l.quoteId, quoteId));
+  const waits = every.filter((x) => x.acceptedAt == null && x.rejectedAt == null);
+  const lines = waits.filter((x) => !onlyLink || x.linkId === onlyLink);
+  if (!lines.length && (onlyLink || every.length)) return "no_lines";
+  const now = new Date();
+  if (lines.length) await tx.update(l).set({ rejectedAt: now }).where(inArray(l.id, lines.map((x) => x.id)));
+  if (lines.length === waits.length) {
+    const some = every.some((x) => x.acceptedAt != null);
+    await tx.update(q).set(some ? { status: "confirmed", confirmedBy: s.user.id, confirmedAt: now, updatedAt: now } : { status: "rejected", updatedAt: now }).where(eq(q.id, quoteId));
+  } else await tx.update(q).set({ updatedAt: now }).where(eq(q.id, quoteId));
+  await tx.update(schema.projects).set({ updatedAt: now }).where(eq(schema.projects.id, quote.projectId));
+  return "rejected";
+}
+
+/**
  * Founder, 24 Dec 2026: when a supplier sends a quotation, the prices fill in by themselves. The quote counts as
  * confirmed with nobody's name on it (`confirmed_by` null), which leaves the supplier free to correct it.
  * A currency other than the one the product's prices are in, or a product already ordered, waits for a person.
@@ -299,11 +323,12 @@ async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string, onlyLink?: st
     .innerJoin(schema.firms, eq(schema.firms.id, schema.projects.firmId)).where(eq(schema.projects.id, quote.projectId)).limit(1);
   if (p?.status !== "active") return "project_locked";
   const l = schema.quoteLines, L = schema.projectLinks, C = schema.productCards;
-  const every = await tx.select({ id: l.id, linkId: l.projectLinkId, price: l.unitTradePrice, currency: l.currency, acceptedAt: l.acceptedAt }).from(l).where(eq(l.quoteId, quoteId));
-  // The products this acceptance is about: one of them, or all that nobody accepted yet.
-  const lines = every.filter((x) => x.acceptedAt == null && (!onlyLink || x.linkId === onlyLink));
+  const every = await tx.select({ id: l.id, linkId: l.projectLinkId, price: l.unitTradePrice, currency: l.currency, acceptedAt: l.acceptedAt, rejectedAt: l.rejectedAt }).from(l).where(eq(l.quoteId, quoteId));
+  // The products this acceptance is about: one of them, or all that nobody accepted or rejected yet.
+  const waits = every.filter((x) => x.acceptedAt == null && x.rejectedAt == null);
+  const lines = waits.filter((x) => !onlyLink || x.linkId === onlyLink);
   if (!lines.length) return "no_lines";
-  const whole = lines.length === every.filter((x) => x.acceptedAt == null).length;
+  const whole = lines.length === waits.length;
 
   const linkIds = [...new Set(lines.map((x) => x.linkId))];
   // Lock the products in a stable order so two confirmations touching the same products can't deadlock.

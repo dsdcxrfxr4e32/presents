@@ -533,6 +533,8 @@ export const quoteLines = pgTable("quote_lines", {
   isWinningLine: boolean("is_winning_line").notNull().default(false),
   /** A person accepted this one product of a quote that otherwise still waits (founder, 28 Dec 2026). */
   acceptedAt: ts("accepted_at"),
+  /** A person turned this one product of a quote down (founder, 28 Dec 2026: "rejects per item"). */
+  rejectedAt: ts("rejected_at"),
   createdAt: createdAt(),
 }, (t) => [
   index("quote_lines_quote_idx").on(t.firmId, t.quoteId),

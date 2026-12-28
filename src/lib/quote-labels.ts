@@ -21,9 +21,9 @@ export const RFQ_STATUS = {
 
 export const QUOTE_STATUS = {
   draft_ai_review: { label: "To review", pill: "pill pill-yellow" },
-  confirmed: { label: "Confirmed", pill: "pill pill-green" },
+  confirmed: { label: "Accepted", pill: "pill pill-green" },
   superseded: { label: "Replaced", pill: "pill pill-neutral" },
-  rejected: { label: "Declined", pill: "pill pill-red" },
+  rejected: { label: "Rejected", pill: "pill pill-red" },
 } as const;
 
 /** Products in the project archive (declined or substituted) aren't requested again. */

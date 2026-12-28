@@ -441,12 +441,12 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     } catch { toast(OFFLINE); return false; }
   }, [project.id, toast]);
 
-  const onAcceptQuote = useCallback(async (quoteId: string, linkId?: string) => {
+  const onAcceptQuote = useCallback(async (quoteId: string, linkId?: string, reject?: boolean) => {
     try {
-      const r = await acceptQuote({ projectId: project.id, quoteId, linkId });
+      const r = await acceptQuote({ projectId: project.id, quoteId, linkId, reject });
       if (!r.ok) { toast(r.error); return; }
       setItems((its) => its.map((it) => { const st = r.standing[it.linkId]; return st ? { ...it, standing: st, clientPrice: st.clientPrice } : it; }));
-      toast(linkId ? "Accepted. The price is on the product." : "Quotation accepted. Its prices are on the products.");
+      toast(reject ? (linkId ? "Rejected. The product keeps its price." : "Offer rejected. Nothing changed on the products.") : linkId ? "Accepted. The price is on the product." : "Quotation accepted. Its prices are on the products.");
     } catch { toast(OFFLINE); }
   }, [project.id, toast]);
 

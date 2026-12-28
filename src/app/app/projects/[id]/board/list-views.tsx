@@ -516,7 +516,7 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
  * list's own shape, "Review €299.00"; a click opens a small window with what the supplier said, the quotation
  * itself and Accept. The price counts only once a person accepts.
  */
-function WaitingQuote({ w, onAccept, href, linkId }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string) => Promise<void>) | null; href: string; linkId: string }) {
+function WaitingQuote({ w, onAccept, href, linkId }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string, reject?: boolean) => Promise<void>) | null; href: string; linkId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="relative flex justify-end" data-quote-waits>
@@ -526,11 +526,14 @@ function WaitingQuote({ w, onAccept, href, linkId }: { w: NonNullable<Standing["
     </span>
   );
 }
-function WaitingPop({ w, onAccept, href, linkId, onClose }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string) => Promise<void>) | null; href: string; linkId: string; onClose: () => void }) {
+function WaitingPop({ w, onAccept, href, linkId, onClose }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string, reject?: boolean) => Promise<void>) | null; href: string; linkId: string; onClose: () => void }) {
   const { box, style } = useAtCell(onClose, onClose);
   const [busy, setBusy] = useState(false);
   const line = "flex items-baseline justify-between gap-4 py-1";
-  const go = (only?: string) => { if (!onAccept) return; setBusy(true); void onAccept(w.quoteId, only).finally(() => { setBusy(false); onClose(); }); };
+  const [sure, setSure] = useState(false);
+  const go = (only?: string, reject?: boolean) => { if (!onAccept) return; setBusy(true); void onAccept(w.quoteId, only, reject).finally(() => { setBusy(false); onClose(); }); };
+  const no = "btn-quiet border border-hairline justify-center whitespace-nowrap";
+  const red = { color: "#93291B" };
   return (
     <div ref={box} role="dialog" aria-label={`Quotation from ${w.supplier}`} data-quote-pop style={style} className="fixed z-50 w-[360px] max-w-[calc(100vw-16px)] rounded-[18px] border border-hairline bg-surface shadow-lift p-4 text-left text-[15px] leading-snug whitespace-normal">
       <p className="font-display text-[22px] leading-tight">Quotation from {w.supplier}</p>
@@ -542,6 +545,10 @@ function WaitingPop({ w, onAccept, href, linkId, onClose }: { w: NonNullable<Sta
       {onAccept && <div className="mt-3 flex gap-2">
         <button type="button" disabled={busy} data-accept-one className="btn-primary flex-1 justify-center whitespace-nowrap" onClick={() => go(w.products > 1 ? linkId : undefined)}>{busy ? "Accepting…" : w.products > 1 ? "Accept this product" : "Accept"}</button>
         {w.products > 1 && <button type="button" disabled={busy} data-accept-quote className="btn-quiet border border-hairline justify-center whitespace-nowrap" onClick={() => go()}>Accept all {w.products}</button>}
+      </div>}
+      {onAccept && <div className="mt-2 flex gap-2">
+        <button type="button" disabled={busy} data-reject-one style={red} className={`${no} flex-1`} onClick={() => go(w.products > 1 ? linkId : undefined, true)}>{w.products > 1 ? "Reject this product" : "Reject"}</button>
+        {w.products > 1 && <button type="button" disabled={busy} data-reject-quote style={red} className={no} onClick={() => (sure ? go(undefined, true) : setSure(true))}>{sure ? `Sure? Reject all ${w.products}` : `Reject all ${w.products}`}</button>}
       </div>}
       <a href={href} data-view-quote className="btn-quiet border border-hairline mt-2 w-full justify-center">Open the quotation</a>
     </div>
@@ -558,7 +565,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   /** Saves one typed cell. Null when the person may not change products. */
   onEdit: ((linkId: string, field: RowField, value: string) => Promise<boolean>) | null;
   /** Accepts a supplier's quote that waits (founder, 28 Dec 2026). Null for people who may not. */
-  onAcceptQuote?: ((quoteId: string, linkId?: string) => Promise<void>) | null;
+  onAcceptQuote?: ((quoteId: string, linkId?: string, reject?: boolean) => Promise<void>) | null;
   /** One tap for what the client said; the date is kept by itself. */
   onAnswer: ((linkId: string, answer: ClientAnswer | "clear" | "asked" | "never") => void) | null;
   onArea: ((linkId: string, zoneId: string) => void) | null;

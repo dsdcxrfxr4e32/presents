@@ -182,7 +182,7 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
 
           {declined.length > 0 && (
             <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
-              <div className="p-5 border-b border-hairline"><h2 className="section-title">Declined</h2></div>
+              <div className="p-5 border-b border-hairline"><h2 className="section-title">Rejected</h2></div>
               <ul className="divide-y divide-[var(--border-hairline)]">
                 {declined.map((x) => (
                   <li key={x.id}>
