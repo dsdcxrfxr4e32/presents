@@ -626,6 +626,22 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     return [...m.entries()].sort(([a], [b]) => Number(a === none) - Number(b === none) || a.localeCompare(b))
       .map(([name, rows]) => ({ zone: { id: `${tag}:${name}`, name }, home: null as Frame | null, rows }));
   };
+  // Shift and a click tick every line between the last one ticked and this one (founder, 28 Dec 2026: "it should select also the intermediary"), in the order the lines stand on the screen.
+  const lastTick = useRef<string | null>(null);
+  const tickRow = (id: string, shift: boolean) => {
+    const from = lastTick.current;
+    lastTick.current = id;
+    if (shift && from && from !== id && onChooseMany) {
+      const order = groups.flatMap((g) => (folded.has(g.zone.id) ? [] : g.rows.map((r) => r.linkId)));
+      const a = order.indexOf(from), b = order.indexOf(id);
+      if (a >= 0 && b >= 0) {
+        const range = order.slice(Math.min(a, b), Math.max(a, b) + 1).filter((x) => !selected.has(x));
+        if (range.length) onChooseMany([...new Set(range)]);
+        return;
+      }
+    }
+    onToggle?.(id);
+  };
   const groups = groupBy === "type" ? named((it) => (it.groupName && it.groupName !== "Unsorted" ? it.groupName : null), "No type yet", "type")
     : groupBy === "supplier" ? named((it) => it.supplierName, "No supplier yet", "supplier")
     : zones.map((z) => ({ zone: { id: z.id, name: z.name }, home: z as Frame | null, rows: items.filter((it) => homeOf.of.get(it.linkId) === z.id) }))
@@ -661,7 +677,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
 
   // The cells Tab and Enter walk through, in the order they sit on screen.
   const fields: RowField[] = more
-    ? ["title", "quantity", "supplier", ...(seeCost ? ["cost" as const] : []), "price", "notes"]
+    ? ["title", "supplier", "quantity", ...(seeCost ? ["cost" as const] : []), "price", "notes"]
     : ["title", "price", "notes"];
   const move = (linkId: string, field: RowField, m: Move) => {
     if (!m) { setEditing(null); return; }
@@ -724,7 +740,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       ) : null;
     return {
       choose: onToggle && (
-        <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={selected.has(it.linkId)} onChange={() => onToggle(it.linkId)} aria-label={`Choose ${it.title}`} data-choose />
+        <input type="checkbox" className="h-4 w-4 accent-[var(--ink-primary)] align-middle" checked={selected.has(it.linkId)} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }} onChange={(e) => tickRow(it.linkId, !!(e.nativeEvent as MouseEvent).shiftKey)} aria-label={`Choose ${it.title}`} data-choose />
       ),
       product: (
         <span className="flex items-center gap-3 min-w-0">
@@ -1067,8 +1083,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 )}
                 <ColHead k="product" className={th} widths={widths} onWidth={setWidth}>Product</ColHead>
                 <ColHead k="area" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Area</ColHead>
-                {more && <ColHead k="quantity" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Quantity</ColHead>}
                 {more && <ColHead k="supplier" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier</ColHead>}
+                {more && <ColHead k="quantity" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Quantity</ColHead>}
                 <ColHead k="shop" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Retail price</ColHead>
                 {more && <ColHead k="quote" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier quote</ColHead>}
                 {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Supplier price</ColHead>}
@@ -1107,8 +1123,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     {onToggle && <td data-stick="choose" className="pl-4 py-3.5">{c.choose}</td>}
                     <td data-stick="product" className="px-3 py-2.5 min-w-[424px] max-w-[424px]" style={wide("product")}>{c.product}</td>
                     {show("area") && <td className="group/cell px-3 py-2.5 min-w-[130px]" data-areas data-mid style={wide("area")}><div className="relative flex items-center gap-1.5">{c.area}{c.areaCheck}</div></td>}
-                    {more && show("quantity") && <td className="group/cell px-3 py-2.5 text-right num w-[90px]" data-quantity data-mid style={wide("quantity")}>{c.quantity}</td>}
                     {more && show("supplier") && <td className="group/cell px-3 py-2.5 min-w-[120px]" data-supplier data-mid style={wide("supplier")}>{c.supplier}</td>}
+                    {more && show("quantity") && <td className="group/cell px-3 py-2.5 text-right num w-[90px]" data-quantity data-mid style={wide("quantity")}>{c.quantity}</td>}
                     {show("shop") && <td className="group/cell px-3 py-2.5 text-right num min-w-[100px] text-ink-secondary" data-shop-price style={wide("shop")}>{c.shop}</td>}
                     {more && show("quote") && <td className="group/cell px-3 py-2.5 whitespace-nowrap" data-quote data-mid style={wide("quote")}>{c.quote}</td>}
                     {more && seeCost && show("cost") && <td className="group/cell px-3 py-2.5 text-right num min-w-[120px]" data-cost style={wide("cost")}>{c.cost}</td>}
