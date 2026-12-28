@@ -112,10 +112,10 @@ export default async function CardPage({ params, searchParams }: { params: Promi
     const ql = schema.quoteLines, qq = schema.quotes;
     const quoteLines = perms.quotes.canView || perms.rfq.canView ? await tx.select({
       id: ql.id, quoteId: qq.id, projectId: qq.projectId, code: schema.projects.projectCode, supplier: schema.suppliers.name, date: qq.quoteDate,
-      status: qq.status, price: ql.unitTradePrice, currency: ql.currency, lead: ql.leadTimeText, finish: ql.finishStatus, winning: ql.isWinningLine,
+      status: qq.status, sent: qq.updatedAt, accepted: ql.acceptedAt, turnedDown: ql.rejectedAt, price: ql.unitTradePrice, currency: ql.currency, lead: ql.leadTimeText, finish: ql.finishStatus, winning: ql.isWinningLine,
     }).from(ql).innerJoin(qq, eq(qq.id, ql.quoteId)).innerJoin(schema.projects, eq(schema.projects.id, qq.projectId))
       .innerJoin(schema.suppliers, eq(schema.suppliers.id, qq.supplierId))
-      .where(and(eq(ql.productCardId, id), ne(qq.status, "rejected"))).orderBy(desc(qq.quoteDate), desc(qq.confirmedAt)).limit(60) : [];
+      .where(eq(ql.productCardId, id)).orderBy(desc(qq.quoteDate), desc(qq.updatedAt)).limit(120) : [];
     const suppliers = await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).orderBy(schema.suppliers.name);
     const prices = await priceHistory(tx, id, row.card.currency);
     return {
@@ -261,25 +261,34 @@ export default async function CardPage({ params, searchParams }: { params: Promi
       </div>
 
       {data.quoteLines.length > 0 && (
-        <section className="rounded-[24px] bg-surface border border-hairline shadow-card overflow-x-auto" data-card-quotes>
+        <section className="rounded-[24px] bg-surface border border-hairline shadow-card overflow-hidden" data-card-quotes>
           <div className="p-5 border-b border-hairline flex items-baseline justify-between">
             <div>
               <h2 className="section-title">Quotes</h2>
-              <p className="text-xs text-ink-muted mt-0.5">Every supplier&apos;s quote for this piece, newest first. In use marks the price a project works with.</p>
+              <p className="text-xs text-ink-muted mt-0.5">Every quotation received for this product, newest first, with what became of it. In use marks the price a project works with.</p>
             </div>
             <span className="text-xs text-ink-muted num">{data.quoteLines.length}</span>
           </div>
-          <table className="w-full text-sm min-w-[640px]">
+          <table className="w-full text-sm">
             <tbody>
               {data.quoteLines.map((q) => (
-                <tr key={q.id} className="border-t border-hairline first:border-t-0">
-                  <td className="px-5 py-2.5"><Link href={`/app/projects/${q.projectId}/quotes/${q.quoteId}`} className="hover:underline underline-offset-4">{q.supplier}</Link></td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-ink-muted">{q.code}</td>
-                  <td className="px-3 py-2.5 text-xs text-ink-muted"><LocalTime iso={`${q.date}T12:00:00Z`} withTime={false} /></td>
-                  <td className="px-3 py-2.5 text-right num">{formatMoney(q.price, q.currency)}</td>
-                  <td className="px-3 py-2.5 text-xs text-ink-secondary">{q.lead ?? ""}</td>
-                  <td className="px-3 py-2.5"><span className={FINISH[q.finish].pill}>{FINISH[q.finish].label}</span></td>
-                  <td className="px-5 py-2.5 text-right">{q.winning ? <span className="pill pill-green">In use</span> : <span className={QUOTE_STATUS[q.status].pill}>{QUOTE_STATUS[q.status].label}</span>}</td>
+                <tr key={q.id} className="border-t border-hairline first:border-t-0 align-top">
+                  <td className="pl-5 pr-3 py-2.5">
+                    <Link href={`/app/projects/${q.projectId}/quotes/${q.quoteId}`} className="hover:underline underline-offset-4">{q.supplier}</Link>
+                    <span className="block text-xs text-ink-muted whitespace-nowrap"><span className="font-mono">{q.code}</span> · <LocalTime iso={`${q.date}T12:00:00Z`} withTime={false} /></span>
+                  </td>
+                  <td className="px-3 py-2.5 text-right num whitespace-nowrap">
+                    {formatMoney(q.price, q.currency)}
+                    <span className="block text-xs text-ink-muted font-normal">{[q.lead, FINISH[q.finish].label].filter(Boolean).join(" · ")}</span>
+                  </td>
+                  <td className="pl-3 pr-5 py-2.5 text-right whitespace-nowrap">{(() => {
+                    const o = q.winning ? { label: "In use", pill: "pill pill-approved" }
+                      : q.status === "superseded" ? { label: "Replaced", pill: "pill pill-neutral before:hidden" }
+                      : q.turnedDown || q.status === "rejected" ? { label: "Rejected", pill: "pill pill-rejected" }
+                      : q.accepted || q.status === "confirmed" ? { label: "Accepted", pill: "pill pill-approved" }
+                      : { label: "To review", pill: "pill pill-waiting" };
+                    return <span className={`${o.pill} whitespace-nowrap`} data-quote-outcome>{o.label}</span>;
+                  })()}</td>
                 </tr>
               ))}
             </tbody>

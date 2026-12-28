@@ -43,7 +43,7 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
       winning: l.isWinningLine, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, qty: L.quantity,
       inUse: L.activeQuoteLineId, status: q.status, date: q.quoteDate, number: q.quoteNumber, supplier: schema.suppliers.name,
     }).from(l).innerJoin(q, eq(q.id, l.quoteId)).innerJoin(L, eq(L.id, l.projectLinkId)).innerJoin(schema.suppliers, eq(schema.suppliers.id, q.supplierId))
-      .where(and(eq(q.projectId, id), ne(q.status, "rejected"))).orderBy(desc(q.quoteDate), desc(q.confirmedAt));
+      .where(and(eq(q.projectId, id), ne(q.status, "rejected"), ne(q.status, "superseded"))).orderBy(desc(q.quoteDate), desc(q.confirmedAt));
     return { p, rfqs, counts, quotes, lines };
   });
   if (!data) notFound();

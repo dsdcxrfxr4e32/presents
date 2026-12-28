@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql, ne } from "drizzle-orm";
 import { schema, systemDb, withTenantContext } from "@/db";
 import { leadText, onQuoteInUse } from "./boq";
 import { sha256 } from "./crypto";
@@ -99,7 +99,7 @@ export async function loadSupplierView(r: RfqToken) {
       .from(i).where(eq(i.rfqId, r.id)).orderBy(asc(i.snapshotTitle), asc(i.id));
     const q = schema.quotes;
     const own = await tx.select({ id: q.id, status: q.status, confirmedBy: q.confirmedBy, number: q.quoteNumber, validUntil: q.validUntil, notes: q.notes, file: q.sourceBlobUrl, updatedAt: q.updatedAt })
-      .from(q).where(and(eq(q.rfqId, r.id), eq(q.supplierId, r.supplierId), eq(q.sourceChannel, "supplier_portal"))).orderBy(desc(q.updatedAt)).limit(1);
+      .from(q).where(and(eq(q.rfqId, r.id), eq(q.supplierId, r.supplierId), eq(q.sourceChannel, "supplier_portal"), ne(q.status, "superseded"))).orderBy(desc(q.updatedAt)).limit(1);
     const [confirmed] = await tx.select({ id: q.id }).from(q).where(confirmedByHand(r.id)).limit(1);
     const last = own[0] ?? null;
     let draft: QuoteDraft | null = null;
@@ -302,6 +302,28 @@ export async function reopenFilledQuote(tx: Tx, quoteId: string) {
     await tx.update(schema.boqLines).set({ pendingQuoteLineId: null }).where(inArray(schema.boqLines.pendingQuoteLineId, lines));
   }
   await tx.update(schema.quotes).set({ status: "draft_ai_review", confirmedAt: null }).where(eq(schema.quotes.id, quoteId));
+}
+
+/**
+ * Founder, 28 Dec 2026: "I need to have all the version history of all quotations that are received for every
+ * product." Before a supplier's changed answer is written over the earlier one, the earlier one is kept as a quote
+ * of its own, marked replaced, with the day and hour it was sent. Its lines carry no decision, so it prices nothing.
+ */
+export async function keepVersion(tx: Tx, quoteId: string) {
+  const [old] = await tx.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId)).limit(1);
+  if (!old) return;
+  const lines = await tx.select().from(schema.quoteLines).where(eq(schema.quoteLines.quoteId, quoteId));
+  if (!lines.length) return;
+  const [copy] = await tx.insert(schema.quotes).values({
+    firmId: old.firmId, projectId: old.projectId, supplierId: old.supplierId, rfqId: old.rfqId, quoteNumber: old.quoteNumber, quoteDate: old.quoteDate,
+    validUntil: old.validUntil, sourceChannel: old.sourceChannel, status: "superseded", sourceBlobUrl: old.sourceBlobUrl, notes: old.notes,
+    createdBy: old.createdBy, createdAt: old.createdAt, updatedAt: old.updatedAt,
+  }).returning({ id: schema.quotes.id });
+  await tx.insert(schema.quoteLines).values(lines.map((l) => ({
+    firmId: l.firmId, quoteId: copy.id, projectLinkId: l.projectLinkId, productCardId: l.productCardId, unitTradePrice: l.unitTradePrice,
+    unitPublicPrice: l.unitPublicPrice, currency: l.currency, leadTimeDays: l.leadTimeDays, leadTimeText: l.leadTimeText, finishStatus: l.finishStatus,
+    finishNotes: l.finishNotes, createdAt: l.createdAt,
+  })));
 }
 
 /**

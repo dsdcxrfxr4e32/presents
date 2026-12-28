@@ -9,7 +9,7 @@ import { sendSupplierCopy } from "@/lib/quote-copy";
 import { QUOTE_FILE_ERRORS } from "@/lib/quote-files";
 import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";
 import {
-  RFQ_TOKEN_RE, confirmedByHand, localDay, openAnswer, reopenFilledQuote, quoteNotes, readQuoteForm, readQuoteRefs, resolveRfqToken, rfqState, writeQuoteLines, type QuoteSaveResult,
+  RFQ_TOKEN_RE, confirmedByHand, localDay, keepVersion, openAnswer, reopenFilledQuote, quoteNotes, readQuoteForm, readQuoteRefs, resolveRfqToken, rfqState, writeQuoteLines, type QuoteSaveResult,
 } from "@/lib/quotes";
 
 /**
@@ -50,7 +50,7 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
   const stored = file?.url ?? null;
 
   try {
-    const out = await withTenantContext(r.firmId, async (tx): Promise<QuoteSaveResult & { replaced?: string | null; changed?: boolean; saved?: { id: string; file: string | null } }> => {
+    const out = await withTenantContext(r.firmId, async (tx): Promise<QuoteSaveResult & { replaced?: string | null; changed?: boolean; saved?: { id: string; file: string | null; older: string | null } }> => {
       // Re-read the request under a lock: the studio may have closed it or confirmed a quote meanwhile.
       const [rfq] = await tx.select({ status: schema.rfqs.status, expiresAt: schema.rfqs.uploadTokenExpiresAt, number: schema.rfqs.rfqNumber })
         .from(schema.rfqs).where(eq(schema.rfqs.id, r.id)).for("update").limit(1);
@@ -73,6 +73,8 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
       if (draft) {
         // Its lines are written anew, so products that took a price from it let go of the line first; the changed
         // answer waits for a person again.
+        // The earlier answer stays as a quote of its own, marked replaced (founder, 28 Dec 2026: every version is kept).
+        await keepVersion(tx, draft.id);
         await reopenFilledQuote(tx, draft.id);
         await tx.update(q).set({ ...values, ...(stored ? { sourceBlobUrl: stored } : {}) }).where(eq(q.id, draft.id));
         quoteId = draft.id;
@@ -102,14 +104,18 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
         });
       }
       return {
-        ok: true, savedAt: new Date().toISOString(), replaced: stored && draft?.file && draft.file !== stored ? draft.file : null,
-        saved: { id: quoteId, file: stored ?? draft?.file ?? null }, changed: !!draft,
+        ok: true, savedAt: new Date().toISOString(), replaced: null,
+        // The file of an earlier answer stays with that answer.
+        saved: { id: quoteId, file: stored ?? draft?.file ?? null, older: draft?.file ?? null }, changed: !!draft,
       };
     });
     if (out.ok && out.replaced) await discardQuoteFile(out.replaced, r.firmId);
     if (out.ok && out.saved) {
-      const { id, file: keep } = out.saved;
-      after(() => tidyQuoteFolder(r.firmId, r.projectId, id, keep));
+      const { id, file: keep, older } = out.saved;
+      after(async () => {
+        const kept = await withTenantContext(r.firmId, (tx) => tx.select({ file: schema.quotes.sourceBlobUrl }).from(schema.quotes).where(eq(schema.quotes.rfqId, r.id)));
+        await tidyQuoteFolder(r.firmId, r.projectId, id, [keep, older, ...kept.map((k) => k.file)]);
+      });
       // Their proof (founder, 28 Dec 2026): a confirmation with everything they entered as a PDF.
       // It goes only to the address the request was emailed to (his pick, "Only the address on file").
       const changed = out.changed === true;
