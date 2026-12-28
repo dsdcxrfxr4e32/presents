@@ -927,6 +927,10 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
               {v.label}
             </button>
           ))}
+          <Link href={`/app/projects/${project.id}/quotes`} data-view-quotes title="Quotations for this project"
+            className="h-8 px-3.5 rounded-[8px] text-[13px] font-medium text-ink-secondary hover:text-ink inline-flex items-center">
+            Quotations
+          </Link>
         </div>
 
         <div className="flex-1 md:flex-none min-w-0 flex items-center justify-end gap-2 whitespace-nowrap">
