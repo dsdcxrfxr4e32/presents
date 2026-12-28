@@ -1,11 +1,12 @@
 "use server";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { schema, withTenantContext } from "@/db";
 import { getPermissions } from "@/lib/access";
 import { requireSession } from "@/lib/session";
-import { readSupplierForm } from "@/lib/suppliers";
+import { readSupplierForm, SUPPLIER_ERRORS } from "@/lib/suppliers";
 
 const UUID = z.string().uuid();
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
@@ -60,4 +61,28 @@ export async function setSupplierArchived(form: FormData) {
   await withTenantContext(s.firm.id, (tx) => tx.update(schema.suppliers)
     .set({ deletedAt: archive ? new Date() : null, updatedAt: new Date() }).where(eq(schema.suppliers.id, id)));
   redirect(`/app/suppliers/${id}?ok=${archive ? "archived" : "restored"}`);
+}
+
+const LINE_FIELDS = ["name", "contactName", "contactEmail", "contactPhone", "websiteUrl", "notes"] as const;
+export type SupplierLineField = (typeof LINE_FIELDS)[number];
+
+/** One detail of a supplier, saved from the pencil on its line (founder, 28 Dec 2026). The same rules as the whole form. */
+export async function setSupplierField(id: string, field: SupplierLineField, value: string): Promise<{ ok: true } | { error: string }> {
+  const { s, canEdit } = await editor();
+  if (!UUID.safeParse(id).success || !LINE_FIELDS.includes(field)) return { error: SUPPLIER_ERRORS.missing };
+  if (!canEdit) return { error: SUPPLIER_ERRORS.permission };
+  const out = await withTenantContext(s.firm.id, async (tx) => {
+    const [now] = await tx.select().from(schema.suppliers).where(eq(schema.suppliers.id, id)).limit(1);
+    if (!now) return "missing";
+    const form = new FormData();
+    for (const k of LINE_FIELDS) form.set(k, k === field ? value : now[k] ?? "");
+    const r = readSupplierForm(form);
+    if ("error" in r) return r.error as string;
+    if (field === "name") { const [dupe] = await sameName(tx, r.data!.name, id); if (dupe) return "duplicate"; }
+    await tx.update(schema.suppliers).set({ [field]: r.data![field], updatedAt: new Date() }).where(eq(schema.suppliers.id, id));
+    return "saved";
+  });
+  if (out !== "saved") return { error: SUPPLIER_ERRORS[out] ?? SUPPLIER_ERRORS.details };
+  revalidatePath(`/app/suppliers/${id}`);
+  return { ok: true };
 }

@@ -12,8 +12,8 @@ import { formatMoney } from "@/lib/money";
 import { RFQ_STATUS } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { SUPPLIER_ERRORS } from "@/lib/suppliers";
-import { setSupplierArchived, updateSupplier } from "../actions";
-import { SupplierFieldset } from "../supplier-fields";
+import { setSupplierArchived } from "../actions";
+import { SupplierLine } from "../supplier-line";
 
 export const metadata = { title: "Supplier · presents.design" };
 
@@ -158,11 +158,14 @@ export default async function SupplierPage({ params, searchParams }: { params: P
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-6">
           <h2 className="section-title">Details</h2>
           {canEdit ? (
-            <form action={updateSupplier} className="mt-5 space-y-5">
-              <input type="hidden" name="id" value={sup.id} />
-              <SupplierFieldset value={sup} />
-              <div className="flex justify-end"><button className="btn-primary">Save changes</button></div>
-            </form>
+            <dl className="mt-4 -mx-6 divide-y divide-[var(--border-hairline)] border-y border-hairline text-sm" data-supplier-lines>
+              <SupplierLine id={sup.id} field="name" label="Company name" raw={sup.name}>{sup.name}</SupplierLine>
+              <SupplierLine id={sup.id} field="contactName" label="Contact person" raw={sup.contactName ?? ""}>{sup.contactName}</SupplierLine>
+              <SupplierLine id={sup.id} field="contactEmail" label="Email for quotes" raw={sup.contactEmail ?? ""}>{sup.contactEmail}</SupplierLine>
+              <SupplierLine id={sup.id} field="contactPhone" label="Phone" raw={sup.contactPhone ?? ""}>{sup.contactPhone && <span className="num">{sup.contactPhone}</span>}</SupplierLine>
+              <SupplierLine id={sup.id} field="websiteUrl" label="Website" raw={sup.websiteUrl ?? ""}>{sup.websiteUrl && <a href={sup.websiteUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">{sup.websiteUrl.replace(/^https?:\/\//, "")}</a>}</SupplierLine>
+              <SupplierLine id={sup.id} field="notes" label="Notes for your team" raw={sup.notes ?? ""} long>{sup.notes && <span className="whitespace-pre-line">{sup.notes}</span>}</SupplierLine>
+            </dl>
           ) : (
             <dl className="mt-4 space-y-2 text-sm">
               {([["Contact", sup.contactName], ["Email", sup.contactEmail], ["Phone", sup.contactPhone], ["Notes", sup.notes]] as const).map(([k, v]) => (
@@ -171,7 +174,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             </dl>
           )}
           {canDelete && (
-            <form action={setSupplierArchived} className="mt-6 pt-5 border-t border-hairline flex items-center gap-3">
+            <form action={setSupplierArchived} className="mt-5 flex items-center gap-3">
               <input type="hidden" name="id" value={sup.id} /><input type="hidden" name="archive" value={archived ? "0" : "1"} />
               <p className="flex-1 text-xs text-ink-muted">{archived ? "Bring it back into the pickers." : "Archiving hides it from pickers. Requests and quotes stay on record."}</p>
               <button className="btn-quiet">{archived ? "Restore supplier" : "Archive supplier"}</button>
