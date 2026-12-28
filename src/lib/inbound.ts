@@ -15,6 +15,7 @@ import { aiTurn } from "./ai-limits";
 import { checkRecord, inputFromReading, quoteNotes, writeQuoteLines } from "./quotes";
 import { resendApiBase as resendBase } from "./resend";
 import { storeImage } from "./storage";
+import { requestName } from "./request-name";
 
 /**
  * The shared inbox for supplier replies (spec 4.6 channel A, 2.5.5, OD-09). Resend receives mail for the inbox domain
@@ -36,7 +37,7 @@ export const READ_ERROR_TEXT: Record<ReadErrorCode, string> = {
   too_big: "The files are too large for the AI to read (over 14 MB together).",
   failed: "The AI couldn't read this email just now.",
   project_closed: "Its project isn't active, so it can't take a new quote.",
-  no_request: "Choose the quote request this reply answers.",
+  no_request: "Choose the quotation request this reply answers.",
   limit: "The AI readings for this hour were used up, so it waits here for you to read it into a quote.",
 };
 
@@ -172,11 +173,18 @@ export function emailText(e: Pick<ReceivedEmail, "text" | "html">): string | nul
 }
 
 /** OD-09 subject fallback: [PRJ-XXX] names the project, and the request's own number names the request. */
+/** The subject as it reads since 28 Dec 2026: "[PRJ-001] Request for quotation 003" names request RFQ-PRJ001-003. */
+function fromWords(s: string) {
+  const code = /\[([A-Za-z0-9][A-Za-z0-9-]{0,30})\]/.exec(s)?.[1];
+  const n = /\bquotation\s+(\d{1,6})\b/i.exec(s)?.[1];
+  return code && n ? `RFQ-${code.replace(/[^A-Za-z0-9]/g, "").toUpperCase()}-${n.padStart(3, "0")}` : null;
+}
+
 export function subjectRefs(subject: string | null | undefined) {
   const s = subject ?? "";
   return {
     code: /\[([A-Za-z0-9][A-Za-z0-9-]{0,30})\]/.exec(s)?.[1]?.toUpperCase() ?? null,
-    number: /\b(RFQ-[A-Za-z0-9]+-\d{1,6})\b/i.exec(s)?.[1]?.toUpperCase() ?? null,
+    number: /\b(RFQ-[A-Za-z0-9]+-\d{1,6})\b/i.exec(s)?.[1]?.toUpperCase() ?? fromWords(s),
   };
 }
 
@@ -492,7 +500,7 @@ export async function readEmailIntoQuote(firmId: string, emailId: string, opts: 
     }).where(eq(ie.id, emailId));
     await notifyTeam(tx, {
       module: "quotes", firmId, projectId: r.projectId, createdBy: r.createdBy, eventKey: "quote.arrived", actionUrl: `/app/projects/${r.projectId}/quotes/${quote.id}`,
-      title: `Quote from ${r.supplier} by email`, body: `${r.number}: ${input.lines.length} of ${r.items.length} products priced. It waits in the list for you to accept it.`,
+      title: `Quotation from ${r.supplier} by email`, body: `${requestName(r.number)}: ${input.lines.length} of ${r.items.length} products priced. It waits in the list for you to accept it.`,
       actorId: opts.by,
     });
     return { ok: true, quoteId: quote.id, projectId: r.projectId };

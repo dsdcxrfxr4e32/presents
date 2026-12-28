@@ -9,7 +9,7 @@ type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
  * have not been used at all for the last, let's say, two months, and ask for the admin"). Only the studio's admin sees them.
  *
  * Unused: in the library, on no project today, and added, taken off its last project and kept by the admin all more than
- * two months ago. A product that was ever shown to a client, quoted or put on a final list is never offered, so past
+ * two months ago. A product that was ever shown to a client, quoted or put on a list of agreed products is never offered, so past
  * projects keep their record.
  */
 export const UNUSED_MONTHS = 2;
@@ -21,7 +21,7 @@ export const idleSince = sql<Date>`greatest(${c.createdAt}, coalesce(${c.offProj
 
 const tied = (table: string, column: string) => sql`not exists (select 1 from ${sql.raw(table)} t where t.${sql.raw(column)} = ${c.id})`;
 
-/** Nothing in the studio's past or present points at the product: no project, client link, quote or final list. */
+/** Nothing in the studio's past or present points at the product: no project, client link, quote or list of agreed products. */
 export const neverUsedWhere = () => and(
   tied("project_links", "product_card_id"),
   tied("presentation_items", "product_card_id"),

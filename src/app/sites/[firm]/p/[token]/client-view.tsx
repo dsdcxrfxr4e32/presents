@@ -187,13 +187,18 @@ export function ClientView(props: {
             {list.map((item) => (
               <PieceCard key={item.id} first={item.id === items[0]?.id} btn={btn} item={item} decision={decisions[item.id]} locked={locked} by={by}
                 notes={notes.filter((n) => n.itemId === item.id)} onAnswer={answer} name={name} onLoadName={loadName}
-                onNote={async (body) => {
+                onNote={(body, noteId) => {
                   const author = (name ?? "").trim();
-                  const r = await addNote({ token, itemId: item.id, body, author }).catch(() => OFFLINE);
-                  if (r.ok) { rememberName(author); setNotes((s) => [...s, r.comment]); return true; }
-                  if (r.closed) closed();
-                  setError(r.error);
-                  return false;
+                  // Saved while it is typed; "Send my choices" waits for a note still on its way.
+                  const run = (queue.current[`note:${item.id}`] ?? Promise.resolve()).then(async () => {
+                    const r = await addNote({ token, itemId: item.id, body, author, noteId: noteId ?? undefined }).catch(() => OFFLINE);
+                    if (r.ok) { rememberName(author); setNotes((s) => (s.some((x) => x.id === r.comment.id) ? s.map((x) => (x.id === r.comment.id ? r.comment : x)) : [...s, r.comment])); return r.comment.id; }
+                    if (r.closed) closed();
+                    setError(r.error);
+                    return null;
+                  });
+                  queue.current[`note:${item.id}`] = run.then(() => undefined);
+                  return run;
                 }}
                 onName={setName}
               />
@@ -242,7 +247,7 @@ export function ClientView(props: {
 
 function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, onNote, name, onName, onLoadName }: {
   first: boolean; btn: string; item: ClientItem; decision: Said; locked: boolean; by: "area" | "category"; notes: ClientComment[];
-  onAnswer: (id: string, d: ClientAnswer) => void; onNote: (body: string) => Promise<boolean>;
+  onAnswer: (id: string, d: ClientAnswer) => void; onNote: (body: string, noteId: string | null) => Promise<string | null>;
   name: string | null; onName: (v: string) => void; onLoadName: () => void;
 }) {
   const photos = [item.imageUrl, ...item.gallery].filter((u, i, a): u is string => Boolean(u) && a.indexOf(u) === i);
@@ -336,16 +341,38 @@ function PieceCard({ first, btn, item, decision, locked, by, notes, onAnswer, on
 }
 
 function Notes({ btn, notes, onNote, name, onName, onLoadName, locked }: {
-  btn: string; notes: ClientComment[]; onNote: (body: string) => Promise<boolean>; name: string | null; onName: (v: string) => void; onLoadName: () => void; locked: boolean;
+  btn: string; notes: ClientComment[]; onNote: (body: string, noteId: string | null) => Promise<string | null>; name: string | null; onName: (v: string) => void; onLoadName: () => void; locked: boolean;
 }) {
+  // Founder, 28 Dec 2026 ("Save the note as they type"): there is no button to send a note. What is typed is saved a
+  // moment after the last key and when the field is left, and "Done" only puts the field away.
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const draft = useRef<string | null>(null);
+  const last = useRef("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const save = async (text: string) => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    const next = text.trim();
+    if (!next || next === last.current) return;
+    last.current = next;
+    setState("saving");
+    const id = await onNote(next, draft.current);
+    if (id) { draft.current = id; setState("saved"); } else { last.current = ""; setState("failed"); }
+  };
+  const typed = (text: string) => {
+    setBody(text);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void save(text), 900);
+  };
+  const done = () => { void save(body); setOpen(false); setBody(""); draft.current = null; last.current = ""; setState("idle"); };
+  const shown = open && draft.current ? notes.filter((n) => n.id !== draft.current) : notes;
+  void btn;
   return (
     <div className="mt-3 pb-3" data-notes>
-      {notes.length > 0 && (
+      {shown.length > 0 && (
         <ul className="mb-3 space-y-2.5">
-          {notes.map((n) => (
+          {shown.map((n) => (
             <li key={n.id} className="rounded-[14px] bg-subtle px-3.5 py-2.5 text-left text-[14px]" data-note>
               <p className="text-[12px] text-ink-muted">{n.author} · <LocalTime iso={n.createdAt} /></p>
               <p className="mt-1 whitespace-pre-line leading-relaxed">{n.body}</p>
@@ -354,23 +381,18 @@ function Notes({ btn, notes, onNote, name, onName, onLoadName, locked }: {
         </ul>
       )}
       {open ? (
-        <form className="space-y-2.5 text-left" onSubmit={async (e) => {
-          e.preventDefault();
-          if (!body.trim() || busy) return;
-          setBusy(true);
-          const ok = await onNote(body.trim());
-          setBusy(false);
-          if (ok) { setBody(""); setOpen(false); }
-        }}>
-          <textarea className="input min-h-[96px] text-[15px]" value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000}
-            placeholder="A question or a thought for the studio" aria-label="Your note" autoFocus disabled={busy || locked} />
+        <div className="space-y-2.5 text-left" data-note-form>
+          <textarea className="input min-h-[96px] text-[15px]" value={body} onChange={(e) => typed(e.target.value)} onBlur={() => void save(body)} maxLength={2000}
+            placeholder="A question or a thought for the studio" aria-label="Your note" autoFocus disabled={locked} />
           <input className="input text-[15px]" value={name ?? ""} onChange={(e) => onName(e.target.value)} maxLength={80}
-            placeholder="Your name (optional)" aria-label="Your name" disabled={busy || locked} />
-          <div className="flex gap-2">
-            <button type="submit" className={btn} disabled={!body.trim() || busy || locked}>{busy ? "Sending…" : "Send note"}</button>
-            <button type="button" className="btn-quiet" onClick={() => { setOpen(false); setBody(""); }} disabled={busy}>Cancel</button>
+            placeholder="Your name (optional)" aria-label="Your name" disabled={locked} onBlur={() => { if (draft.current) { last.current = ""; void save(body); } }} />
+          <div className="flex items-center gap-3">
+            <button type="button" className="h-12 sm:h-10 rounded-[12px] border border-strong px-5 text-[15px] sm:text-[14px] text-ink hover:bg-hover" onClick={done} data-note-done>Done</button>
+            <p className="text-[13px] text-ink-muted" role="status" data-note-state={state}>
+              {state === "saving" ? "Saving…" : state === "saved" ? "Saved. The studio can read it." : state === "failed" ? "Not saved yet. Check your connection." : "Saved as you type."}
+            </p>
           </div>
-        </form>
+        </div>
       ) : (
         <button type="button" className="w-full h-12 sm:h-10 rounded-[12px] border border-strong text-[15px] sm:text-[14px] text-ink hover:bg-hover disabled:opacity-50"
           onClick={() => { onLoadName(); setOpen(true); }} disabled={locked} data-add-note>

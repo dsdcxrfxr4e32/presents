@@ -6,7 +6,6 @@ const TABS = [
   { key: "board", label: "Board", path: "/board" },
   { key: "quotes", label: "Quotations", path: "/quotes" },
   { key: "presentations", label: "Client links", path: "/presentations" },
-  { key: "boq", label: "Final list", path: "/boq" },
   { key: "tracking", label: "Tracking", path: "/tracking" },
   { key: "documents", label: "Documents", path: "/documents" },
   { key: "archive", label: "Archive", path: "/archive" },

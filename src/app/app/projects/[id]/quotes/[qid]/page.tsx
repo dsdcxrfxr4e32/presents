@@ -14,20 +14,21 @@ import { formatMoney } from "@/lib/money";
 import { checkList, FINISH, QUOTE_STATUS, SOURCE_LABEL } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { acceptLineAction, confirmQuoteAction, declineQuoteAction } from "../actions";
+import { quotationNo, requestName } from "@/lib/request-name";
 
-export const metadata = { title: "Quote · presents.design" };
+export const metadata = { title: "Quotation · presents.design" };
 
 const OK: Record<string, string> = {
   one: "Accepted. That product now carries this price; the others still wait for you.",
   confirmed: "Quote accepted. Its prices, lead times and availability are now on the project's products where it is the newest quote.",
-  entered: "Quote saved. Check it once more, then confirm it.", saved: "Changes saved.", declined: "Offer rejected. Its open prices never reach the project.",
+  entered: "Quotation saved. Check it once more, then accept it.", saved: "Changes saved.", declined: "Offer rejected. Its open prices never reach the project.",
   one_no: "Rejected. That product keeps the price it had.",
-  from_email: "Quote read from the email. Check what the AI marked, then confirm it.",
+  from_email: "Quotation read from the email. Check what the AI marked, then accept it.",
 };
 const ERR: Record<string, string> = {
-  permission: "You don't have permission to confirm or decline quotes. Ask your admin.", missing: "That quote no longer exists.",
-  decided: "This quote was already confirmed or declined.", locked: "Quotes can only be confirmed while the project is active.",
-  empty: "This quote has no priced products to confirm.",
+  permission: "You don't have permission to accept or reject quotations. Ask your admin.", missing: "That quotation no longer exists.",
+  decided: "This quotation was already accepted or rejected.", locked: "Quotations can only be accepted while the project is active.",
+  empty: "This quotation has no priced products to confirm.",
 };
 
 const day = (d: string) => <LocalTime iso={`${d}T12:00:00Z`} withTime={false} />;
@@ -119,16 +120,16 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   return (
     <div className="max-w-[1240px] mx-auto space-y-6">
       <div>
-        <Link href={`/app/projects/${id}/quotes`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotes</Link>
+        <Link href={`/app/projects/${id}/quotes`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotations</Link>
         <p className="text-xs text-ink-muted mt-3 mb-1.5"><span className="font-mono">{quote.code}</span> · {quote.projectName}</p>
         <div className="flex items-start gap-4">
           <div className="flex-1 min-w-0">
             <h1 className="page-title"><Link href={`/app/suppliers/${quote.supplierId}`} className="hover:underline underline-offset-4">{quote.supplier}</Link></h1>
             <p className="text-sm text-ink-secondary mt-1.5">
-              Quote <span className="font-mono">{quote.number}</span>{quoteChecks.includes("reference") && <Check />} · {day(quote.date)}
+              Quotation <span className="font-mono">{quotationNo(quote.number)}</span>{quoteChecks.includes("reference") && <Check />} · {day(quote.date)}
               {quote.validUntil && <> · valid until {day(quote.validUntil)}{quoteChecks.includes("validUntil") && <Check />}</>} · {SOURCE_LABEL[quote.source]}
               {quote.emailId && perms.quotes.canView && <> · <Link href={`/app/inbox/${quote.emailId}`} className="underline underline-offset-4" data-quote-email>See the email</Link></>}
-              {quote.rfqId && data.rfq && <> · for request <Link href={`/app/projects/${id}/quotes/requests/${quote.rfqId}`} className="font-mono underline underline-offset-4">{data.rfq.number}</Link></>}
+              {quote.rfqId && data.rfq && <> · for <Link href={`/app/projects/${id}/quotes/requests/${quote.rfqId}`} className="underline underline-offset-4">{requestName(data.rfq.number)}</Link></>}
             </p>
           </div>
           <span className={QUOTE_STATUS[quote.status].pill} data-quote-status={quote.status}>{QUOTE_STATUS[quote.status].label}</span>
@@ -137,9 +138,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       <Notice error={sp.error ? ERR[sp.error] ?? "Something went wrong." : undefined} ok={sp.ok ? OK[sp.ok] : undefined} />
       {marked > 0 && (
         <p className="text-sm text-ink-secondary" data-check-summary>
-          The AI read this quote from their {quote.source === "email_ai" ? "email" : "file"}. Compare {marked === 1 ? "the value" : `the ${marked} values`} marked{" "}
-          <span className="pill pill-yellow h-[18px] text-[11px] align-middle">Check</span> with what they sent before you confirm
-          {perms.quotes.canEdit && quote.rfqId ? <>, and <Link href={`/app/projects/${id}/quotes/${qid}/edit`} className="underline underline-offset-4">correct the quote</Link> where needed.</> : "."}
+          The AI read this quotation from their {quote.source === "email_ai" ? "email" : "file"}. Compare {marked === 1 ? "the value" : `the ${marked} values`} marked{" "}
+          <span className="pill pill-yellow h-[18px] text-[11px] align-middle">Check</span> with what they sent before you accept
+          {perms.quotes.canEdit && quote.rfqId ? <>, and <Link href={`/app/projects/${id}/quotes/${qid}/edit`} className="underline underline-offset-4">correct the quotation</Link> where needed.</> : "."}
         </p>
       )}
 
@@ -148,7 +149,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <thead>
             <tr className="text-left text-[11px] uppercase tracking-[0.12em] text-ink-muted whitespace-nowrap">
               <th className="px-5 py-3 font-normal">Product</th><th className="px-3 py-3 font-normal text-right">Qty</th>
-              {seeCost && <th className="px-3 py-3 font-normal text-right">Their last price</th>}<th className="px-3 py-3 font-normal text-right">{seeCost ? "This quote" : "Unit price"}</th>{seeCost && <th className="px-3 py-3 font-normal text-right">Change</th>}<th className="px-3 py-3 font-normal text-right">Total</th>
+              {seeCost && <th className="px-3 py-3 font-normal text-right">Their last price</th>}<th className="px-3 py-3 font-normal text-right">{seeCost ? "This quotation" : "Unit price"}</th>{seeCost && <th className="px-3 py-3 font-normal text-right">Change</th>}<th className="px-3 py-3 font-normal text-right">Total</th>
               <th className="px-3 py-3 font-normal">Lead time</th><th className="px-3 py-3 font-normal">Availability</th>{col && <th className="px-5 py-3 font-normal text-right"><span className="sr-only">Accept</span></th>}
             </tr>
           </thead>
@@ -173,7 +174,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                         </label>
                       )}
                       {quote.status === "confirmed" && !l.rejectedAt && (
-                        <span className="block text-xs mt-1 text-ink-muted" data-use={l.winning ? "in-use" : "newer"}>{l.winning ? "This price is in use on the project." : "A newer quote is in use for this product."}</span>
+                        <span className="block text-xs mt-1 text-ink-muted" data-use={l.winning ? "in-use" : "newer"}>{l.winning ? "This price is in use on the project." : "A newer quotation is in use for this product."}</span>
                       )}
                     </span>
                   </div>
@@ -181,7 +182,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                 <td className="px-3 py-3 text-right num">{Number(qtyOf(l.linkId, l.linkQty))}</td>
                 {seeCost && (
                   <td className="px-3 py-3 text-right num whitespace-nowrap" data-earlier title={earlier(l.cardId).map((b) => `${formatMoney(b.price, b.currency)} on ${dayText(b.date)}`).join("\n") || undefined}>
-                    {last(l.cardId) ? <>{formatMoney(last(l.cardId)!.price, last(l.cardId)!.currency)}<span className="block text-xs text-ink-muted">{dayText(last(l.cardId)!.date)}</span></> : <span className="text-ink-muted">First quote</span>}
+                    {last(l.cardId) ? <>{formatMoney(last(l.cardId)!.price, last(l.cardId)!.currency)}<span className="block text-xs text-ink-muted">{dayText(last(l.cardId)!.date)}</span></> : <span className="text-ink-muted">First quotation</span>}
                   </td>
                 )}
                 <td className="px-3 py-3 text-right num whitespace-nowrap font-semibold">{formatMoney(l.price, l.currency)}{flagged(l.id, "price") && <Check />}</td>
@@ -253,21 +254,21 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-5 space-y-4">
           <h2 className="section-title">Decision</h2>
           {quote.status === "confirmed" ? (
-            <p className="text-sm text-ink-secondary">{quote.confirmedBy ? `Accepted by ${quote.confirmedBy}` : "The prices were filled in by themselves when the quote came"}{quote.confirmedAt && <> on <LocalTime iso={quote.confirmedAt.toISOString()} /></>}.</p>
+            <p className="text-sm text-ink-secondary">{quote.confirmedBy ? `Accepted by ${quote.confirmedBy}` : "The prices were filled in by themselves when the quotation came"}{quote.confirmedAt && <> on <LocalTime iso={quote.confirmedAt.toISOString()} /></>}.</p>
           ) : quote.status === "rejected" ? (
             <p className="text-sm text-ink-secondary">Rejected. Its prices never reached the project.</p>
           ) : (
             <>
               <p className="text-sm text-ink-secondary">
                 Accepting puts these prices, lead times and availability on the project&apos;s products, and works out the client prices again unless one is set by hand.
-                When products have more than one accepted quote, the newest one is used. Each product can also be accepted or rejected by itself, in its line above.
+                When products have more than one accepted quotation, the newest one is used. Each product can also be accepted or rejected by itself, in its line above.
               </p>
-              {quote.projectStatus !== "active" ? <p className="text-xs text-ink-muted">Quotes can only be accepted while the project is active.</p>
+              {quote.projectStatus !== "active" ? <p className="text-xs text-ink-muted">Quotations can only be accepted while the project is active.</p>
                 : perms.quotes.canApprove ? (
                   <div className="flex flex-wrap gap-2">
                     <form action={confirmQuoteAction}>
                       <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} />
-                      <button className="btn-primary" data-confirm>{taken ? `Accept the other ${open}` : lines.length > 1 ? `Accept all ${lines.length}` : "Accept quote"}</button>
+                      <button className="btn-primary" data-confirm>{taken ? `Accept the other ${open}` : lines.length > 1 ? `Accept all ${lines.length}` : "Accept quotation"}</button>
                     </form>
                     <form action={declineQuoteAction}>
                       <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} />
@@ -275,7 +276,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                     </form>
                     {perms.quotes.canEdit && quote.rfqId && <Link href={`/app/projects/${id}/quotes/${qid}/edit`} className="btn-quiet border border-hairline" style={{ minHeight: 40 }}>Correct it</Link>}
                   </div>
-                ) : <p className="text-xs text-ink-muted">Someone with permission to approve quotes confirms it.</p>}
+                ) : <p className="text-xs text-ink-muted">Someone with permission to accept quotations accepts it.</p>}
               {draft && quote.source === "supplier_portal" && <p className="text-xs text-ink-muted">The supplier can still change their answer until you accept it.</p>}
             </>
           )}

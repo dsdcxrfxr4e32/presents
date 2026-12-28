@@ -1,10 +1,11 @@
 "use server";
 import { headers } from "next/headers";
 import { after } from "next/server";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { notifyTeam } from "@/lib/notifications";
+import { requestName } from "@/lib/request-name";
 import { sendSupplierCopy } from "@/lib/quote-copy";
 import { QUOTE_FILE_ERRORS } from "@/lib/quote-files";
 import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";
@@ -86,6 +87,17 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
         quoteId = row.id;
       }
       await writeQuoteLines(tx, r.firmId, quoteId, read.data, items);
+      // Founder, 28 Dec 2026 (red pill "Not available"): a product the supplier cannot supply says so on its line,
+      // with their own words, instead of waiting as "Pending". This is information; the designer decides what follows.
+      const L = schema.projectLinks;
+      const gone = [
+        ...read.data.unpriced.map((u) => ({ itemId: u.itemId, note: u.note })),
+        ...read.data.lines.filter((x) => x.finish === "red").map((x) => ({ itemId: x.itemId, note: x.note })),
+      ];
+      const goneLinks = gone.flatMap((g) => { const it = items.find((x) => x.id === g.itemId); return it ? [{ linkId: it.linkId, note: g.note }] : []; });
+      const back = items.map((x) => x.linkId).filter((id) => !goneLinks.some((g) => g.linkId === id));
+      if (back.length) await tx.update(L).set({ quoteUnavailable: false, quoteUnavailableNote: null }).where(and(inArray(L.id, back), eq(L.quoteUnavailable, true), isNotNull(L.quoteUnavailableNote)));
+      for (const g of goneLinks) await tx.update(L).set({ quoteUnavailable: true, quoteUnavailableNote: (g.note ?? "").slice(0, 500) || "The supplier marked it unavailable.", quoteNotNeeded: false, updatedAt: new Date() }).where(eq(L.id, g.linkId));
       // Founder, 28 Dec 2026 ("Review, then one click", over his 24 Dec "fill in by themselves"): the quote waits in
       // the list with its prices until a person accepts it.
       await tx.update(schema.rfqs).set({ status: "replied", updatedAt: new Date() }).where(eq(schema.rfqs.id, r.id));
@@ -99,8 +111,8 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
         const [sup] = await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, r.supplierId)).limit(1);
         await notifyTeam(tx, {
           module: "quotes", firmId: r.firmId, projectId: r.projectId, createdBy: r.createdBy, eventKey: "quote.arrived", actionUrl,
-          title: draft ? `${sup?.name ?? "A supplier"} changed their quote` : `Quote from ${sup?.name ?? "a supplier"}`,
-          body: `${rfq.number}: ${read.data.lines.length} of ${items.length} products priced. It waits in the list for you to accept it.`,
+          title: draft ? `${sup?.name ?? "A supplier"} changed their quotation` : `Quotation from ${sup?.name ?? "a supplier"}`,
+          body: `${requestName(rfq.number)}: ${read.data.lines.length} of ${items.length} products priced. It waits in the list for you to accept it.`,
         });
       }
       return {

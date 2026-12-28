@@ -31,7 +31,7 @@ export async function priceHistory(tx: Tx, cardId: string, currency: string): Pr
     .from(schema.cardActivityLogs)
     .where(and(eq(schema.cardActivityLogs.productCardId, cardId), sql`${schema.cardActivityLogs.metadata} ? 'tradePrice'`));
   const steps: (PriceStep & { order: number })[] = [
-    ...quotes.map((q) => ({ at: q.at, what: `Quote from ${q.supplier}`, price: q.price, currency: q.currency, order: q.made.getTime() })),
+    ...quotes.map((q) => ({ at: q.at, what: `Quotation from ${q.supplier}`, price: q.price, currency: q.currency, order: q.made.getTime() })),
     ...used.map((u) => ({ at: u.at.toISOString().slice(0, 10), what: `Used in ${u.project}`, price: u.price!, currency: u.currency, order: u.at.getTime() })),
     ...typed.flatMap((t) => {
       const to = (t.meta.tradePrice as { to?: string | null } | null)?.to;

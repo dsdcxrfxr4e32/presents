@@ -162,6 +162,13 @@
       "when": 1798435000664,
       "tag": "0022_blue_gateway",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798448542889,
+      "tag": "0023_soft_overlord",
+      "breakpoints": true
     }
   ]
 }

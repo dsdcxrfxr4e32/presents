@@ -71,7 +71,7 @@ export function TeamQuoteEntry({ items, currency, quoteId, filePrefix, action, r
   return (
     <div className="space-y-6">
       <section className="rounded-[20px] bg-surface border border-hairline shadow-card p-4 sm:p-5" data-reader>
-        <h2 className="section-title">Let the AI read their quote</h2>
+        <h2 className="section-title">Let the AI read their quotation</h2>
         <p className="text-sm text-ink-secondary mt-1.5">
           Choose the PDF or photo {supplier} sent, and the form below fills in. Check every value before saving: the AI marks what it inferred or couldn&apos;t read plainly.
         </p>
@@ -106,7 +106,7 @@ export function TeamQuoteEntry({ items, currency, quoteId, filePrefix, action, r
         {stage.at === "error" && <p className="notice mt-4" role="alert" data-read-error>{stage.message}</p>}
       </section>
 
-      <QuoteForm key={formKey} items={items} draft={draft} currency={currency} action={action} audience="team" submitLabel="Save quote"
+      <QuoteForm key={formKey} items={items} draft={draft} currency={currency} action={action} audience="team" submitLabel="Save quotation"
         quoteId={quoteId} filePrefix={filePrefix} uploadUrl={UPLOAD_URL} readByAi={aiRead} />
     </div>
   );

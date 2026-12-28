@@ -10,8 +10,9 @@ import { quoteFileLabel, quoteFilePrefix } from "@/lib/quote-files";
 import { checkList, type QuoteDraft } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { updateQuote } from "../../actions";
+import { quotationNo } from "@/lib/request-name";
 
-export const metadata = { title: "Correct a quote · presents.design" };
+export const metadata = { title: "Correct a quotation · presents.design" };
 
 /** A quote waiting for review can be corrected before anyone confirms it. */
 export default async function EditQuotePage({ params }: { params: Promise<{ id: string; qid: string }> }) {
@@ -56,11 +57,11 @@ export default async function EditQuotePage({ params }: { params: Promise<{ id: 
   return (
     <div className="max-w-[760px] mx-auto space-y-6">
       <div>
-        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quote {quote.number}</Link>
-        <h1 className="page-title mt-3">Correct the quote from {quote.supplier}</h1>
+        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotation {quotationNo(quote.number)}</Link>
+        <h1 className="page-title mt-3">Correct the quotation from {quote.supplier}</h1>
       </div>
       {!perms.quotes.canEdit ? <p className="text-sm text-ink-secondary">You don&apos;t have permission to change quotes. Ask your admin.</p>
-        : quote.status !== "draft_ai_review" ? <p className="text-sm text-ink-secondary">Only a quote waiting for review can be changed.</p>
+        : quote.status !== "draft_ai_review" ? <p className="text-sm text-ink-secondary">Only a quotation waiting for review can be changed.</p>
         : <QuoteForm items={items.map((it) => ({ id: it.id, title: it.title, sku: it.sku, imageUrl: it.imageUrl, quantity: it.quantity, notes: it.notes }))} draft={draft}
             currency={draft.currency} action={updateQuote.bind(null, id, qid)} audience="team" submitLabel="Save changes"
             quoteId={qid} filePrefix={quoteFilePrefix(s.firm.id, id, qid)} uploadUrl="/api/quotes/upload" readByAi={readByAi} />}

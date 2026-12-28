@@ -7,7 +7,7 @@ import type { Can } from "./board";
 import { UNNAMED_PROJECT } from "@/lib/projects";
 import { slugOf } from "@/lib/share-key";
 import { Checkout, readyToOrder } from "./checkout";
-import { approve, recordAnswer, setPrices, showToClient, type SelectResult, type ShowResult } from "./select-actions";
+import { approve, recordAnswer, setPrices, setSupplierMany, showToClient, type SelectResult, type ShowResult } from "./select-actions";
 
 /**
  * The bar that appears when products are chosen on the board. Every action here runs on the chosen products only,
@@ -20,7 +20,9 @@ type How = "markup" | "retail" | "typed";
 const plural = (n: number, one = "product", more = "products") => `${n} ${n === 1 ? one : more}`;
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDone, onClear, onAside, toast }: {
+export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDone, onClear, onAside, toast, suppliers = [] }: {
+  /** The studio's suppliers by name, for "Set the supplier". */
+  suppliers?: string[];
   /** In the list the bar stands at the far right, the checkout last (founder, 24 Dec 2026). */
   right?: boolean;
   projectId: string; projectName: string; chosen: Item[]; can: Can;
@@ -35,6 +37,7 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [pricing, setPricing] = useState(false);
+  const [supplying, setSupplying] = useState(false);
   const [menu, setMenu] = useState(false);
   const [showing, setShowing] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -85,18 +88,19 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
         className="absolute left-1/2 -translate-x-1/2 bottom-6 z-40 max-w-[calc(100%-2rem)] rounded-[16px] bg-[#161616] text-white shadow-[0_14px_34px_rgba(22,22,22,0.28)] pl-[18px] pr-2.5 py-2 flex flex-wrap items-center gap-2">
         <span className="mr-2.5 font-display text-[21px] leading-none whitespace-nowrap" data-chosen-count>{n} chosen</span>
         {/* Three buttons only (founder, 24 Dec 2026): the rest is set in the list's own columns, and for many products at once in the "…". */}
-        {can.askPrices && <button type="button" className={dark} data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask supplier for a quote</button>}
+        {can.askPrices && <button type="button" className={dark} data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask supplier for a quotation</button>}
         {can.show && <button type="button" className={dark} data-act="show" disabled={!!busy} onClick={() => { if (n > 300) { toast("Choose up to 300 products for one link."); return; } setShowing(true); }}>Show to client</button>}
         {!allApproved && can.approve && (
           <button type="button" className={dark} data-act="approve" disabled={!!busy}
             onClick={() => void run("approve", () => approve({ projectId, linkIds: ids, approved: true }), (d) => `${plural(d)} ready to order.`)}>Ready to order</button>
         )}
-        {(can.setPrice || can.recordAnswer || can.setAside || can.unapprove) && (
+        {(can.setPrice || can.editRow || can.recordAnswer || can.setAside || can.unapprove) && (
           <span className="relative" ref={more}>
             <button type="button" className={dark} data-act="more" aria-haspopup="menu" aria-expanded={menu} disabled={!!busy} onClick={() => setMenu((v) => !v)}>More</button>
             {menu && (
               <span role="menu" className="absolute bottom-[calc(100%+8px)] right-0 w-[210px] rounded-[12px] bg-surface text-ink border border-hairline shadow-lift p-1.5 flex flex-col" data-more-menu>
                 {can.setPrice && <button type="button" role="menuitem" className={line} data-act="price" onClick={() => { setMenu(false); setPricing(true); }}>Set the client price</button>}
+                {can.editRow && <button type="button" role="menuitem" className={line} data-act="supplier" onClick={() => { setMenu(false); setSupplying(true); }}>Set the supplier</button>}
                 {can.recordAnswer && <button type="button" role="menuitem" className={line} data-answer="yes" onClick={() => said("yes")}>The client said yes</button>}
                 {can.recordAnswer && <button type="button" role="menuitem" className={line} data-answer="no" onClick={() => said("no")}>The client said no</button>}
                 {can.unapprove && ready.length > 0 && <button type="button" role="menuitem" className={line} data-act="unapprove"
@@ -123,6 +127,11 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
           }} />
       )}
 
+      {supplying && (
+        <SupplierDialog n={n} suppliers={suppliers} onClose={() => setSupplying(false)}
+          onSet={(name) => { setSupplying(false); void run("supplier", () => setSupplierMany({ projectId, linkIds: ids, name }), (d) => `${name} is the supplier of ${plural(d)}.`); }} />
+      )}
+
       {showing && (
         <ShowDialog projectId={projectId} chosen={chosen} suggested={projectName === UNNAMED_PROJECT ? "" : projectName}
           onClose={() => setShowing(false)} onMade={(r) => onDone({ ok: true, standing: r.standing, done: r.shown })}
@@ -141,6 +150,29 @@ export function Modal({ label, onClose, children, wide = false }: { label: strin
       className={`m-auto rounded-[20px] bg-surface text-ink border border-hairline shadow-lift p-0 backdrop:bg-black/30 ${wide ? "w-[min(680px,calc(100vw/var(--ui,1)-2rem))]" : "w-[min(440px,calc(100vw/var(--ui,1)-2rem))]"}`}>
       <div className="p-6">{children}</div>
     </dialog>
+  );
+}
+
+/** One supplier for every chosen product (founder, 28 Dec 2026): a name from the studio's list, or a new one typed. */
+function SupplierDialog({ n, suppliers, onClose, onSet }: { n: number; suppliers: string[]; onClose: () => void; onSet: (name: string) => void }) {
+  const [name, setName] = useState("");
+  const ok = name.trim() !== "";
+  const near = suppliers.filter((x) => x.toLowerCase().includes(name.trim().toLowerCase())).slice(0, 8);
+  return (
+    <Modal label="Set the supplier" onClose={onClose}>
+      <h2 className="font-display text-[22px] leading-tight">Supplier for {plural(n)}</h2>
+      <p className="mt-1 text-[13px] text-ink-secondary">For this project&apos;s lines. Products already ordered keep their supplier.</p>
+      <form className="mt-4" onSubmit={(e) => { e.preventDefault(); if (ok) onSet(name.trim()); }}>
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Type or choose a supplier" aria-label="Supplier" data-supplier-many className="input w-full" />
+        {near.length > 0 && <div className="mt-2 flex flex-col" data-supplier-options>
+          {near.map((x) => <button key={x} type="button" className="text-left text-[14px] rounded-[8px] px-3 py-2 hover:bg-hover" onClick={() => onSet(x)}>{x}</button>)}
+        </div>}
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" className="btn-quiet border border-hairline" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn-primary" disabled={!ok}>Set the supplier</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

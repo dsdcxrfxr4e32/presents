@@ -9,6 +9,42 @@ import { sendEmail } from "@/lib/email";
 import { MODULES, ACTIONS, MODULE_ACTIONS } from "@/lib/permissions";
 
 const back = (q = "") => redirect(`/app/settings/team${q}`);
+const ALL = { canView: true, canCreate: true, canEdit: true, canDelete: true, canApprove: true, canSendExternal: true, canExport: true };
+const VIEW = { canView: true, canCreate: false, canEdit: false, canDelete: false, canApprove: false, canSendExternal: false, canExport: false };
+
+/**
+ * Founder, 28 Dec 2026 ("Three roles, designer by default"): a person is an Admin, a Designer or View only. A designer
+ * may do everything in every project; view only sees and changes nothing; an admin also runs the team and the studio.
+ * The studio always keeps one admin.
+ */
+export async function setRole(form: FormData) {
+  const { user: admin, firm } = await requireAdmin();
+  const userId = String(form.get("userId"));
+  const role = z.enum(["admin", "designer", "view"]).safeParse(form.get("role"));
+  if (!role.success || !z.string().uuid().safeParse(userId).success) back();
+  const to = role.data!;
+  let refused = false;
+  await withTenantContext(firm.id, async (tx) => {
+    const [target] = await tx.select().from(schema.users).where(eq(schema.users.id, userId));
+    if (!target || target.status === "revoked") return;
+    if (target.role === "admin" && to !== "admin") {
+      const others = await tx.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.role, "admin"), eq(schema.users.status, "active"), ne(schema.users.id, userId)));
+      if (!others.length) { refused = true; return; }
+    }
+    await tx.update(schema.users).set({ role: to === "admin" ? "admin" : "user" }).where(eq(schema.users.id, userId));
+    const set = to === "view" ? VIEW : ALL;
+    for (const mod of MODULES) {
+      const done = await tx.update(schema.userModulePermissions).set({ ...set, updatedBy: admin.id, updatedAt: new Date() })
+        .where(and(eq(schema.userModulePermissions.userId, userId), eq(schema.userModulePermissions.module, mod))).returning({ id: schema.userModulePermissions.id });
+      if (!done.length) await tx.insert(schema.userModulePermissions).values({ firmId: firm.id, userId, module: mod, updatedBy: admin.id, ...set });
+    }
+    await tx.insert(schema.permissionAuditLogs).values({
+      firmId: firm.id, actorUserId: admin.id, targetUserId: userId, action: `role_${to}`, beforeState: { role: target.role }, afterState: { role: to },
+    });
+  });
+  revalidatePath("/app");
+  back(refused ? "?error=lastadmin" : "?ok=role");
+}
 
 export async function inviteUser(form: FormData) {
   const { user: admin, firm } = await requireAdmin();
@@ -26,9 +62,9 @@ export async function inviteUser(form: FormData) {
   await withTenantContext(firm.id, async (tx) => {
     const [u] = await tx.insert(schema.users).values({ firmId: firm.id, email, fullName, invitedBy: admin.id })
       .returning({ id: schema.users.id });
-    // New members start with view access everywhere; the admin grants more below.
+    // A new person is a Designer (founder, 28 Dec 2026): they work on every project from the first day.
     await tx.insert(schema.userModulePermissions).values(MODULES.map((module) => ({
-      firmId: firm.id, userId: u.id, module, updatedBy: admin.id, canView: true,
+      firmId: firm.id, userId: u.id, module, updatedBy: admin.id, ...ALL,
     })));
     await tx.insert(schema.permissionAuditLogs).values({
       firmId: firm.id, actorUserId: admin.id, targetUserId: u.id, action: "user_invited", afterState: { email, fullName },

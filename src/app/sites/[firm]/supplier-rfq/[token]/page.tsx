@@ -11,6 +11,7 @@ import { quoteFilePrefix } from "@/lib/quote-files";
 import { loadSupplierView, resolveRfqToken } from "@/lib/quotes";
 import { submitSupplierQuote } from "./actions";
 import { SupplierQuote } from "./supplier-quote";
+import { requestName } from "@/lib/request-name";
 
 /**
  * The supplier's private page (spec 4.6 channel B, 5.6), at {firm}.presents.design/supplier-rfq/{token}. The token
@@ -29,7 +30,7 @@ const open = cache(async (firm: string, token: string) => {
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { firm, token } = await params;
   const r = await open(firm, token);
-  return { title: r ? `Request for quotation ${r.number}` : "Request for quotation", robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: r ? `${requestName(r.number)} for a quotation` : "Request for quotation", robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
 
 export default async function SupplierRfqPage({ params }: { params: Params }) {
@@ -52,7 +53,7 @@ export default async function SupplierRfqPage({ params }: { params: Params }) {
       </header>
 
       <section className="mx-auto w-full max-w-[720px] px-5 sm:px-8 pt-10 sm:pt-14 text-center">
-        <p className="eyebrow">Request for quotation · <span className="font-mono">{r.number}</span></p>
+        <p className="eyebrow">{requestName(r.number)} for a quotation</p>
         <h1 className="mt-4 font-display text-[34px] sm:text-[44px] leading-[1.06]" data-supplier-name>{`For ${supplierName}`}</h1>
         {v.state === "open" && (
           <>
@@ -77,7 +78,7 @@ export default async function SupplierRfqPage({ params }: { params: Params }) {
           <div className="rounded-[24px] bg-surface border border-hairline shadow-card px-6 py-10 text-center" data-closed={v.state}>
             <h2 className="font-display text-[30px] leading-tight">{v.state === "confirmed" ? "Thank you" : v.state === "expired" ? "This link has expired" : "This request is closed"}</h2>
             <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
-              {v.state === "confirmed" ? `${studio.name} has confirmed your quote. They will be in touch about the next steps.`
+              {v.state === "confirmed" ? `${studio.name} has accepted your quotation. They will be in touch about the next steps.`
                 : v.state === "expired" ? `Ask ${studio.name} for a new link if you would still like to quote.`
                 : `${studio.name} is no longer taking answers on this page. Contact the studio if you have a question.`}
             </p>

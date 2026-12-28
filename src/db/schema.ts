@@ -184,7 +184,7 @@ export const projects = pgTable("projects", {
   name: text("name").notNull(),
   clientName: text("client_name"),
   description: text("description"),
-  status: projectStatus("status").notNull().default("upcoming"),
+  status: projectStatus("status").notNull().default("active"),
   relatedProjectIds: uuid("related_project_ids").array().notNull().default(sql`'{}'::uuid[]`),
   defaultCurrency: currency("default_currency"),
   completedAt: ts("completed_at"),
@@ -321,6 +321,14 @@ export const projectLinks = pgTable("project_links", {
   quoteReceivedOn: date("quote_received_on"),
   /** "Not needed" (founder, 24 Dec 2026): this line needs no quote from a supplier. Sending a request, or a quote coming in, takes it back. */
   quoteNotNeeded: boolean("quote_not_needed").notNull().default(false),
+  /** "Not available" (founder, 28 Dec 2026): the supplier said they cannot supply this product, on their page or, noted by hand, by phone or email. A new request or an accepted price takes it back. */
+  quoteUnavailable: boolean("quote_unavailable").notNull().default(false),
+  /** The supplier's own words with it, shown in the notes column. */
+  quoteUnavailableNote: text("quote_unavailable_note"),
+  /** Founder, 28 Dec 2026: a supplier price accepted after the client's yes leaves the client price alone; this keeps what the supplier price was, so the line says "Supplier price up". Cleared when the client price is set again. */
+  supplierPriceWas: money("supplier_price_was"),
+  /** How many were on the line when it was ordered, kept when the number is changed afterwards (founder, 28 Dec 2026). */
+  quantityWhenOrdered: numeric("quantity_when_ordered", { precision: 12, scale: 2 }),
   snapshotTitle: text("snapshot_title").notNull(),
   snapshotSkuCode: text("snapshot_sku_code"),
   snapshotBrand: text("snapshot_brand"),
@@ -438,6 +446,8 @@ export const rfqs = pgTable("rfqs", {
   uploadTokenExpiresAt: ts("upload_token_expires_at").notNull(),
   sentAt: ts("sent_at"),
   sentBy: userRef("sent_by"),
+  /** The last time the studio reminded the supplier of this request (founder, 28 Dec 2026). */
+  remindedAt: ts("reminded_at"),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

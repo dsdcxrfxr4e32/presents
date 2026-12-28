@@ -31,7 +31,7 @@ const FILLS = {
 const MONEY = "#,##0.00";
 const COLUMNS: Array<{ header: string; width: number; align?: "right" }> = [
   { header: "Product", width: 42 }, { header: "Quantity", width: 9, align: "right" }, { header: "Unit price", width: 13, align: "right" },
-  { header: "Total", width: 14, align: "right" }, { header: "Supplier", width: 22 }, { header: "Quote #", width: 17 },
+  { header: "Total", width: 14, align: "right" }, { header: "Supplier", width: 22 }, { header: "Quotation #", width: 17 },
   { header: "Finishes", width: 13 }, { header: "Lead time", width: 14 }, { header: "Who orders", width: 11 },
   { header: "Currency", width: 9 }, { header: "Notes", width: 50 },
 ];
@@ -46,7 +46,7 @@ export async function boqWorkbook(i: XlsxInput): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "presents.design";
   wb.created = new Date();
-  const ws = wb.addWorksheet("Final list", {
+  const ws = wb.addWorksheet("Agreed products", {
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 } },
     headerFooter: { oddFooter: "&L&8&K8A7F75Page &P of &N" },
   });
@@ -86,7 +86,7 @@ export async function boqWorkbook(i: XlsxInput): Promise<Buffer> {
     const row = ws.getRow(r);
     const priced = Number(l.unitPrice) !== 0;
     const notes = [
-      l.flagged ? "Price to check: a newer quote changed it." : null,
+      l.flagged ? "Price to check: a newer quotation changed it." : null,
       priced ? null : "No price yet.",
       l.finishNotes ? `Supplier: ${l.finishNotes}` : null,
       ...l.notes.map((x) => `${day(x.at, i.timeZone)}, ${x.author}: ${x.body}`),

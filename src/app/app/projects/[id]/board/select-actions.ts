@@ -26,7 +26,7 @@ type Session = Awaited<ReturnType<typeof requireSession>>;
 type Link = typeof schema.projectLinks.$inferSelect;
 
 export type SelectResult =
-  | { ok: true; standing: Record<string, Standing>; done: number; note?: string; gone?: string[] }
+  | { ok: true; standing: Record<string, Standing>; done: number; note?: string; gone?: string[]; supplierFor?: { name: string; linkIds: string[] } }
   | { ok: false; error: string }
   /** The action needs a yes from the person first, such as ordering something the client has not approved. */
   | { ok: false; ask: string };
@@ -49,7 +49,7 @@ const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one
 /** The shared start of every action: who is asking, may they, and which of the chosen products are still in play. */
 async function act(
   input: z.input<typeof Base>, need: (p: Permissions) => boolean, denied: string,
-  work: (tx: Tx, s: Session, links: Link[], project: { status: string }) => Promise<{ done: number; note?: string; gone?: string[] }>,
+  work: (tx: Tx, s: Session, links: Link[], project: { status: string }) => Promise<{ done: number; note?: string; gone?: string[]; supplierFor?: { name: string; linkIds: string[] } }>,
 ): Promise<SelectResult> {
   const d = Base.safeParse(input);
   if (!d.success) return { ok: false, error: MSG.invalid };
@@ -83,7 +83,7 @@ async function act(
 }
 class Ask extends Error {}
 
-/** A new client price reaches the product's line on a draft final list. A final list never changes: the count of lines left alone comes back. */
+/** A new client price reaches the product's line on the draft of agreed products. A closed version never changes: the count of lines left alone comes back. */
 async function priceOntoBoq(tx: Tx, boq: Awaited<ReturnType<typeof currentBoq>>, l: Link, price: string): Promise<number> {
   if (!boq) return 0;
   const bl = schema.boqLines;
@@ -109,8 +109,8 @@ const PriceInput = Base.extend({
 
 /**
  * Sets the client's price for this project, product by product: the supplier's price plus a percentage, the retail
- * price, or a typed amount. The library's own price doesn't change. A product on the draft final list takes the new
- * price there too; a final list never changes.
+ * price, or a typed amount. The library's own price doesn't change. A product on the draft of agreed products takes the new
+ * price there too; a closed version never changes.
  */
 export async function setPrices(input: z.input<typeof PriceInput>): Promise<SelectResult> {
   const d = PriceInput.safeParse(input);
@@ -141,7 +141,6 @@ export async function setPrices(input: z.input<typeof PriceInput>): Promise<Sele
     }
     const notes: string[] = [];
     if (waiting.length) notes.push(`${names(waiting)} ${waiting.length === 1 ? "has" : "have"} no ${how.kind === "retail" ? "retail price" : "supplier price"} yet, so ${waiting.length === 1 ? "it was" : "they were"} left as ${waiting.length === 1 ? "it is" : "they are"}.`);
-    if (onFinal) notes.push(`${many(onFinal, "product")} on the final list ${onFinal === 1 ? "keeps its" : "keep their"} price there until you open a new version.`);
     return { done, note: notes.join(" ") || undefined };
   });
 }
@@ -206,7 +205,7 @@ const outOfReady = (n: number) => (n ? `${many(n, "product")} taken out of "Read
 const ApproveInput = Base.extend({ approved: z.boolean() });
 
 /**
- * The studio's own decision that a product is in: it becomes approved and goes onto the draft final list. Taking
+ * The studio's own decision that a product is in: it becomes approved and goes onto the draft of agreed products. Taking
  * the approval back takes it off the draft again. An order under way keeps its approval.
  */
 export async function approve(input: z.input<typeof ApproveInput>): Promise<SelectResult> {
@@ -240,6 +239,12 @@ export async function approve(input: z.input<typeof ApproveInput>): Promise<Sele
 
 /* ---------- ordering ---------- */
 
+/** Founder, 28 Dec 2026 ("Refuse until there is a price"): nothing is ordered while the studio does not know what it pays for it. */
+function noPrice(links: Array<{ snapshotTitle: string; snapshotTradePrice: string | null }>) {
+  const bare = links.filter((l) => l.snapshotTradePrice == null);
+  if (bare.length) throw new Refused(`${names(bare.map((l) => l.snapshotTitle))} ${bare.length === 1 ? "has" : "have"} no supplier price yet. Type it in the Supplier price column, then order.`);
+}
+
 const OrderInput = Base.extend({ confirmed: z.boolean(), today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() });
 
 /**
@@ -251,10 +256,10 @@ export async function startOrders(input: z.input<typeof OrderInput>): Promise<Se
   if (!d.success) return { ok: false, error: MSG.invalid };
   const { projectId, confirmed } = d.data;
   return act(d.data, (p) => p.tracking.canEdit, "You don't have permission to start orders. Ask your studio admin.", async (tx, s, links, project) => {
-    // The first order starts the project: an upcoming one becomes active by itself.
-    if (project.status === "upcoming") await tx.update(schema.projects).set({ status: "active" }).where(eq(schema.projects.id, projectId));
+    if (project.status !== "active") return { done: 0 };
     const fresh = links.filter((l) => l.trackingStatus === "not_ordered");
     if (!fresh.length) return { done: 0, note: links.length === 1 ? "It is already ordered." : "They are already ordered." };
+    noPrice(fresh);
     const open = fresh.filter((l) => l.linkStatus !== "approved");
     if (open.length && !confirmed) {
       throw new Ask(`${names(open.map((l) => l.snapshotTitle))} ${open.length === 1 ? "is" : "are"} not marked ready to order yet. Order ${open.length === 1 ? "it" : "them"} anyway?`);
@@ -282,8 +287,8 @@ export async function setOrderStatus(input: z.input<typeof OrderStatusInput>): P
   if (!d.success) return { ok: false, error: MSG.invalid };
   const { projectId, status } = d.data;
   return act(d.data, (p) => p.tracking.canEdit, "You don't have permission to change orders. Ask your studio admin.", async (tx, s, links, project) => {
-    if (project.status === "upcoming" && status !== "not_ordered") await tx.update(schema.projects).set({ status: "active" }).where(eq(schema.projects.id, projectId));
-    else if (project.status !== "active") return { done: 0 };
+    if (project.status !== "active") return { done: 0 };
+    if (status !== "not_ordered") noPrice(links.filter((l) => l.trackingStatus === "not_ordered"));
     let done = 0;
     for (const l of links) {
       if (l.trackingStatus === status) continue;
@@ -299,6 +304,37 @@ export async function setOrderStatus(input: z.input<typeof OrderStatusInput>): P
       done++;
     }
     return { done };
+  });
+}
+
+/* ---------- the supplier, for many at once ---------- */
+
+/**
+ * Founder, 28 Dec 2026 ("'Set the supplier' under More"): the chosen products get one supplier in one step, as when
+ * it is typed on a line. A new name is added to the studio's suppliers. Ordered products keep theirs and are named.
+ */
+export async function setSupplierMany(input: z.input<typeof Base> & { name: string }): Promise<SelectResult> {
+  const name = String(input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (!name) return { ok: false, error: "Type the supplier's name." };
+  return act(input, (p) => p.capture.canEdit, "You don't have permission to change this. Ask your studio admin.", async (tx, s, links) => {
+    const S = schema.suppliers, L = schema.projectLinks, C = schema.productCards;
+    let [supplier] = await tx.select({ id: S.id, name: S.name }).from(S).where(and(isNull(S.deletedAt), sql`lower(${S.name}) = lower(${name})`)).limit(1);
+    let note: string | undefined;
+    if (!supplier) {
+      [supplier] = await tx.insert(S).values({ firmId: s.firm.id, name, createdBy: s.user.id }).returning({ id: S.id, name: S.name });
+      note = `${supplier.name} is new, so it was added to your suppliers.`;
+    }
+    const kept = links.filter((l) => l.trackingStatus !== "not_ordered" && l.snapshotSupplierId !== supplier.id);
+    const mine = links.filter((l) => l.trackingStatus === "not_ordered" && l.snapshotSupplierId !== supplier.id);
+    const now = new Date();
+    for (const l of mine) {
+      await tx.update(L).set({ snapshotSupplierId: supplier.id, updatedAt: now }).where(eq(L.id, l.id));
+      // The product in the library follows where it said the same as the line, as when the supplier is typed on one line.
+      await tx.update(C).set({ supplierId: supplier.id, updatedAt: now }).where(and(eq(C.id, l.productCardId), l.snapshotSupplierId ? eq(C.supplierId, l.snapshotSupplierId) : isNull(C.supplierId)));
+      await logCard(tx, s, l.productCardId, "updated", l.projectId, { row: "supplier", to: supplier.name });
+    }
+    if (kept.length) note = [note, `${names(kept.map((l) => l.snapshotTitle))} ${kept.length === 1 ? "is" : "are"} already ordered, so ${kept.length === 1 ? "it keeps its" : "they keep their"} supplier.`].filter(Boolean).join(" ");
+    return { done: mine.length, note, supplierFor: { name: supplier.name, linkIds: mine.map((l) => l.id) } };
   });
 }
 
@@ -323,7 +359,7 @@ export async function setAsideMany(input: z.input<typeof Base>): Promise<SelectR
 const ROW_FIELDS = ["title", "supplier", "cost", "price", "rough", "quantity", "link", "notes", "orderedBy", "quote", "delivery", "notOrdered"] as const;
 export type RowField = (typeof ROW_FIELDS)[number];
 /** What the row shows after the edit. Only the cells that changed are present. */
-export type RowPatch = { checks?: string[]; title?: string; supplierName?: string | null; quantity?: string; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; orderedBy?: string | null; deliveryDate?: string | null; notOrderedSaid?: boolean; roughPct?: string | null };
+export type RowPatch = { checks?: string[]; title?: string; supplierName?: string | null; quantity?: string; quantityWhenOrdered?: string | null; clientPrice?: string | null; sourceUrl?: string | null; notes?: string | null; orderedBy?: string | null; deliveryDate?: string | null; notOrderedSaid?: boolean; roughPct?: string | null };
 export type RowResult =
   | { ok: true; standing: Record<string, Standing>; row: RowPatch; note?: string }
   | { ok: false; error: string };
@@ -412,7 +448,7 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
         await log({ supplierPrice: cost, was: l.snapshotTradePrice, currency: l.currency });
         if (price !== l.snapshotClientPrice && price != null) {
           const onFinal = await priceOntoBoq(tx, await currentBoq(tx, projectId), l, price);
-          if (onFinal) note = "The final list keeps its price until you open a new version.";
+          void onFinal;
           row.clientPrice = price;
         }
       }
@@ -427,13 +463,13 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
         const rough = !price ? null : pct != null ? pct.toFixed(2) : l.priceRoughPct;
         if (price === l.snapshotClientPrice && rough === l.priceRoughPct) return { done: 0 };
         await tx.update(L).set(price
-          ? { snapshotClientPrice: price, pricingFormulaType: "custom", pricingFormulaValue: null, isCustomPrice: true, priceRoughPct: rough, updatedAt: now }
-          : { snapshotClientPrice: null, pricingFormulaType: "trade_plus_pct", pricingFormulaValue: null, isCustomPrice: false, priceRoughPct: null, updatedAt: now }).where(eq(L.id, l.id));
+          ? { snapshotClientPrice: price, pricingFormulaType: "custom", pricingFormulaValue: null, isCustomPrice: true, priceRoughPct: rough, supplierPriceWas: null, updatedAt: now }
+          : { snapshotClientPrice: null, supplierPriceWas: null, pricingFormulaType: "trade_plus_pct", pricingFormulaValue: null, isCustomPrice: false, priceRoughPct: null, updatedAt: now }).where(eq(L.id, l.id));
         row.roughPct = rough;
         await log(price ? { clientPrice: price, was: l.snapshotClientPrice, currency: l.currency, how: "typed" } : { clientPriceCleared: true });
         if (price) {
           const onFinal = await priceOntoBoq(tx, await currentBoq(tx, projectId), l, price);
-          if (onFinal) note = "The final list keeps its price until you open a new version.";
+          void onFinal;
         }
         row.clientPrice = price;
       }
@@ -454,7 +490,11 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
         if (!value || !Number.isFinite(n) || n <= 0 || n > 9_999_999) throw new Refused("Type the quantity as a number above zero.");
         const quantity = n.toFixed(2);
         if (quantity === l.quantity) return { done: 0 };
-        await tx.update(L).set({ quantity, updatedAt: now }).where(eq(L.id, l.id));
+        // Founder, 28 Dec 2026: a number changed after the order keeps what was ordered, so the line can say so.
+        const ordered = l.trackingStatus !== "not_ordered";
+        const kept = !ordered ? null : l.quantityWhenOrdered === quantity ? null : l.quantityWhenOrdered ?? l.quantity;
+        await tx.update(L).set({ quantity, quantityWhenOrdered: kept, updatedAt: now }).where(eq(L.id, l.id));
+        row.quantityWhenOrdered = kept;
         const boq = await currentBoq(tx, projectId);
         if (boq?.status === "draft") {
           const bl = schema.boqLines;
@@ -486,12 +526,12 @@ export async function editRow(input: z.input<typeof RowInput>): Promise<RowResul
       }
       // The supplier's quote, noted by hand (founder, 24 Dec 2026): "none", "asked:2026-12-24" or "received:2026-12-24".
       if (field === "quote") {
-        const m = /^(?:(none|unneeded)|(asked|received):(\d{4}-\d{2}-\d{2}))$/.exec(value);
+        const m = /^(?:(none|unneeded|unavailable)|(asked|received):(\d{4}-\d{2}-\d{2}))$/.exec(value);
         if (!m || (m[3] && Number.isNaN(Date.parse(m[3])))) throw new Refused(MSG.invalid);
         // A day ahead of UTC is still today somewhere.
         if (m[3] && Date.parse(m[3]) > Date.now() + 86_400_000) throw new Refused("That day hasn't come yet. Choose today or an earlier day.");
-        const next = m[1] === "unneeded" ? {} : m[1] ? { quoteAskedOn: null, quoteReceivedOn: null } : m[2] === "asked" ? { quoteAskedOn: m[3], quoteReceivedOn: null } : { quoteReceivedOn: m[3], ...(l.quoteAskedOn && l.quoteAskedOn > m[3] ? { quoteAskedOn: null } : {}) };
-        await tx.update(L).set({ ...next, quoteNotNeeded: m[1] === "unneeded", updatedAt: now }).where(eq(L.id, l.id));
+        const next = m[1] === "unneeded" || m[1] === "unavailable" ? {} : m[1] ? { quoteAskedOn: null, quoteReceivedOn: null } : m[2] === "asked" ? { quoteAskedOn: m[3], quoteReceivedOn: null } : { quoteReceivedOn: m[3], ...(l.quoteAskedOn && l.quoteAskedOn > m[3] ? { quoteAskedOn: null } : {}) };
+        await tx.update(L).set({ ...next, quoteNotNeeded: m[1] === "unneeded", quoteUnavailable: m[1] === "unavailable", ...(m[1] === "unavailable" ? {} : { quoteUnavailableNote: null }), updatedAt: now }).where(eq(L.id, l.id));
         await log({ quote: m[1] ?? m[2], on: m[3] ?? null });
       }
 
@@ -582,7 +622,7 @@ export async function acceptQuote(input: { projectId: string; quoteId: string; l
     if (!q) return { ok: false as const, error: MSG.none };
     const out = d.data.reject ? await rejectQuoteLines(tx, s, q.id, d.data.linkId) : d.data.linkId ? await acceptQuoteLine(tx, s, q.id, d.data.linkId) : await confirmQuote(tx, s, q.id);
     if (out !== "confirmed" && out !== "rejected") {
-      return { ok: false as const, error: out === "not_draft" ? "This quote was already accepted or declined." : out === "project_locked" ? "Make the project active before accepting a quote." : d.data.reject ? "This quote could not be rejected." : "This quote could not be accepted." };
+      return { ok: false as const, error: out === "not_draft" ? "This quotation was already accepted or declined." : out === "project_locked" ? "Make the project active before accepting a quote." : d.data.reject ? "This quotation could not be rejected." : "This quotation could not be accepted." };
     }
     const ids = (await tx.select({ id: schema.quoteLines.projectLinkId }).from(schema.quoteLines).where(eq(schema.quoteLines.quoteId, q.id))).map((x) => x.id);
     const standing = await standingOf(tx, d.data.projectId, ids, { seeCost: perms.quotes.canView });

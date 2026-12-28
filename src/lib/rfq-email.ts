@@ -1,5 +1,6 @@
 import "server-only";
 import { rfqSubject } from "./quotes";
+import { requestName } from "./request-name";
 
 /**
  * The quote request a supplier receives (spec 4.5 auto-email mode): their products with photo, code and quantity,
@@ -31,7 +32,7 @@ export function rfqMail(m: RfqMail) {
     "Please send your prices, lead times and availability on this private page:",
     m.link,
     "",
-    `The page stays open until ${day(m.expiresAt)}, and you can change your answer there until the studio confirms it. You can also reply to this email.`,
+    `The page stays open until ${day(m.expiresAt)}, and you can change your answer there until the studio accepts it. You can also reply to this email.`,
     "",
     m.studio.name,
     ...contact,
@@ -52,7 +53,7 @@ export function rfqMail(m: RfqMail) {
   <div style="max-width:600px;margin:0 auto;padding:32px 20px">
     <div style="background:#FFFFFF;border:1px solid #E7E1D8;border-radius:20px;padding:32px">
       ${logo ? `<img src="${esc(logo)}" alt="${esc(m.studio.name)}" height="40" style="display:block;height:40px;width:auto;max-width:220px">` : `<div style="font-family:Georgia,serif;letter-spacing:.25em;text-transform:uppercase;font-size:16px;color:#2A2522">${esc(m.studio.name)}</div>`}
-      <p style="margin:28px 0 0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#7A716A">Request for quotation · ${esc(m.rfqNumber)}</p>
+      <p style="margin:28px 0 0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#7A716A">${esc(requestName(m.rfqNumber))} for a quotation</p>
       <p style="margin:16px 0 0;font-size:15px;line-height:1.6;color:#2A2522">Hello ${esc(m.greeting)},</p>
       <p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:#2A2522">${esc(m.studio.name)} would like a quotation for the products below, for project <span style="font-family:ui-monospace,Menlo,monospace">${esc(m.projectCode)}</span>.</p>
       ${m.message ? `<p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:#2A2522;white-space:pre-line">${esc(m.message)}</p>` : ""}
@@ -60,8 +61,8 @@ export function rfqMail(m: RfqMail) {
         <tr><td></td><td style="padding:0 12px 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#7A716A">Product</td><td style="padding:0 0 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#7A716A;text-align:right">Qty</td></tr>
         ${rows}
       </table>
-      <div style="margin-top:28px"><a href="${esc(m.link)}" style="display:inline-block;background:#2A2522;color:#FFFFFF;text-decoration:none;font-size:15px;padding:14px 26px;border-radius:999px">Send your quote</a></div>
-      <p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#7A716A">This page is private to you and stays open until ${esc(day(m.expiresAt))}. You can change your answer there until the studio confirms it, or simply reply to this email.</p>
+      <div style="margin-top:28px"><a href="${esc(m.link)}" style="display:inline-block;background:#2A2522;color:#FFFFFF;text-decoration:none;font-size:15px;padding:14px 26px;border-radius:999px">Send your quotation</a></div>
+      <p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#7A716A">This page is private to you and stays open until ${esc(day(m.expiresAt))}. You can change your answer there until the studio accepts it, or simply reply to this email.</p>
     </div>
     <p style="margin:20px 0 0;text-align:center;font-size:12px;line-height:1.7;color:#7A716A">${esc(m.studio.name)}${contact.length ? `<br>${contact.map(esc).join(" · ")}` : ""}</p>
     <p style="margin:22px 0 0;text-align:center;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#7A716A">Sent with</p>

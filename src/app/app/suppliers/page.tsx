@@ -43,7 +43,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
         <div className="flex-1">
           <h1 className="page-title">{archived ? "Archived suppliers" : "Suppliers"}</h1>
           <p className="text-sm text-ink-secondary mt-1">
-            {archived ? "Hidden from pickers. Their requests and quotes stay on record." : "Everyone you buy from, with the products, quote requests and quotes that belong to them."}
+            {archived ? "Hidden from pickers. Their requests and quotations stay on record." : "Everyone you buy from, with the products, quotation requests and quotations that belong to them."}
           </p>
         </div>
         <Link href={archived ? "/app/suppliers" : "/app/suppliers?view=archived"} className="text-sm text-ink-secondary hover:text-ink underline underline-offset-4">
@@ -78,7 +78,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
                       </span>
                       <span className="hidden sm:flex gap-5 text-xs text-ink-secondary num">
                         <span>{products.get(r.id) ?? 0} products</span>
-                        <span>{quotes.get(r.id) ?? 0} quotes</span>
+                        <span>{quotes.get(r.id) ?? 0} quotations</span>
                       </span>
                       {open > 0 && <span className="pill pill-yellow num">{open} open {open === 1 ? "request" : "requests"}</span>}
                     </Link>
@@ -92,7 +92,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
         {!archived && canEdit && (
           <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-6">
             <h2 className="section-title">Add a supplier</h2>
-            <p className="text-xs text-ink-muted mt-1 mb-5">The email is where quote requests go.</p>
+            <p className="text-xs text-ink-muted mt-1 mb-5">The email is where quotation requests go.</p>
             <form action={createSupplier} className="space-y-5">
               <SupplierFieldset />
               <div className="flex justify-end"><button className="btn-primary">Add supplier</button></div>

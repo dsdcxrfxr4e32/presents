@@ -12,7 +12,7 @@ import { linkCard } from "@/lib/cards";
 /**
  * Several products chosen in the Library at once (founder, 27 Dec 2026: "ability to select more than one and add a
  * delete button"). Delete is the admin's and asks once on the page. A product that is on a project, or was ever shown
- * to a client, quoted or put on a final list, is never deleted: it moves to the Library Archive, so past work keeps its record.
+ * to a client, quoted or put on a list of agreed products, is never deleted: it moves to the Library Archive, so past work keeps its record.
  */
 const IDS = z.array(z.string().uuid()).min(1).max(150);
 const c = schema.productCards;

@@ -9,6 +9,7 @@ import { FINISHES, LINE_CHECKS, QUOTE_CHECKS, parseLeadTime, type CheckFields, t
 import { quoteFileLabel } from "./quote-files";
 import type { QuoteReading } from "./quote-reading";
 import type { requireSession } from "./session";
+import { requestNo } from "./request-name";
 
 export * from "./quote-labels";
 
@@ -22,7 +23,7 @@ export const RFQ_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const rfqUrl = (firmSlug: string, token: string) => firmUrl(firmSlug, `/supplier-rfq/${token}`);
 
 /** Spec 4.5: [PRJ-XXX] Request for Quotation — {rfq_number}. */
-export const rfqSubject = (projectCode: string, rfqNumber: string) => `[${projectCode}] Request for Quotation — ${rfqNumber}`;
+export const rfqSubject = (projectCode: string, rfqNumber: string) => `[${projectCode}] Request for quotation ${requestNo(rfqNumber)}`;
 
 /** RFQ-PRJ001-004: the project code without punctuation, then a running number per project. */
 export async function nextRfqNumbers(tx: Tx, projectCode: string, n: number): Promise<string[]> {
@@ -149,7 +150,7 @@ export function readQuoteForm(form: FormData, items: Array<{ id: string; title: 
     return { error: "Use a three-letter currency code, such as EUR, USD or GBP.", field: "currency" };
   }
   const reference = get("reference");
-  if (reference.length > 60) return { error: "Keep the quote reference under 60 characters.", field: "reference" };
+  if (reference.length > 60) return { error: "Keep the quotation reference under 60 characters.", field: "reference" };
   const validUntil = get("validUntil");
   if (validUntil && (!/^\d{4}-\d{2}-\d{2}$/.test(validUntil) || Number.isNaN(Date.parse(`${validUntil}T00:00:00Z`)))) {
     return { error: "That date doesn't look right.", field: "validUntil" };
@@ -175,7 +176,7 @@ export function readQuoteForm(form: FormData, items: Array<{ id: string; title: 
     }
     lines.push({ itemId: it.id, price, lead: lead || null, leadDays: lead ? parseLeadTime(lead) : null, finish: finish as Finish, note: note || null });
   }
-  if (!lines.length) return { error: "Add a price for at least one product.", field: items[0] ? `price:${items[0].id}` : undefined };
+  if (!lines.length && !unpriced.length) return { error: "Add a price for at least one product, or a note saying why you cannot supply it.", field: items[0] ? `price:${items[0].id}` : undefined };
   return { data: { currency, reference: reference || null, validUntil: validUntil || null, notes: notes || null, lines, unpriced } };
 }
 
@@ -242,8 +243,8 @@ export type ConfirmOutcome = "confirmed" | "missing" | "not_draft" | "project_lo
 export type FillOutcome = Exclude<ConfirmOutcome, "confirmed"> | "filled" | "other_currency" | "ordered";
 
 export const FILL_WAITS: Partial<Record<FillOutcome, string>> = {
-  other_currency: "It is in another currency than the project's prices, so it waits for you to confirm it.",
-  ordered: "One of these products is already ordered, so it waits for you to confirm it.",
+  other_currency: "It is in another currency than the project's prices, so it waits for you to accept it.",
+  ordered: "One of these products is already ordered, so it waits for you to accept it.",
 };
 
 type QuoteActor = { firmId: string; kind: "user"; userId: string; label: string } | { firmId: string; kind: "supplier"; userId: null; label: string };
@@ -381,7 +382,13 @@ async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string, onlyLink?: st
     const wins = winner.quoteId === quoteId;
     if (wins) {
       let formula = link.pricingFormulaType as Formula, value = link.pricingFormulaValue, price = link.snapshotClientPrice;
-      const agreed = auto && link.linkStatus === "approved" && price != null;
+      // Founder, 28 Dec 2026 ("Keep approved price, flag the line"): once the client said yes, or the studio marked
+      // it ready, a supplier's new price never moves the client price. A higher one leaves what it was on the line,
+      // which reads "Supplier price up"; raising the client price is the designer's own step.
+      const [flag] = await tx.select({ kind: schema.itemFlags.kind }).from(schema.itemFlags)
+        .where(eq(schema.itemFlags.projectLinkId, link.id)).orderBy(desc(schema.itemFlags.createdAt), desc(schema.itemFlags.id)).limit(1);
+      const agreed = (link.linkStatus === "approved" || flag?.kind === "client_yes") && price != null;
+      const was = agreed && link.snapshotTradePrice != null && Number(winner.price) > Number(link.snapshotTradePrice) ? (link.supplierPriceWas ?? link.snapshotTradePrice) : agreed ? link.supplierPriceWas : null;
       if (!agreed && !link.isCustomPrice) {
         // With no price for the client yet, the studio's usual percentage starts it, as when a price is typed in the list.
         if (price == null && value == null && p.markup != null) { formula = "trade_plus_pct"; value = String(Number(p.markup)); }
@@ -393,6 +400,8 @@ async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string, onlyLink?: st
         activeQuoteLineId: winner.id, snapshotTradePrice: winner.price, currency: winner.currency, finishStatus: winner.finish,
         finishNotes: winner.finishNotes, leadTimeDays: winner.leadDays, leadTimeText: winner.leadText, snapshotClientPrice: price,
         pricingFormulaType: formula, pricingFormulaValue: value, checkFields: checks, quoteNotNeeded: false, updatedAt: now,
+        // Founder, 28 Dec 2026 ("Supplier follows the accepted price"): the line is now this supplier's. The product in the library keeps its own.
+        snapshotSupplierId: quote.supplierId, supplierPriceWas: was, quoteUnavailable: false, quoteUnavailableNote: null,
       }).where(eq(L.id, link.id));
       await onQuoteInUse(tx, by.kind === "user" ? by : { firmId: by.firmId, userId: quote.createdBy, label, kind: "supplier" }, quote.projectId, link.id, {
         quoteLineId: winner.id, quoteId, quoteNumber: quote.number, supplierId: quote.supplierId, supplierName: quote.supplier,

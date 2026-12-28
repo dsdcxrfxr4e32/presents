@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AreaName } from "./area-name";
-import { IconBack, IconDown, IconUp } from "@/components/icons";
+import { IconBack, IconDown, IconNext, IconUp } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -33,7 +33,7 @@ const OK: Record<string, string> = {
   product: "Product added to the project.",
 };
 const LOCK_NOTE = {
-  upcoming: "Upcoming: you can collect products, set up areas, add documents and start a draft final list. Quotes, RFQs, a final list and tracking unlock once the client signs and you make the project active.",
+  upcoming: null,
   active: null,
   completed: "Completed: this project is a read-only archive. Client links that are still live keep working. Reopen it for a new phase of the same work, or start a new linked project.",
 } as const;
@@ -93,7 +93,7 @@ export default async function ProjectPage({ params, searchParams }: {
   return (
     <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
-        <Link href={`/app?tab=${p.status}`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Projects</Link>
+        <Link href={`/app?tab=${p.status === "completed" ? "completed" : "active"}`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Projects</Link>
         <div className="mt-2 flex items-start gap-4">
           <div className="flex-1 min-w-0">
             <p className="font-mono text-xs text-ink-muted mb-1.5">{p.projectCode}</p>
@@ -106,8 +106,8 @@ export default async function ProjectPage({ params, searchParams }: {
           {NEXT_STATUS[p.status].map((to) => (
             <form key={to} action={changeStatus}>
               <input type="hidden" name="projectId" value={p.id} /><input type="hidden" name="to" value={to} />
-              <button className={to === "active" && p.status === "upcoming" ? "btn-primary" : "btn-quiet border border-hairline"}>
-                {TRANSITION_LABEL[`${p.status}>${to}`]}
+              <button className="btn-quiet border border-hairline">
+                {TRANSITION_LABEL[`${p.status === "upcoming" ? "active" : p.status}>${to}`]}
               </button>
             </form>
           ))}
@@ -247,32 +247,34 @@ export default async function ProjectPage({ params, searchParams }: {
   );
 }
 
-const TONE: Record<Standing["stages"][number]["tone"], string> = {
-  quiet: "bg-[var(--border-strong)]", waiting: "bg-[var(--pill-yellow-ink)]", act: "bg-[var(--pill-red-ink)]", done: "bg-[var(--pill-green-ink)]",
-};
 
-/** Where the project stands, stage by stage, each one a way into its tab, and the step that moves it forward. */
+const PILL: Record<Standing["stages"][number]["tone"], { background: string; color: string }> = { quiet: { background: "#EFEAE2", color: "#3D342C" }, waiting: { background: "#F1D684", color: "#4A3600" }, act: { background: "#EBB3A6", color: "#6E1D12" }, done: { background: "#B5D3BA", color: "#143F27" } };
+
+/** Where the project stands, in five steps with counts; each opens the list narrowed to it. Under them, what waits first. */
 function WhereItStands({ standing }: { standing: Standing }) {
   if (standing.stages.length === 0) return null;
+  const next = standing.next && (
+    <div className="border-t border-hairline px-5 py-3.5 flex flex-wrap items-center gap-3" data-next-step>
+      <p className="flex-1 min-w-[260px] text-sm"><span className="text-ink-muted">Next: </span>{standing.next.text}</p>
+      {standing.next.action && <Link href={standing.next.href} className="btn-primary min-h-[36px] text-[13px] px-4">{standing.next.action}</Link>}
+    </div>
+  );
   return (
     <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-standing>
-      <ol className="grid grid-cols-2 md:grid-cols-3 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none divide-x divide-[var(--border-hairline)]">
+      <ol className="divide-y divide-[var(--border-hairline)]">
         {standing.stages.map((st, i) => (
-          <li key={st.key} className="min-w-0">
-            <Link href={st.href} className="block h-full px-5 py-4 hover:bg-hover first:rounded-tl-[24px]" data-stage={st.key} data-tone={st.tone}>
-              <p className="eyebrow flex items-center gap-2"><span className="num">{i + 1}</span>{st.label}<span className={`ml-auto h-1.5 w-1.5 rounded-full ${TONE[st.tone]}`} aria-hidden /></p>
-              <p className="font-display text-[19px] leading-tight mt-2">{st.headline}</p>
-              <p className="text-xs text-ink-muted mt-1">{st.detail}</p>
+          <li key={st.key}>
+            <Link href={st.href} className="flex items-center gap-4 px-5 h-[60px] hover:bg-hover" data-stage={st.key} data-tone={st.tone}>
+              <span className="num text-sm text-ink-muted w-4">{i + 1}</span>
+              <span className="font-display text-[22px] w-[150px] shrink-0">{st.label}</span>
+              <span className="flex-1 min-w-0 truncate text-sm text-ink-secondary">{st.detail}</span>
+              <span className="shrink-0 inline-flex items-center justify-center font-semibold whitespace-nowrap" style={{ width: 190, height: 30, borderRadius: 8, fontSize: 13, ...PILL[st.tone] }}>{st.headline}</span>
+              <span className="text-ink-muted shrink-0"><IconNext /></span>
             </Link>
           </li>
         ))}
       </ol>
-      {standing.next && (
-        <div className="border-t border-hairline px-5 py-3.5 flex flex-wrap items-center gap-3" data-next-step>
-          <p className="flex-1 min-w-[260px] text-sm"><span className="text-ink-muted">Next: </span>{standing.next.text}</p>
-          {standing.next.action && <Link href={standing.next.href} className="btn-primary min-h-[36px] text-[13px] px-4">{standing.next.action}</Link>}
-        </div>
-      )}
+      {next}
     </section>
   );
 }

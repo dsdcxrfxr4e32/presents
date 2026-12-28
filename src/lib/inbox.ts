@@ -24,7 +24,7 @@ export const REPLY_STATE: Record<ReplyState, { label: string; pill: string }> = 
   unread: { label: "Not read yet", pill: "pill pill-yellow" },
   failed: { label: "Couldn't read", pill: "pill pill-yellow" },
   needs_request: { label: "Not matched", pill: "pill pill-yellow" },
-  processed: { label: "Turned into a quote", pill: "pill pill-green" },
+  processed: { label: "Turned into a quotation", pill: "pill pill-green" },
   aside: { label: "Set aside", pill: "pill pill-neutral" },
 };
 

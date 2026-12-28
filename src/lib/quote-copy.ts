@@ -5,6 +5,7 @@ import { sendEmail } from "./email";
 import { FINISH } from "./quote-labels";
 import { quoteCopyPdf, type QuoteCopy } from "./quote-pdf";
 import { loadSupplierView, type RfqToken } from "./quotes";
+import { requestName, requestNo } from "./request-name";
 
 /**
  * The supplier's proof of what they sent (founder, 28 Dec 2026): the saved answer as a PDF, for the download on
@@ -15,7 +16,7 @@ export async function supplierCopy(r: RfqToken): Promise<{ data: QuoteCopy; pdf:
   if (!v.draft || !v.answeredAt) return null;
   const d = v.draft, at = new Date(v.answeredAt);
   const data: QuoteCopy = {
-    studio: v.studio.name, supplier: v.supplier?.name ?? "Supplier", requestNumber: r.number, projectCode: v.projectCode,
+    studio: v.studio.name, supplier: v.supplier?.name ?? "Supplier", requestNumber: requestNo(r.number), projectCode: v.projectCode,
     reference: d.reference || null, validUntil: d.validUntil || null, currency: d.currency, fileName: d.fileName, notes: d.notes || null,
     submittedOn: `${at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}, ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`,
     lines: v.items.map((it) => {
@@ -26,7 +27,7 @@ export async function supplierCopy(r: RfqToken): Promise<{ data: QuoteCopy; pdf:
       };
     }),
   };
-  return { data, pdf: await quoteCopyPdf(data), fileName: `Quotation ${r.number}.pdf`.replace(/[^\w .-]/g, "") };
+  return { data, pdf: await quoteCopyPdf(data), fileName: `Quotation ${requestName(r.number)}.pdf`.replace(/[^\w .-]/g, "") };
 }
 
 /** The confirmation with the PDF, to the address the request was emailed to; a link shared another way has the download. Never throws. */
@@ -43,7 +44,7 @@ export async function sendSupplierCopy(r: RfqToken, changed: boolean) {
     const facts = `Request ${data.requestNumber}${data.reference ? `, your reference ${data.reference}` : ""}. ${priced} of ${data.lines.length} products priced. Submitted ${data.submittedOn}.`;
     const last = "The attached PDF holds everything you entered. Keep it as your record.";
     await sendEmail({
-      to, fromName: data.studio, subject: `${changed ? "Quotation updated" : "Quotation received"}: ${data.requestNumber}`,
+      to, fromName: data.studio, subject: `${changed ? "Quotation updated" : "Quotation received"}: Request ${data.requestNumber}`,
       text: `${first}\n\n${facts}\n\n${last}\n\nSent with presents.design`,
       html: `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#2A2522;max-width:560px">
 <p style="font-size:20px;margin:0 0 12px">${esc(first)}</p><p style="margin:0 0 12px;color:#5F564E">${esc(facts)}</p><p style="margin:0 0 24px">${esc(last)}</p>

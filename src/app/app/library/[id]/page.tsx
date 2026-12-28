@@ -44,7 +44,7 @@ const ERR: Record<string, string> = {
   in_use: "That project item has already been presented, quoted or ordered, so it stays in the project.",
 };
 /** A product out of play in a project, as its Archive tab lists it (spec 6.7). */
-const LINK_NOTE: Partial<Record<string, string>> = { rejected: "declined by the client", substituted: "replaced on the final list" };
+const LINK_NOTE: Partial<Record<string, string>> = { rejected: "declined by the client", substituted: "replaced by another product" };
 
 const CHANGE_LABEL: Record<string, string> = {
   title: "name", brand: "brand", skuCode: "product code", description: "description", dimensionsText: "dimensions",
@@ -264,7 +264,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card overflow-hidden" data-card-quotes>
           <div className="p-5 border-b border-hairline flex items-baseline justify-between">
             <div>
-              <h2 className="section-title">Quotes</h2>
+              <h2 className="section-title">Quotations</h2>
               <p className="text-xs text-ink-muted mt-0.5">Every quotation received for this product, newest first, with what became of it. In use marks the price a project works with.</p>
             </div>
             <span className="text-xs text-ink-muted num">{data.quoteLines.length}</span>
@@ -384,7 +384,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           <summary className="flex cursor-pointer list-none items-center gap-3 p-5 [&::-webkit-details-marker]:hidden">
             <span className="flex-1 min-w-0">
               <span className="section-title block">Activity</span>
-              <span className="block text-xs text-ink-muted mt-0.5">Prices, quotes, the client&apos;s answers and orders, newest first.</span>
+              <span className="block text-xs text-ink-muted mt-0.5">Prices, quotations, the client&apos;s answers and orders, newest first.</span>
             </span>
             <span className="num text-sm text-ink-muted">{activity.length}</span>
             <span className="grid h-8 w-8 place-items-center text-ink-muted transition-transform group-open/act:rotate-90"><IconNext size={16} /></span>
@@ -436,7 +436,7 @@ const KEPT_TYPES = ["linked", "approved", "rejected", "boq_added", "substituted"
 /**
  * What Activity shows (founder, 27 Dec 2026: "we spam it with too much information. Like, why should we care that
  * someone viewed it?"; his pick of three, "Only money and decisions"): prices, quotes, the client's answers, ready to
- * order, orders, the final list, and being added to or taken off a project. Views, moves between areas, edits of
+ * order, orders, the list of agreed products, and being added to or taken off a project. Views, moves between areas, edits of
  * details and photos and trips to the Library Archive are still saved and no longer shown. Returns the line's details,
  * trimmed to its prices, or null when the line is left out.
  */
@@ -464,17 +464,17 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
     case "presented": return `put it in the client link ${quoted(m.presentation)}${code ? ` for ${code}` : ""}`;
     case "approved":
       // The studio's approval moves the product; a client's yes on a link (flag) only records what they said.
-      if (m.byStudio) return `approved it${code ? ` for ${code}` : ""}${typeof m.boq === "number" ? `, which put it on the final list, version ${m.boq}` : ""}`;
+      if (m.byStudio) return `approved it${code ? ` for ${code}` : ""}${typeof m.boq === "number" ? `` : ""}`;
       if (m.flag) return `said yes to it on the client link ${quoted(m.presentation)}`;
-      return `approved it on the client link ${quoted(m.presentation)}${typeof m.boq === "number" ? `, which put it on the final list, version ${m.boq}` : ""}`;
+      return `approved it on the client link ${quoted(m.presentation)}${typeof m.boq === "number" ? `` : ""}`;
     case "rejected":
       if (m.flag) return `said no to it on the client link ${quoted(m.presentation)}`;
-      return `declined it on the client link ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft final list" : ""}`;
+      return `declined it on the client link ${quoted(m.presentation)}${m.boqRemoved ? "" : ""}`;
     case "updated": {
       if (typeof m.tracking === "string") return trackingText(type, m, code);
       if (m.clientAnswer === "yes" || m.clientAnswer === "no") return `recorded that the client said ${m.clientAnswer} to it${code ? ` in ${code}` : ""}`;
       if (m.clientAnswer === "cleared") return `cleared the client's answer recorded by the studio${code ? ` in ${code}` : ""}`;
-      if (m.approvalTakenBack) return `took the approval back${code ? ` in ${code}` : ""}${m.boqRemoved ? ", which took it off the draft final list" : ""}`;
+      if (m.approvalTakenBack) return `took the approval back${code ? ` in ${code}` : ""}${m.boqRemoved ? "" : ""}`;
       if (typeof m.clientPrice === "string") return `set the client price${code ? ` for ${code}` : ""} to ${formatMoney(m.clientPrice, typeof m.currency === "string" ? m.currency : "EUR")}${m.how === "markup" && typeof m.pct === "number" ? `, the supplier price plus ${m.pct}%` : m.how === "retail" ? ", the retail price" : ""}`;
       if (typeof m.row === "string") {
         const where = code ? ` in ${code}` : "";
@@ -484,17 +484,17 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
         if (m.row === "price" && m.clientPriceCleared) return `cleared the client price${where}`;
         if (m.row === "rough") return m.rough === "real" ? `marked the price as real${where}` : `marked the price as a rough estimate, plus or minus ${Number(m.rough)}%${where}`;
         if (m.row === "quantity" && typeof m.quantity === "string") return `changed the quantity${where} to ${Number(m.quantity)}`;
-        if (m.row === "quote") return m.quote === "unneeded" ? `noted that it needs no supplier quote${where}` : m.quote === "asked" ? `noted that the supplier was asked for a quote${where}` : m.quote === "received" ? `noted that the supplier's quote came${where}` : `cleared the supplier quote${where}`;
+        if (m.row === "quote") return m.quote === "unneeded" ? `noted that it needs no supplier quotation${where}` : m.quote === "asked" ? `noted that the supplier was asked for a quotation${where}` : m.quote === "received" ? `noted that the supplier's quotation came${where}` : `cleared the supplier quotation${where}`;
         if (m.row === "link") return `${m.link === "set" ? "changed" : "removed"} its web link`;
         if (m.row === "notes") return `${m.note === "set" ? "wrote" : "cleared"} its note${where}`;
       }
       if (m.setAside) return `set it aside${code ? ` in ${code}` : ""}, off the board and into the project's archive`;
-      if (m.clientCleared) return `took back their answer on the client link ${quoted(m.presentation)}${m.boqRemoved ? ", which took it off the draft final list" : ""}`;
-      if (typeof m.removedFromBoq === "number") return `took it off the final list${code ? ` of ${code}` : ""}, version ${m.removedFromBoq}`;
+      if (m.clientCleared) return `took back their answer on the client link ${quoted(m.presentation)}${m.boqRemoved ? "" : ""}`;
+      if (typeof m.removedFromBoq === "number") return `took it off the agreed products${code ? ` of ${code}` : ""}`;
       if (Array.isArray(m.boqFields)) {
         const what = m.boqFields.map((f) => BOQ_FIELD[String(f)]).filter(Boolean);
-        const from = typeof m.quote === "string" ? ` from quote ${m.quote}` : "";
-        return `changed the ${what.join(", ") || "line"}${from} on the final list${code ? ` of ${code}` : ""}`;
+        const from = typeof m.quote === "string" ? ` from quotation ${m.quote}` : "";
+        return `changed the ${what.join(", ") || "line"}${from} among the agreed products${code ? ` of ${code}` : ""}`;
       }
       if (m.removedFromProject) return `removed it from ${code ?? "a project"}`;
       const where = code ? ` in ${code}` : "";
@@ -507,13 +507,13 @@ function describe(type: string, m: Record<string, unknown>, code: string | null)
       const fields = Array.isArray(m.fields) ? [...new Set(m.fields.map((f) => CHANGE_LABEL[String(f)]).filter(Boolean))] : [];
       return fields.length ? `changed the ${fields.join(", ")}` : "edited the product";
     }
-    case "boq_added": return `added it to the final list${code ? ` of ${code}` : ""}${typeof m.boq === "number" ? `, version ${m.boq}` : ""}${typeof m.replaced === "string" ? `, in place of ${quoted(m.replaced)}` : ""}`;
-    case "substituted": return `replaced it with ${quoted(m.by)} on the final list${code ? ` of ${code}` : ""}`;
-    case "rfq_sent": return `asked for a quote in ${typeof m.rfq === "string" ? m.rfq : "a request"}${code ? ` for ${code}` : ""}`;
+    case "boq_added": return `added it to the agreed products${code ? ` of ${code}` : ""}${typeof m.replaced === "string" ? `, in place of ${quoted(m.replaced)}` : ""}`;
+    case "substituted": return `replaced it with ${quoted(m.by)} ${code ? ` in ${code}` : ""}`;
+    case "rfq_sent": return `asked for a quotation in ${typeof m.rfq === "string" ? m.rfq : "a request"}${code ? ` for ${code}` : ""}`;
     case "quote_received": {
-      const what = m.sent ? `sent a quote${typeof m.quote === "string" ? ` ${m.quote}` : ""}` : `confirmed the quote${typeof m.quote === "string" ? ` ${m.quote}` : ""}${typeof m.supplier === "string" ? ` from ${m.supplier}` : ""}`;
+      const what = m.sent ? `sent a quotation${typeof m.quote === "string" ? ` ${m.quote}` : ""}` : `accepted the quotation${typeof m.quote === "string" ? ` ${m.quote}` : ""}${typeof m.supplier === "string" ? ` from ${m.supplier}` : ""}`;
       const price = typeof m.price === "string" && typeof m.currency === "string" ? ` at ${formatMoney(m.price, m.currency)}` : "";
-      return `${what}${price}${m.inUse ? ", now the price in use" : ", while a newer quote stays in use"}`;
+      return `${what}${price}${m.inUse ? ", now the price in use" : ", while a newer quotation stays in use"}`;
     }
     case "ordered": case "shipped": case "delivered": return trackingText(type, m, code);
     case "archived": return `moved it to the Library Archive${m.fromProject && code ? ` from the archive of ${code}` : ""}`;

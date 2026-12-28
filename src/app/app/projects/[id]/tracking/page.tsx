@@ -34,7 +34,7 @@ const ERROR: Record<string, string> = {
   locked: "Tracking opens once the project is active.",
   missing: "That project no longer exists.",
   line_missing: "That product is no longer in the project.",
-  not_tracked: "Only products the client approved, or that are on the final list, are tracked.",
+  not_tracked: "Only products that are ready to order are tracked.",
   status: "Choose a status.",
   date: "Pick each date from the calendar, or type it in full, such as 2027-01-12.",
   ship_before_order: "The ship date can't be before the order date.",
@@ -89,9 +89,6 @@ export default async function TrackingPage({ params, searchParams }: {
         <p className="text-sm text-ink-secondary">Your admin hasn&apos;t given you access to tracking.</p>
       ) : (
         <>
-          {p.status === "upcoming" && (
-            <p className="notice notice-ok" data-locked>Tracking opens once the project is active. Until then you can see what it will follow.</p>
-          )}
           {p.status === "completed" && (
             <p className="text-sm text-ink-secondary" data-locked>This project is archived, so its tracking is read-only.</p>
           )}
@@ -100,11 +97,11 @@ export default async function TrackingPage({ params, searchParams }: {
             <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-8 text-center" data-tracking-empty>
               <h2 className="section-title">Nothing to track yet</h2>
               <p className="text-sm text-ink-secondary mt-2 max-w-[520px] mx-auto">
-                Products show up here once the client approves them in a client link, or once they go on the final list.
+                Products show up here once they are marked ready to order in the list.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 {perms.presentations.canView && <Link href={`/app/projects/${p.id}/presentations`} className="btn-quiet border border-hairline">Go to client links</Link>}
-                {perms.boq.canView && <Link href={`/app/projects/${p.id}/boq`} className="btn-quiet border border-hairline">Go to the final list</Link>}
+                <Link href={`/app/projects/${p.id}/board?view=list`} className="btn-quiet border border-hairline">Go to the list</Link>
               </div>
             </section>
           ) : (
@@ -148,7 +145,7 @@ export default async function TrackingPage({ params, searchParams }: {
                                 <span className="block text-sm line-clamp-2 [overflow-wrap:anywhere]" title={r.title}>{r.title}</span>
                                 <span className="block text-xs text-ink-muted truncate">
                                   {r.linkStatus === "rejected" ? <span className="text-[var(--pill-red-ink)]">Client declined · </span> : null}
-                                  {!onBoq.has(r.id) ? <span data-off-boq>Not on the final list · </span> : null}
+                                  {!onBoq.has(r.id) ? null : null}
                                   {where.length ? where.join(", ") : r.sku ? <span className="font-mono">{r.sku}</span> : "Not in an area"}
                                 </span>
                               </span>

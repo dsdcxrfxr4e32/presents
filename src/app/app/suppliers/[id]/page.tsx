@@ -14,10 +14,11 @@ import { requireSession } from "@/lib/session";
 import { SUPPLIER_ERRORS } from "@/lib/suppliers";
 import { setSupplierArchived } from "../actions";
 import { SupplierLine } from "../supplier-line";
+import { quotationNo, requestName } from "@/lib/request-name";
 
 export const metadata = { title: "Supplier · presents.design" };
 
-const OK: Record<string, string> = { created: "Supplier added.", saved: "Changes saved.", archived: "Supplier archived. Its requests and quotes stay on record.", restored: "Supplier restored." };
+const OK: Record<string, string> = { created: "Supplier added.", saved: "Changes saved.", archived: "Supplier archived. Its requests and quotations stay on record.", restored: "Supplier restored." };
 
 export default async function SupplierPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { id } = await params;
@@ -75,17 +76,17 @@ export default async function SupplierPage({ params, searchParams }: { params: P
         <div className="space-y-6 min-w-0">
           <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-supplier-quotes>
             <div className="p-5 border-b border-hairline">
-              <h2 className="section-title">Quotes by project</h2>
-              <p className="text-xs text-ink-muted mt-0.5">Every confirmed quote from {sup.name}. In use marks the price a project works with now.</p>
+              <h2 className="section-title">Quotations by project</h2>
+              <p className="text-xs text-ink-muted mt-0.5">Every accepted quotation from {sup.name}. In use marks the price a project works with now.</p>
             </div>
-            {byProject.size === 0 ? <p className="p-5 text-sm text-ink-secondary">No confirmed quotes yet.</p> : [...byProject.values()].map((list) => (
+            {byProject.size === 0 ? <p className="p-5 text-sm text-ink-secondary">No accepted quotations yet.</p> : [...byProject.values()].map((list) => (
               <div key={list[0].projectId} className="border-b border-hairline last:border-b-0">
                 <p className="px-5 pt-4 text-sm"><span className="font-mono text-xs text-ink-muted mr-2">{list[0].code}</span>{list[0].project}</p>
                 <ul className="px-5 pb-4 pt-2 space-y-3">
                   {list.map((qt) => (
                     <li key={qt.id}>
                       <Link href={`/app/projects/${qt.projectId}/quotes/${qt.id}`} className="text-xs text-ink-secondary hover:text-ink">
-                        Quote <span className="font-mono">{qt.number}</span> · <LocalTime iso={`${qt.date}T12:00:00Z`} withTime={false} />
+                        Quotation <span className="font-mono">{quotationNo(qt.number)}</span> · <LocalTime iso={`${qt.date}T12:00:00Z`} withTime={false} />
                       </Link>
                       <ul className="mt-1.5 space-y-1">
                         {data.lines.filter((l) => l.quoteId === qt.id).map((l, i) => (
@@ -107,16 +108,16 @@ export default async function SupplierPage({ params, searchParams }: { params: P
 
           <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
             <div className="p-5 border-b border-hairline flex items-baseline justify-between">
-              <h2 className="section-title">Quote requests</h2>
+              <h2 className="section-title">Quotation requests</h2>
               <span className="text-xs text-ink-muted num">{data.requests.length}</span>
             </div>
-            {data.requests.length === 0 ? <p className="p-5 text-sm text-ink-secondary">No quote requests sent to {sup.name} yet. Send one from a project&apos;s Quotes tab.</p> : (
+            {data.requests.length === 0 ? <p className="p-5 text-sm text-ink-secondary">No quotation requests sent to {sup.name} yet. Send one from a project&apos;s Quotations.</p> : (
               <ul className="divide-y divide-[var(--border-hairline)]">
                 {data.requests.map((r) => (
                   <li key={r.id}>
                     <Link href={`/app/projects/${r.projectId}/quotes/requests/${r.id}`} className="px-5 py-3 flex items-center gap-3 hover:bg-hover">
                       <span className="flex-1 min-w-0">
-                        <span className="block text-sm"><span className="font-mono text-xs mr-2">{r.number}</span>{r.project}</span>
+                        <span className="block text-sm"><span className="text-xs mr-2">{requestName(r.number)}</span>{r.project}</span>
                         <span className="block text-xs text-ink-muted num">
                           {plural(data.itemCounts.find((x) => x.rfqId === r.id)?.n ?? 0, "product", "products")} · {r.sentAt ? <>sent <LocalTime iso={r.sentAt.toISOString()} withTime={false} /></> : "not sent yet"}
                         </span>
@@ -161,7 +162,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             <dl className="mt-4 -mx-6 divide-y divide-[var(--border-hairline)] border-y border-hairline text-sm" data-supplier-lines>
               <SupplierLine id={sup.id} field="name" label="Company name" raw={sup.name}>{sup.name}</SupplierLine>
               <SupplierLine id={sup.id} field="contactName" label="Contact person" raw={sup.contactName ?? ""}>{sup.contactName}</SupplierLine>
-              <SupplierLine id={sup.id} field="contactEmail" label="Email for quotes" raw={sup.contactEmail ?? ""}>{sup.contactEmail}</SupplierLine>
+              <SupplierLine id={sup.id} field="contactEmail" label="Email for quotations" raw={sup.contactEmail ?? ""}>{sup.contactEmail}</SupplierLine>
               <SupplierLine id={sup.id} field="contactPhone" label="Phone" raw={sup.contactPhone ?? ""}>{sup.contactPhone && <span className="num">{sup.contactPhone}</span>}</SupplierLine>
               <SupplierLine id={sup.id} field="websiteUrl" label="Website" raw={sup.websiteUrl ?? ""}>{sup.websiteUrl && <a href={sup.websiteUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">{sup.websiteUrl.replace(/^https?:\/\//, "")}</a>}</SupplierLine>
               <SupplierLine id={sup.id} field="notes" label="Notes for your team" raw={sup.notes ?? ""} long>{sup.notes && <span className="whitespace-pre-line">{sup.notes}</span>}</SupplierLine>
@@ -176,7 +177,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
           {canDelete && (
             <form action={setSupplierArchived} className="mt-5 flex items-center gap-3">
               <input type="hidden" name="id" value={sup.id} /><input type="hidden" name="archive" value={archived ? "0" : "1"} />
-              <p className="flex-1 text-xs text-ink-muted">{archived ? "Bring it back into the pickers." : "Archiving hides it from pickers. Requests and quotes stay on record."}</p>
+              <p className="flex-1 text-xs text-ink-muted">{archived ? "Bring it back into the pickers." : "Archiving hides it from pickers. Requests and quotations stay on record."}</p>
               <button className="btn-quiet">{archived ? "Restore supplier" : "Archive supplier"}</button>
             </form>
           )}
