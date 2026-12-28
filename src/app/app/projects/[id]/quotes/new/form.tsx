@@ -23,6 +23,10 @@ export function NewRfqForm({ projectId, products, suppliers, canEmail, chosen: c
   const [picked, setPicked] = useState<Set<string>>(() => new Set(chosenOnBoard));
   const [supplierOf, setSupplierOf] = useState<Record<string, string>>(() => Object.fromEntries(products.map((p) => [p.linkId, p.supplierId ?? ""])));
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(products.map((p) => [p.linkId, String(Number(p.quantity))])));
+  // Arriving with products chosen in the list or on the board, the form shows only those (founder, 28 Dec 2026: "I'm gonna make a specific selection ... It gives me the whole list.");
+  // "Add other products" brings in the rest of the project.
+  const [showAll, setShowAll] = useState(chosenOnBoard.length === 0);
+  const cameWith = new Set(chosenOnBoard);
   const [mode, setMode] = useState<"auto_email" | "manual_link">(canEmail ? "auto_email" : "manual_link");
   const [message, setMessage] = useState("");
 
@@ -34,7 +38,7 @@ export function NewRfqForm({ projectId, products, suppliers, canEmail, chosen: c
 
   // Products are listed under their own supplier; the ones without one come first, since they need a choice.
   const groups = new Map<string, Product[]>();
-  for (const p of products) groups.set(p.supplierId ?? "", [...(groups.get(p.supplierId ?? "") ?? []), p]);
+  for (const p of products) if (showAll || cameWith.has(p.linkId)) groups.set(p.supplierId ?? "", [...(groups.get(p.supplierId ?? "") ?? []), p]);
   const ordered = [...groups.entries()].sort(([a], [b]) => (a === "" ? -1 : b === "" ? 1 : (byName(a)?.name ?? "").localeCompare(byName(b)?.name ?? "")));
 
   const chosen = products.filter((p) => picked.has(p.linkId));
@@ -63,11 +67,15 @@ export function NewRfqForm({ projectId, products, suppliers, canEmail, chosen: c
         <div className="p-5 border-b border-hairline flex items-center gap-4">
           <div className="flex-1">
             <h2 className="section-title">Products</h2>
-            <p className="text-xs text-ink-muted mt-0.5 num">{picked.size} of {products.length} chosen. Each supplier gets one request with only their products.</p>
+            <p className="text-xs text-ink-muted mt-0.5 num">{showAll ? `${picked.size} of ${products.length} chosen.` : `The ${picked.size} you chose.`} Each supplier gets one request with only their products.</p>
           </div>
-          <button type="button" className="btn-quiet border border-hairline" onClick={() => setMany(products.map((p) => p.linkId), picked.size < products.length)}>
-            {picked.size < products.length ? "Choose every product" : "Clear"}
-          </button>
+          {showAll ? (
+            <button type="button" className="btn-quiet border border-hairline" onClick={() => setMany(products.map((p) => p.linkId), picked.size < products.length)}>
+              {picked.size < products.length ? "Choose every product" : "Clear"}
+            </button>
+          ) : products.length > cameWith.size && (
+            <button type="button" className="btn-quiet border border-hairline" onClick={() => setShowAll(true)} data-show-all-products>Add other products</button>
+          )}
         </div>
         {ordered.map(([sid, list]) => {
           const all = list.every((p) => picked.has(p.linkId));
@@ -86,7 +94,7 @@ export function NewRfqForm({ projectId, products, suppliers, canEmail, chosen: c
                   return (
                     <li key={p.linkId} className="flex flex-wrap items-center gap-3 rounded-[12px] px-3 py-2 hover:bg-hover" data-row={p.linkId}>
                       <label className="flex items-center gap-3 flex-1 min-w-[260px] cursor-pointer">
-                        <input type="checkbox" checked={on} onChange={() => toggle(p.linkId)} data-link={p.linkId} className="h-4 w-4 accent-[var(--ink-primary)]" />
+                        <input type="checkbox" checked={on} onChange={() => toggle(p.linkId)} data-link={p.linkId} className="tick-round" />
                         <span className="relative h-12 w-12 shrink-0 rounded-[8px] bg-matte overflow-hidden">
                           {p.imageUrl && <Image src={p.imageUrl} alt="" fill sizes="96px" className="object-contain p-1 mix-blend-multiply" />}
                         </span>
