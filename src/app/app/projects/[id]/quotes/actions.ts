@@ -15,7 +15,7 @@ import { QuoteReadError, READ_MAX_BYTES, readQuotation } from "@/lib/quote-readi
 import { AI_PER_PERSON_HOUR, aiTurn, inMinutes } from "@/lib/ai-limits";
 import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";
 import {
-  REQUESTABLE, RFQ_TTL_MS, checkRecord, confirmQuote, draftFromReading, localDay, nextRfqNumbers, quoteNotes, readChecks, readQuantity, readQuoteForm,
+  REQUESTABLE, RFQ_TTL_MS, acceptQuoteLine, checkRecord, confirmQuote, rejectQuoteLines, draftFromReading, localDay, nextRfqNumbers, quoteNotes, readChecks, readQuantity, readQuoteForm,
   readQuoteRefs, rfqSubject, rfqUrl, writeQuoteLines, type QuoteDraft, type QuoteFormError, type QuoteSaveResult,
 } from "@/lib/quotes";
 import { rfqMail } from "@/lib/rfq-email";
@@ -393,17 +393,29 @@ export async function confirmQuoteAction(form: FormData) {
   redirect(outcome === "confirmed" ? `${back}?ok=confirmed` : `${back}?error=${CONFIRM_ERRORS[outcome]}`);
 }
 
+/** Founder, 28 Dec 2026: one product of a quotation can be accepted from the quotation's own page too. */
+export async function acceptLineAction(form: FormData) {
+  const s = await requireSession();
+  const perms = await getPermissions(s);
+  const projectId = String(form.get("projectId") ?? ""), quoteId = String(form.get("quoteId") ?? ""), linkId = String(form.get("linkId") ?? "");
+  if (![projectId, quoteId, linkId].every((v) => UUID.safeParse(v).success)) redirect("/app");
+  const back = `/app/projects/${projectId}/quotes/${quoteId}`;
+  if (!perms.quotes.canApprove) redirect(`${back}?error=permission`);
+  const outcome = await withTenantContext(s.firm.id, (tx) => acceptQuoteLine(tx, s, quoteId, linkId));
+  redirect(outcome === "confirmed" ? `${back}?ok=one` : `${back}?error=${CONFIRM_ERRORS[outcome]}`);
+}
+
+/** Rejects one product of the offer (with linkId) or everything nobody decided yet (founder, 28 Dec 2026). */
 export async function declineQuoteAction(form: FormData) {
   const s = await requireSession();
   const perms = await getPermissions(s);
-  const projectId = String(form.get("projectId") ?? ""), quoteId = String(form.get("quoteId") ?? "");
-  if (!UUID.safeParse(projectId).success || !UUID.safeParse(quoteId).success) redirect("/app");
+  const projectId = String(form.get("projectId") ?? ""), quoteId = String(form.get("quoteId") ?? ""), linkId = String(form.get("linkId") ?? "");
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(quoteId).success || (linkId && !UUID.safeParse(linkId).success)) redirect("/app");
   const back = `/app/projects/${projectId}/quotes/${quoteId}`;
   if (!perms.quotes.canApprove) redirect(`${back}?error=permission`);
-  const ok = await withTenantContext(s.firm.id, async (tx) => {
-    const [q] = await tx.update(schema.quotes).set({ status: "rejected", updatedAt: new Date() })
-      .where(and(eq(schema.quotes.id, quoteId), eq(schema.quotes.projectId, projectId), eq(schema.quotes.status, "draft_ai_review"))).returning({ id: schema.quotes.id });
-    return !!q;
+  const out = await withTenantContext(s.firm.id, async (tx) => {
+    const [q] = await tx.select({ id: schema.quotes.id }).from(schema.quotes).where(and(eq(schema.quotes.id, quoteId), eq(schema.quotes.projectId, projectId))).limit(1);
+    return q ? rejectQuoteLines(tx, s, quoteId, linkId || undefined) : "missing" as const;
   });
-  redirect(ok ? `${back}?ok=declined` : `${back}?error=decided`);
+  redirect(out === "rejected" ? `${back}?ok=${linkId ? "one_no" : "declined"}` : `${back}?error=${out === "missing" ? "missing" : out === "not_draft" ? "decided" : "empty"}`);
 }

@@ -12,13 +12,15 @@ import { getPermissions } from "@/lib/access";
 import { formatMoney } from "@/lib/money";
 import { checkList, FINISH, QUOTE_STATUS, SOURCE_LABEL } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
-import { confirmQuoteAction, declineQuoteAction } from "../actions";
+import { acceptLineAction, confirmQuoteAction, declineQuoteAction } from "../actions";
 
 export const metadata = { title: "Quote · presents.design" };
 
 const OK: Record<string, string> = {
-  confirmed: "Quote confirmed. Its prices, lead times and availability are now on the project's products where it is the newest quote.",
-  entered: "Quote saved. Check it once more, then confirm it.", saved: "Changes saved.", declined: "Quote declined.",
+  one: "Accepted. That product now carries this price; the others still wait for you.",
+  confirmed: "Quote accepted. Its prices, lead times and availability are now on the project's products where it is the newest quote.",
+  entered: "Quote saved. Check it once more, then confirm it.", saved: "Changes saved.", declined: "Offer rejected. Its open prices never reach the project.",
+  one_no: "Rejected. That product keeps the price it had.",
   from_email: "Quote read from the email. Check what the AI marked, then confirm it.",
 };
 const ERR: Record<string, string> = {
@@ -53,7 +55,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     const l = schema.quoteLines, L = schema.projectLinks;
     const lines = await tx.select({
       id: l.id, linkId: l.projectLinkId, price: l.unitTradePrice, currency: l.currency, lead: l.leadTimeText, finish: l.finishStatus, note: l.finishNotes,
-      winning: l.isWinningLine, checks: l.aiNeedsCheckFields, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, linkQty: L.quantity,
+      winning: l.isWinningLine, acceptedAt: l.acceptedAt, rejectedAt: l.rejectedAt, checks: l.aiNeedsCheckFields, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, linkQty: L.quantity,
     }).from(l).innerJoin(L, eq(L.id, l.projectLinkId)).where(eq(l.quoteId, qid)).orderBy(asc(L.snapshotTitle), asc(l.id));
     const items = quote.rfqId ? await tx.select({ linkId: schema.rfqItems.projectLinkId, title: schema.rfqItems.snapshotTitle, qty: schema.rfqItems.requestedQuantity })
       .from(schema.rfqItems).where(eq(schema.rfqItems.rfqId, quote.rfqId)) : [];
@@ -64,6 +66,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const { quote, lines, items } = data;
   const draft = quote.status === "draft_ai_review";
   const qtyOf = (linkId: string, fallback: string) => items.find((x) => x.linkId === linkId)?.qty ?? fallback;
+  const can = draft && perms.quotes.canApprove && quote.projectStatus === "active";
+  const col = draft || lines.some((l) => l.rejectedAt);
+  const open = lines.filter((l) => !l.acceptedAt && !l.rejectedAt).length, taken = lines.length - open;
   const unpriced = items.filter((it) => !lines.some((l) => l.linkId === it.linkId));
   const totals = new Map<string, number>();
   for (const l of lines) totals.set(l.currency, (totals.get(l.currency) ?? 0) + Number(lineTotal(l.price, qtyOf(l.linkId, l.linkQty))));
@@ -106,7 +111,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             <tr className="text-left text-[11px] uppercase tracking-[0.12em] text-ink-muted">
               <th className="px-5 py-3 font-normal">Product</th><th className="px-3 py-3 font-normal text-right">Qty</th>
               <th className="px-3 py-3 font-normal text-right">Unit price</th><th className="px-3 py-3 font-normal text-right">Total</th>
-              <th className="px-3 py-3 font-normal">Lead time</th><th className="px-5 py-3 font-normal">Availability</th>
+              <th className="px-3 py-3 font-normal">Lead time</th><th className="px-3 py-3 font-normal">Availability</th>{col && <th className="px-5 py-3 font-normal text-right"><span className="sr-only">Accept</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -121,7 +126,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                       <span className="block">{l.title}</span>
                       {l.sku && <span className="block text-xs text-ink-muted font-mono">{l.sku}</span>}
                       {l.note && <span className="block text-xs text-ink-secondary mt-1 whitespace-pre-line">{l.note}</span>}
-                      {quote.status === "confirmed" && (
+                      {quote.status === "confirmed" && !l.rejectedAt && (
                         <span className="block text-xs mt-1 text-ink-muted" data-use={l.winning ? "in-use" : "newer"}>{l.winning ? "This price is in use on the project." : "A newer quote is in use for this product."}</span>
                       )}
                     </span>
@@ -131,7 +136,24 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                 <td className="px-3 py-3 text-right num whitespace-nowrap">{formatMoney(l.price, l.currency)}{flagged(l.id, "price") && <Check />}</td>
                 <td className="px-3 py-3 text-right num">{formatMoney(lineTotal(l.price, qtyOf(l.linkId, l.linkQty)), l.currency)}</td>
                 <td className="px-3 py-3 text-ink-secondary">{l.lead ?? "Not given"}{flagged(l.id, "lead") && <Check />}</td>
-                <td className="px-5 py-3 whitespace-nowrap"><span className={FINISH[l.finish].pill}>{FINISH[l.finish].label}</span>{flagged(l.id, "finish") && <Check />}</td>
+                <td className="px-3 py-3 whitespace-nowrap"><span className={FINISH[l.finish].pill}>{FINISH[l.finish].label}</span>{flagged(l.id, "finish") && <Check />}</td>
+                {col && (
+                  <td className="px-5 py-2 text-right whitespace-nowrap">
+                    {l.acceptedAt ? <span className="pill pill-approved" data-line-accepted>Accepted</span>
+                      : l.rejectedAt ? <span className="pill pill-rejected" data-line-rejected>Rejected</span> : can ? (
+                      <span className="inline-flex gap-2">
+                        <form action={acceptLineAction}>
+                          <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} /><input type="hidden" name="linkId" value={l.linkId} />
+                          <button className="btn-quiet border border-hairline" data-accept-line>Accept</button>
+                        </form>
+                        <form action={declineQuoteAction}>
+                          <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} /><input type="hidden" name="linkId" value={l.linkId} />
+                          <button className="btn-quiet border border-hairline" style={{ color: "#93291B" }} data-reject-line>Reject</button>
+                        </form>
+                      </span>
+                    ) : null}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -140,7 +162,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
               <tr key={cur} className="border-t border-hairline">
                 <td className="px-5 py-3 text-ink-muted" colSpan={3}>Total in {cur}{quoteChecks.includes("currency") && <Check />}</td>
                 <td className="px-3 py-3 text-right num font-medium" data-total={cur}>{formatMoney(sum.toFixed(2), cur)}</td>
-                <td colSpan={2} />
+                <td colSpan={col ? 3 : 2} />
               </tr>
             ))}
           </tfoot>
@@ -161,30 +183,30 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-5 space-y-4">
           <h2 className="section-title">Decision</h2>
           {quote.status === "confirmed" ? (
-            <p className="text-sm text-ink-secondary">{quote.confirmedBy ? `Confirmed by ${quote.confirmedBy}` : "The prices were filled in by themselves when the quote came"}{quote.confirmedAt && <> on <LocalTime iso={quote.confirmedAt.toISOString()} /></>}.</p>
+            <p className="text-sm text-ink-secondary">{quote.confirmedBy ? `Accepted by ${quote.confirmedBy}` : "The prices were filled in by themselves when the quote came"}{quote.confirmedAt && <> on <LocalTime iso={quote.confirmedAt.toISOString()} /></>}.</p>
           ) : quote.status === "rejected" ? (
-            <p className="text-sm text-ink-secondary">Declined. Its prices never reached the project.</p>
+            <p className="text-sm text-ink-secondary">Rejected. Its prices never reached the project.</p>
           ) : (
             <>
               <p className="text-sm text-ink-secondary">
                 Accepting puts these prices, lead times and availability on the project&apos;s products, and works out the client prices again unless one is set by hand.
-                When products have more than one confirmed quote, the newest one is used.
+                When products have more than one accepted quote, the newest one is used. Each product can also be accepted or rejected by itself, in its line above.
               </p>
-              {quote.projectStatus !== "active" ? <p className="text-xs text-ink-muted">Quotes can only be confirmed while the project is active.</p>
+              {quote.projectStatus !== "active" ? <p className="text-xs text-ink-muted">Quotes can only be accepted while the project is active.</p>
                 : perms.quotes.canApprove ? (
                   <div className="flex flex-wrap gap-2">
                     <form action={confirmQuoteAction}>
                       <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} />
-                      <button className="btn-primary" data-confirm>Accept quote</button>
+                      <button className="btn-primary" data-confirm>{taken ? `Accept the other ${open}` : lines.length > 1 ? `Accept all ${lines.length}` : "Accept quote"}</button>
                     </form>
                     <form action={declineQuoteAction}>
                       <input type="hidden" name="projectId" value={id} /><input type="hidden" name="quoteId" value={qid} />
-                      <button className="btn-quiet border border-hairline" data-decline>Decline</button>
+                      <button className="btn-quiet border border-hairline" style={{ minHeight: 40, color: "#93291B" }} data-decline>{taken ? `Reject the other ${open}` : "Reject the offer"}</button>
                     </form>
-                    {perms.quotes.canEdit && quote.rfqId && <Link href={`/app/projects/${id}/quotes/${qid}/edit`} className="btn-quiet border border-hairline">Correct it</Link>}
+                    {perms.quotes.canEdit && quote.rfqId && <Link href={`/app/projects/${id}/quotes/${qid}/edit`} className="btn-quiet border border-hairline" style={{ minHeight: 40 }}>Correct it</Link>}
                   </div>
                 ) : <p className="text-xs text-ink-muted">Someone with permission to approve quotes confirms it.</p>}
-              {draft && quote.source === "supplier_portal" && <p className="text-xs text-ink-muted">The supplier can still change their answer until you confirm it.</p>}
+              {draft && quote.source === "supplier_portal" && <p className="text-xs text-ink-muted">The supplier can still change their answer until you accept it.</p>}
             </>
           )}
         </section>

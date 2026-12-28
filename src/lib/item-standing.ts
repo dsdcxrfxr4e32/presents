@@ -53,9 +53,9 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
   // Quotes nobody accepted yet, newest first, with how many products each one prices.
   const open = await tx.select({ linkId: ql.projectLinkId, quoteId: q.id, price: ql.unitTradePrice, currency: ql.currency, supplier: sup.name, leadText: ql.leadTimeText, leadDays: ql.leadTimeDays, finish: ql.finishStatus })
     .from(ql).innerJoin(q, eq(q.id, ql.quoteId)).innerJoin(sup, eq(sup.id, q.supplierId))
-    .where(and(eq(q.projectId, projectId), eq(q.status, "draft_ai_review"), isNull(ql.acceptedAt), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.createdAt), desc(ql.createdAt));
+    .where(and(eq(q.projectId, projectId), eq(q.status, "draft_ai_review"), isNull(ql.acceptedAt), isNull(ql.rejectedAt), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.createdAt), desc(ql.createdAt));
   const sizes = open.length ? await tx.select({ quoteId: ql.quoteId, n: count() }).from(ql)
-    .where(and(isNull(ql.acceptedAt), inArray(ql.quoteId, [...new Set(open.map((o) => o.quoteId))]))).groupBy(ql.quoteId) : [];
+    .where(and(isNull(ql.acceptedAt), isNull(ql.rejectedAt), inArray(ql.quoteId, [...new Set(open.map((o) => o.quoteId))]))).groupBy(ql.quoteId) : [];
 
   const F = schema.itemFlags;
   const flags = await tx.select({ linkId: F.projectLinkId, kind: F.kind, via: F.via, by: F.actorLabel, at: F.createdAt })
