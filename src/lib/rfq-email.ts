@@ -35,6 +35,8 @@ export function rfqMail(m: RfqMail) {
     "",
     m.studio.name,
     ...contact,
+    "",
+    "Sent with presents.design",
   ].join("\n");
 
   const logo = absolute(m.studio.logoUrl);
@@ -62,6 +64,8 @@ export function rfqMail(m: RfqMail) {
       <p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#7A716A">This page is private to you and stays open until ${esc(day(m.expiresAt))}. You can change your answer there until the studio confirms it, or simply reply to this email.</p>
     </div>
     <p style="margin:20px 0 0;text-align:center;font-size:12px;line-height:1.7;color:#7A716A">${esc(m.studio.name)}${contact.length ? `<br>${contact.map(esc).join(" · ")}` : ""}</p>
+    <p style="margin:22px 0 0;text-align:center;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#7A716A">Sent with</p>
+    <p style="margin:8px 0 0;text-align:center"><a href="https://presents.design" style="text-decoration:none"><img src="https://presents.design/email/presents-logo.png" alt="presents.design" width="126" height="29" style="display:inline-block;width:126px;height:29px;border:0"></a></p>
   </div></body></html>`;
   return { subject, text, html };
 }
