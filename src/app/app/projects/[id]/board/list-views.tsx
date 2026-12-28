@@ -281,7 +281,58 @@ const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 118
 const FROZEN = "sticky top-0 z-20 bg-subtle shadow-[inset_0_-1px_0_var(--border-hairline)]";
 
 /** What the arrow in a heading opens (founder, 27 Dec 2026, his pick of three, "An arrow in each heading"): tick boxes for the column's values, several at once, and "Hide this column". */
-type ColMenu = { open: string | null; setOpen: (k: string | null) => void; hidden: string[]; hide: (k: string) => void; options: (k: string) => [string, string][] | null; ticks: Record<string, string[]>; tick: (k: string, v: string) => void; clear: (k: string) => void };
+// The one look of every filter menu in the list (founder, 28 Dec 2026, his pick of three, "Quiet rows, check at right", then "same for all filters in the List"):
+// no tick boxes; a serif title, each value a plain row with the number of products that carry it, a ticked row on a soft band with a drawn check at its right.
+const MENU_BOX = "absolute top-full mt-1.5 z-50 w-[320px] rounded-[14px] border border-strong bg-surface pb-2 text-left font-sans text-[14px] font-normal tracking-normal text-ink shadow-[0_14px_34px_rgba(45,37,31,0.16)]";
+function QuietRows({ title, opts, on, count, tick, clear, name }: { title: string; opts: [string, string][]; on: string[]; count: (v: string) => number; tick: (v: string) => void; clear: () => void; name: string }) {
+  return (<>
+    <div className="flex items-baseline gap-3 px-4 pt-3.5 pb-1.5">
+      <span className="font-display text-[21px] leading-tight text-ink">{title}</span>
+      {on.length > 0 && <span className="num ml-auto whitespace-nowrap text-[12.5px] text-ink-muted">{on.length} of {opts.length} · <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={clear} data-col-clear={name}>Show all</button></span>}
+    </div>
+    <div className="max-h-[340px] overflow-y-auto px-1.5 [scrollbar-width:thin]">
+      {opts.map(([v, l]) => {
+        const ticked = on.includes(v);
+        return (
+          <button key={v} type="button" role="menuitemcheckbox" aria-checked={ticked} title={l} onClick={() => tick(v)} data-col-tick={v}
+            className={`mb-px flex h-[38px] w-full items-center gap-3 rounded-[9px] px-2.5 text-left ${ticked ? "bg-[#EFEAE2] font-semibold text-[#161616]" : "text-[#4A423B] hover:bg-hover"}`}>
+            <span className="min-w-0 flex-1 truncate">{l}</span>
+            <span className="num shrink-0 text-[12.5px] font-normal text-ink-muted">{count(v)}</span>
+            <span className="grid w-[14px] shrink-0 place-items-center" aria-hidden>
+              {ticked && <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#161616" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 7.4l3 3 6-6.6" /></svg>}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  </>);
+}
+// A filter that has no column of its own (Price) opens the same menu from a button above the list.
+function BarFilter({ label, title, value, set, options, count, name }: { label: string; title: string; value: string | null; set: (v: string | null) => void; options: [string, string][]; count: (v: string) => number; name: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("pointerdown", away); window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", key); };
+  }, [open]);
+  const said = options.find(([v]) => v === value)?.[1];
+  return (
+    <span ref={ref} className="relative inline-flex">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-filter={name}
+        className={`inline-flex h-8 items-center gap-1.5 rounded-[10px] border bg-surface pl-3 pr-2 text-[12.5px] text-ink hover:border-strong ${value || open ? "border-strong font-medium" : "border-hairline"}`}>
+        {label}{said ? `: ${said}` : ""}
+        <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4.5l3 3 3-3" /></svg>
+      </button>
+      {open && <div role="menu" data-bar-menu={name} className={`${MENU_BOX} left-0`}>
+        <QuietRows title={title} opts={options} on={value ? [value] : []} count={count} tick={(v) => set(v === value ? null : v)} clear={() => set(null)} name={name} />
+      </div>}
+    </span>
+  );
+}
+type ColMenu = { open: string | null; setOpen: (k: string | null) => void; hidden: string[]; hide: (k: string) => void; options: (k: string) => [string, string][] | null; ticks: Record<string, string[]>; tick: (k: string, v: string) => void; clear: (k: string) => void; count: (k: string, v: string) => number; title: (k: string) => string };
 function ColHead({ k, className, right = false, widths, onWidth, menu, children }: {
   k: string; className: string; right?: boolean; widths: Record<string, number>; onWidth: (k: string, w: number | null) => void; menu?: ColMenu; children: React.ReactNode;
 }) {
@@ -308,23 +359,17 @@ function ColHead({ k, className, right = false, widths, onWidth, menu, children 
     <th ref={ref} data-col={k} data-stick={k === "product" ? "product" : undefined} className={`${className} ${FROZEN} group/th ${right ? "text-right" : ""} ${open ? "!z-40" : ""}`} style={w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: COL_MIN[k] }}>
       {right && arrow}{children}{!right && arrow}
       {menu && open && (
-        <div role="menu" data-col-menu={k} className={`absolute top-full mt-1.5 z-50 w-[280px] rounded-[12px] border border-strong bg-surface px-4 py-3 text-left font-sans text-[14px] font-normal tracking-normal text-ink shadow-[0_14px_34px_rgba(45,37,31,0.16)] ${right ? "right-2" : "left-2"}`}>
+        <div role="menu" data-col-menu={k} className={`${MENU_BOX} ${right ? "right-2" : "left-2"}`}>
           {opts && opts.length > 0 && <>
-            <div className="mb-1 flex items-center justify-between text-[12.5px] font-semibold text-ink-muted"><span>Show</span>{on && <button type="button" className="font-medium text-ink underline underline-offset-2" onClick={() => menu.clear(k)} data-col-clear={k}>All</button>}</div>
-            <div className="max-h-[300px] overflow-y-auto">
-              {opts.map(([v, l]) => (
-                <label key={v} className="flex h-[34px] cursor-pointer items-center gap-2.5 whitespace-nowrap">
-                  <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#161616]" checked={menu.ticks[k]?.includes(v) ?? false} onChange={() => menu.tick(k, v)} data-col-tick={v} />
-                  <span className="truncate">{l}</span>
-                </label>
-              ))}
-            </div>
-            <div className="-mx-4 my-2 h-px bg-[var(--border-hairline)]" />
+            <QuietRows title={menu.title(k)} opts={opts} on={menu.ticks[k] ?? []} count={(v) => menu.count(k, v)} tick={(v) => menu.tick(k, v)} clear={() => menu.clear(k)} name={k} />
+            <div className="mt-2 h-px bg-[var(--border-hairline)]" />
           </>}
-          <button type="button" role="menuitem" className="flex h-[34px] w-full items-center gap-2.5 rounded-[8px] hover:bg-hover -mx-2 px-2" onClick={() => { menu.hide(k); menu.setOpen(null); }} data-col-hide={k}>
-            <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M1.5 8c1.2-2.6 3.6-4.2 6.5-4.2S13.300 5.400 14.500 8c-1.200 2.600-3.600 4.200-6.500 4.200S2.700 10.600 1.500 8z" /><circle cx="8" cy="8" r="1.9" /><path d="M2.500 13.500l11-11" /></svg>
-            Hide this column
-          </button>
+          <div className="px-1.5 pt-1.5">
+            <button type="button" role="menuitem" className="flex h-[36px] w-full items-center gap-2.5 rounded-[9px] px-2.5 text-[13.5px] text-ink-muted hover:bg-hover hover:text-ink" onClick={() => { menu.hide(k); menu.setOpen(null); }} data-col-hide={k}>
+              <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M1.5 8c1.2-2.6 3.6-4.2 6.5-4.2S13.3 5.4 14.5 8c-1.2 2.6-3.6 4.2-6.5 4.2S2.7 10.6 1.5 8z" /><circle cx="8" cy="8" r="1.9" /><path d="M2.5 13.5l11-11" /></svg>
+              Hide this column
+            </button>
+          </div>
         </div>
       )}
       <span role="separator" aria-orientation="vertical" aria-label="Drag to set the column's width" title="Drag to set the width. Double click to reset." data-col-edge={k}
@@ -540,7 +585,18 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
   }, [menuFor]);
   const supplierNames = useMemo(() => [...new Set(unsorted.map((it) => it.supplierName ?? ""))].sort((a, b) => a.localeCompare(b)), [unsorted]);
+  // How many products carry each value of a column, shown beside it in the heading's menu (founder's pick, 28 Dec 2026).
+  const valueOf = (k: string, it: Item) => k === "supplier" ? it.supplierName ?? "" : k === "quote" ? quoteKey(it) : k === "client" ? clientKey(it) : k === "orderedby" ? it.orderedBy ?? "" : k === "dstatus" ? deliveryKey(it) : orderSeen(it);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>(), add = (k: string, v: string) => m.set(`${k}\n${v}`, (m.get(`${k}\n${v}`) ?? 0) + 1);
+    const on = new Set(unsorted.map((it) => it.linkId));
+    for (const key of new Set(placements.filter((p) => p.zoneId && on.has(p.linkId)).map((p) => `${p.zoneId}\n${p.linkId}`))) add("area", key.split("\n")[0]);
+    for (const it of unsorted) { for (const k of ["supplier", "quote", "client", "orderedby", "ostatus", "dstatus"]) add(k, valueOf(k, it)); add("price", priceKey(it)); }
+    return m;
+  }, [unsorted, placements]); // eslint-disable-line react-hooks/exhaustive-deps
   const colMenu: ColMenu = {
+    count: (k, v) => counts.get(`${k}\n${v}`) ?? 0,
+    title: (k) => ({ area: "Show areas", supplier: "Show suppliers", quote: "Show quotes", client: "Show client status", orderedby: "Show who orders", ostatus: "Show order status", dstatus: "Show delivery status" } as Record<string, string>)[k] ?? "Show",
     open: menuFor, setOpen: setMenuFor, hidden, hide: (k) => hideTo([...hidden.filter((x) => x !== k), k]), ticks,
     tick: (k, v) => setTicks((t) => { const was = t[k] ?? []; return { ...t, [k]: was.includes(v) ? was.filter((x) => x !== v) : [...was, v] }; }),
     clear: (k) => setTicks((t) => ({ ...t, [k]: [] })),
@@ -878,15 +934,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
     };
   };
 
-  const sel = "h-8 rounded-[8px] border border-hairline bg-surface px-2 text-[12.5px] text-ink max-w-[190px]";
-  const choice = (label: string, value: string | null, set: (v: string | null) => void, options: [string, string][], name: string) => (
-    <label className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted">{label}
-      <select className={`${sel} ${value ? "border-strong font-medium" : ""}`} value={value ?? ""} onChange={(e) => set(e.target.value || null)} data-filter={name}>
-        <option value="">All</option>
-        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-    </label>
-  );
   // Supplier, client, order and who orders are filtered by a click on their pill in the list, so they have no box here (founder, 24 Dec 2026).
   // What a clicked pill is showing stands in the line above the list as a chip, and a click on the chip shows all again.
   const chip = (key: "client" | "order" | "who" | "quote", label: string) => <button type="button" className="pill pill-on" data-only={key} onClick={() => pick(key, only[key])} title="Show every product again">{label} <IconClose /></button>;
@@ -906,8 +953,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
           {allFolded ? "Expand all" : "Collapse all"}
         </button>
       )}
-      <span className="text-[12px] font-medium text-ink-secondary">Show</span>
-      {choice("Price", only.price, (v) => setOnly((o) => ({ ...o, price: v })), Object.entries(PRICE_STATUS), "price")}
+      <BarFilter label="Price" title="Show prices" value={only.price} set={(v) => setOnly((o) => ({ ...o, price: v }))} options={Object.entries(PRICE_STATUS)} count={(v) => counts.get(`price\n${v}`) ?? 0} name="price" />
       {narrowed && <button type="button" className="text-[12.5px] underline underline-offset-4 text-ink" onClick={showAll} data-filter-clear>Show all</button>}
       {hidden.length > 0 && <span className="inline-flex flex-wrap items-center gap-1.5 text-[12px] text-ink-muted" data-hidden-cols>Hidden
         {hidden.map((k) => <button key={k} type="button" className="pill pill-neutral hover:bg-hover [&::before]:hidden" title="Show this column again" onClick={() => hideTo(hidden.filter((x) => x !== k))} data-unhide={k}>{COL_LABEL[k]} <IconClose /></button>)}
