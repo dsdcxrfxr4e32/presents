@@ -297,3 +297,7 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.45; }
   border-color: #161616; background: #161616 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.3l2.7 2.7L11 4.5'/%3E%3C/svg%3E") center / 13px no-repeat;
 }
 .list-table thead input[type="checkbox"]:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 7h7'/%3E%3C/svg%3E"); }
+
+/* A pill whose filter is on carries a dark border in every column (founder, 28 Dec 2026:
+   "When anything is selected, it should have the relevant pill. Should have the border. Throughout the whole table"). */
+.list-table .pill-press[aria-pressed="true"] { box-shadow: 0 0 0 2px #161616; }

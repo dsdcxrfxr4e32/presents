@@ -8,10 +8,11 @@ import { countUnused, listUnused } from "@/lib/unused";
 import { UnusedList } from "./unused-list";
 import { ChooseGrid } from "./choose-grid";
 import { TileSize } from "./tile-size";
+import { SupplierMenu } from "./supplier-menu";
 
 export const metadata = { title: "Library · presents.design" };
 
-type SP = Promise<{ group?: string; q?: string; view?: string; to?: string }>;
+type SP = Promise<{ group?: string; q?: string; view?: string; to?: string; supplier?: string }>;
 
 
 export default async function LibraryPage({ searchParams }: { searchParams: SP }) {
@@ -40,6 +41,13 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
     const group = groups.find((g) => g.slug === sp.group) ?? null;
     const where: SQL[] = [eq(c.status, archive ? "archived" : "active")];
     if (group) where.push(eq(c.selectionGroupId, group.id));
+    // The suppliers that have products in this tab, the one with the most first.
+    const bySupplier = await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name, n: count() }).from(c)
+      .innerJoin(schema.suppliers, eq(schema.suppliers.id, c.supplierId))
+      .where(eq(c.status, archive ? "archived" : "active")).groupBy(schema.suppliers.id, schema.suppliers.name)
+      .orderBy(desc(count()), asc(schema.suppliers.name));
+    const supplier = bySupplier.find((x) => x.id === sp.supplier) ?? null;
+    if (supplier) where.push(eq(c.supplierId, supplier.id));
     // The same matching as the top bar's search: every word, anywhere in the card's fields.
     if (q && searchTerms(q).length) where.push(everyWord(searchTerms(q), (like) => productFields(like))!);
     const cards = await tx.select({
@@ -73,13 +81,13 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
       : [];
     const unusedCount = admin ? await countUnused(tx) : 0;
     const unused = unusedView ? await listUnused(tx) : [];
-    return { groups, group, cards, byGroup, active, archived, project, pastAreas, unusedCount, unused, openProjects };
+    return { groups, group, cards, byGroup, active, archived, project, pastAreas, unusedCount, unused, openProjects, bySupplier, supplier };
   });
 
   const total = data.byGroup.reduce((a, g) => a + g.n, 0);
   const qs = (patch: Record<string, string | null>) => {
     const p = new URLSearchParams();
-    const merged = { group: data.group?.slug ?? null, q: q || null, view: unusedView ? "unused" : archive ? "archive" : null, to: data.project?.id ?? null, ...patch };
+    const merged = { group: data.group?.slug ?? null, supplier: data.supplier?.id ?? null, q: q || null, view: unusedView ? "unused" : archive ? "archive" : null, to: data.project?.id ?? null, ...patch };
     Object.entries(merged).forEach(([k, v]) => v && p.set(k, v));
     const str = p.toString();
     return `/app/library${str ? `?${str}` : ""}`;
@@ -107,13 +115,16 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
           ...(admin && (data.unusedCount > 0 || unusedView) ? [["Not used for 2 months", "unused", data.unusedCount]] : [])].map(([label, view, n]) => {
           const on = view === (unusedView ? "unused" : archive ? "archive" : null);
           return (
-            <Link key={String(label)} href={qs({ view: view as string | null, group: null })}
+            <Link key={String(label)} href={qs({ view: view as string | null, group: null, supplier: null })}
               className={`-mb-px border-b-2 px-1 pb-2.5 text-sm ${on ? "border-ink text-ink font-medium" : "border-transparent text-ink-secondary hover:text-ink"}`}>
               {label} <span className="num text-ink-muted">{n}</span>
             </Link>
           );
         })}
-        {!unusedView && <form action="/app/library" className="ml-auto mb-2 flex items-center gap-2">
+        {!unusedView && data.bySupplier.length > 0 && <span className="ml-auto flex"><SupplierMenu on={data.supplier?.id ?? null} total={total} all={qs({ supplier: null })}
+          options={data.bySupplier.map((x) => ({ id: x.id, name: x.name, n: x.n, href: qs({ supplier: x.id }) }))} /></span>}
+        {!unusedView && <form action="/app/library" className={`${data.bySupplier.length > 0 ? "" : "ml-auto "}mb-2 flex items-center gap-2`}>
+          {data.supplier && <input type="hidden" name="supplier" value={data.supplier.id} />}
           {archive && <input type="hidden" name="view" value="archive" />}
           {data.group && <input type="hidden" name="group" value={data.group.slug} />}
           {data.project && <input type="hidden" name="to" value={data.project.id} />}
@@ -154,13 +165,13 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
 
       {unusedView ? null : data.cards.length === 0 ? (
         <div className="mt-10 rounded-[24px] border border-dashed border-strong bg-surface/60 px-8 py-16 text-center">
-          <p className="font-display text-[26px]">{q || data.group ? "Nothing matches" : archive ? "The Library Archive is empty" : "Your library is empty"}</p>
+          <p className="font-display text-[26px]">{q || data.group || data.supplier ? "Nothing matches" : archive ? "The Library Archive is empty" : "Your library is empty"}</p>
           <p className="mt-2 text-sm text-ink-secondary max-w-[440px] mx-auto">
-            {q || data.group ? "Try another word or group."
+            {q || data.group || data.supplier ? "Try another word, type or supplier."
               : archive ? "Products you archive stay here, searchable and ready to reuse in future projects."
                 : "Every photo or link you drop into a project is kept here, ready for the next project."}
           </p>
-          {!q && !data.group && !archive && perms.capture.canCreate && <Link href={addHref} className="btn-quiet mt-6">Add a product by hand</Link>}
+          {!q && !data.group && !data.supplier && !archive && perms.capture.canCreate && <Link href={addHref} className="btn-quiet mt-6">Add a product by hand</Link>}
         </div>
       ) : (
         <ChooseGrid archive={archive} projects={data.openProjects} canArchive={!data.project && perms.capture.canDelete} canDelete={!data.project && admin}
