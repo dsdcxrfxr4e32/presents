@@ -10,7 +10,7 @@ import { getPermissions } from "@/lib/access";
 import { formatMoney } from "@/lib/money";
 import { FINISH, QUOTE_STATUS, RFQ_STATUS } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
-import { quotationNo, requestName, requestNo } from "@/lib/request-name";
+import { quotationNo, requestName } from "@/lib/request-name";
 
 export const metadata = { title: "Quotations · presents.design" };
 

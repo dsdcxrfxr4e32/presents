@@ -10,7 +10,7 @@ import { getPermissions } from "@/lib/access";
 import { quoteFilePrefix } from "@/lib/quote-files";
 import { requireSession } from "@/lib/session";
 import { enterQuote, readTheirQuote } from "../../../actions";
-import { requestName, requestNo } from "@/lib/request-name";
+import { requestName } from "@/lib/request-name";
 
 export const metadata = { title: "Add a quotation · presents.design" };
 

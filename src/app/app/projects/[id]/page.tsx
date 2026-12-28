@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AreaName } from "./area-name";
-import { IconBack, IconDown, IconUp } from "@/components/icons";
+import { IconBack, IconDown, IconNext, IconUp } from "@/components/icons";
 import { notFound } from "next/navigation";
 import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -39,10 +39,10 @@ const LOCK_NOTE = {
 } as const;
 
 export default async function ProjectPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string; photos?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string; photos?: string; look?: string }>;
 }) {
   const { id } = await params;
-  const { error, ok, photos } = await searchParams;
+  const { error, ok, photos, look } = await searchParams;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const s = await requireSession();
   const perms = await getPermissions(s);
@@ -125,7 +125,7 @@ export default async function ProjectPage({ params, searchParams }: {
         ok={ok ? `${OK[ok] ?? ""}${ok === "product" && photos === "failed" ? " Some photos couldn't be copied from the shop; add them on the product card." : ""}` || undefined : undefined} />
       {LOCK_NOTE[p.status] && <p className="text-sm text-ink-secondary rounded-[12px] bg-subtle border border-hairline px-4 py-3">{LOCK_NOTE[p.status]}</p>}
 
-      <WhereItStands standing={standing} />
+      <WhereItStands standing={standing} look={look} />
 
       {/* The products themselves live on the board (founder, 24 Dec 2026: this page no longer repeats them). */}
       {perms.capture.canView && (
@@ -251,28 +251,70 @@ const TONE: Record<Standing["stages"][number]["tone"], string> = {
   quiet: "bg-[var(--border-strong)]", waiting: "bg-[var(--pill-yellow-ink)]", act: "bg-[var(--pill-red-ink)]", done: "bg-[var(--pill-green-ink)]",
 };
 
-/** Where the project stands, stage by stage, each one a way into its tab, and the step that moves it forward. */
-function WhereItStands({ standing }: { standing: Standing }) {
+const PILL: Record<Standing["stages"][number]["tone"], { background: string; color: string }> = { quiet: { background: "#EFEAE2", color: "#3D342C" }, waiting: { background: "#F1D684", color: "#4A3600" }, act: { background: "#EBB3A6", color: "#6E1D12" }, done: { background: "#B5D3BA", color: "#143F27" } };
+const INK: Record<Standing["stages"][number]["tone"], string> = { quiet: "#6F6459", waiting: "#4A3600", act: "#93291B", done: "#143F27" };
+/** "21 ready to order" reads as a number and its words. */
+const split = (h: string) => { const m = /^(\d+)\s+(.*)$/.exec(h); return m ? { n: m[1], words: m[2] } : { n: "–", words: h }; };
+
+/** Where the project stands, in five steps with counts; each opens the list narrowed to it. Under them, what waits first. */
+function WhereItStands({ standing, look }: { standing: Standing; look?: string }) {
   if (standing.stages.length === 0) return null;
+  const next = standing.next && (
+    <div className="border-t border-hairline px-5 py-3.5 flex flex-wrap items-center gap-3" data-next-step>
+      <p className="flex-1 min-w-[260px] text-sm"><span className="text-ink-muted">Next: </span>{standing.next.text}</p>
+      {standing.next.action && <Link href={standing.next.href} className="btn-primary min-h-[36px] text-[13px] px-4">{standing.next.action}</Link>}
+    </div>
+  );
+  if (look === "b") return (
+    <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-standing>
+      <ol className="grid grid-cols-5">
+        {standing.stages.map((st, i) => { const h = split(st.headline); return (
+          <li key={st.key} className="min-w-0 relative">
+            <Link href={st.href} className="block h-full px-3 pt-6 pb-5 text-center hover:bg-hover" data-stage={st.key} data-tone={st.tone}>
+              <p className="text-[13px] tracking-[0.08em] uppercase text-ink-secondary" style={{ fontFamily: "var(--font-logo)" }}>{st.label}</p>
+              <p className="font-display leading-none mt-3 num" style={{ fontSize: 58, color: INK[st.tone] }}>{h.n}</p>
+              <p className="text-[14px] font-medium mt-2" style={{ color: INK[st.tone] }}>{h.words}</p>
+              <p className="text-xs text-ink-muted mt-1.5 px-2">{st.detail}</p>
+            </Link>
+            {i > 0 && <span aria-hidden className="absolute left-0 top-8 bottom-8 w-px bg-[var(--border-hairline)]" />}
+          </li>
+        ); })}
+      </ol>
+      {next}
+    </section>
+  );
+  if (look === "c") return (
+    <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-standing>
+      <ol className="divide-y divide-[var(--border-hairline)]">
+        {standing.stages.map((st, i) => (
+          <li key={st.key}>
+            <Link href={st.href} className="flex items-center gap-4 px-5 h-[60px] hover:bg-hover" data-stage={st.key} data-tone={st.tone}>
+              <span className="num text-sm text-ink-muted w-4">{i + 1}</span>
+              <span className="font-display text-[22px] w-[150px] shrink-0">{st.label}</span>
+              <span className="flex-1 min-w-0 truncate text-sm text-ink-secondary">{st.detail}</span>
+              <span className="shrink-0 inline-flex items-center justify-center font-semibold whitespace-nowrap" style={{ width: 190, height: 30, borderRadius: 8, fontSize: 13, ...PILL[st.tone] }}>{st.headline}</span>
+              <span className="text-ink-muted shrink-0"><IconNext /></span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+      {next}
+    </section>
+  );
   return (
     <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-standing>
-      <ol className="grid grid-cols-2 md:grid-cols-3 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none divide-x divide-[var(--border-hairline)]">
+      <ol className="grid grid-cols-5 divide-x divide-[var(--border-hairline)]">
         {standing.stages.map((st, i) => (
           <li key={st.key} className="min-w-0">
-            <Link href={st.href} className="block h-full px-5 py-4 hover:bg-hover first:rounded-tl-[24px]" data-stage={st.key} data-tone={st.tone}>
-              <p className="eyebrow flex items-center gap-2"><span className="num">{i + 1}</span>{st.label}<span className={`ml-auto h-1.5 w-1.5 rounded-full ${TONE[st.tone]}`} aria-hidden /></p>
-              <p className="font-display text-[19px] leading-tight mt-2">{st.headline}</p>
+            <Link href={st.href} className="block h-full px-5 py-4 hover:bg-hover" data-stage={st.key} data-tone={st.tone}>
+              <p className="eyebrow flex items-center gap-2"><span className="num">{i + 1}</span>{st.label}<span className={`ml-auto h-2 w-2 rounded-full ${TONE[st.tone]}`} aria-hidden /></p>
+              <p className="font-display text-[20px] leading-tight mt-2">{st.headline}</p>
               <p className="text-xs text-ink-muted mt-1">{st.detail}</p>
             </Link>
           </li>
         ))}
       </ol>
-      {standing.next && (
-        <div className="border-t border-hairline px-5 py-3.5 flex flex-wrap items-center gap-3" data-next-step>
-          <p className="flex-1 min-w-[260px] text-sm"><span className="text-ink-muted">Next: </span>{standing.next.text}</p>
-          {standing.next.action && <Link href={standing.next.href} className="btn-primary min-h-[36px] text-[13px] px-4">{standing.next.action}</Link>}
-        </div>
-      )}
+      {next}
     </section>
   );
 }

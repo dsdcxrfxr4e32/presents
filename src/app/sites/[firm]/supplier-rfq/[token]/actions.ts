@@ -5,7 +5,7 @@ import { and, desc, eq, gt, inArray, isNotNull } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { notifyTeam } from "@/lib/notifications";
-import { requestName, requestNo } from "@/lib/request-name";
+import { requestName } from "@/lib/request-name";
 import { sendSupplierCopy } from "@/lib/quote-copy";
 import { QUOTE_FILE_ERRORS } from "@/lib/quote-files";
 import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";

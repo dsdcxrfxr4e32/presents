@@ -1,14 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { revokeUser, setRole } from "./actions";
-
-export type TeamRole = "admin" | "designer" | "view";
-export const ROLE_LABEL: Record<TeamRole, string> = { admin: "Admin", designer: "Designer", view: "View only" };
-export const ROLE_SAYS: Record<TeamRole, string> = {
-  admin: "Everything a designer does, plus the team, the studio's settings and deleting products for good.",
-  designer: "Works on every project: products, quotations, client links and orders.",
-  view: "Sees every project and changes nothing.",
-};
+import { ROLE_LABEL, ROLE_SAYS, type TeamRole } from "./roles";
 
 /** One of three roles per person (founder, 28 Dec 2026, "Three roles, designer by default"): a click sets it at once. */
 export function RoleSwitch({ userId, role, name, locked }: { userId: string; role: TeamRole; name: string; locked?: string | null }) {
@@ -49,5 +42,18 @@ export function RevokeButton({ userId, name }: { userId: string; name: string })
         </dialog>
       )}
     </>
+  );
+}
+
+/** The role as one small menu (for a list with one line per person). */
+export function RoleMenu({ userId, role, name, locked }: { userId: string; role: TeamRole; name: string; locked?: boolean }) {
+  return (
+    <form action={setRole} data-role-of={userId}>
+      <input type="hidden" name="userId" value={userId} />
+      <select name="role" defaultValue={role} disabled={locked} aria-label={`Role of ${name}`} onChange={(e) => e.currentTarget.form?.requestSubmit()}
+        className="h-9 w-[132px] rounded-[9px] border border-hairline bg-surface px-3 text-[13.5px] text-ink disabled:opacity-60">
+        {(Object.keys(ROLE_LABEL) as TeamRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+      </select>
+    </form>
   );
 }

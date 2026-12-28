@@ -12,7 +12,7 @@ import { QUOTE_STATUS, RFQ_STATUS, SOURCE_LABEL, rfqState } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { markRfqSent, setRfqClosed } from "../../actions";
 import { LinkPanel } from "./link-panel";
-import { quotationNo, requestName, requestNo } from "@/lib/request-name";
+import { quotationNo, requestName } from "@/lib/request-name";
 
 export const metadata = { title: "Quotation request · presents.design" };
 

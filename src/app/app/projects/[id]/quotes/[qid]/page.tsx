@@ -14,7 +14,7 @@ import { formatMoney } from "@/lib/money";
 import { checkList, FINISH, QUOTE_STATUS, SOURCE_LABEL } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { acceptLineAction, confirmQuoteAction, declineQuoteAction } from "../actions";
-import { quotationNo, requestName, requestNo } from "@/lib/request-name";
+import { quotationNo, requestName } from "@/lib/request-name";
 
 export const metadata = { title: "Quotation · presents.design" };
 

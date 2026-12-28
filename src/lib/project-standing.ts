@@ -54,20 +54,20 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
       key: "products", label: "Products", href: `${base}/board`, count: total,
       headline: total ? n(total, "product", "products") : "None yet",
       detail: !links.length ? "Drop pictures or links on the board" : loose ? `${loose} outside the areas, not in the list` : "All in areas",
-      tone: !total ? "act" : loose ? "waiting" : "done",
+      tone: !total ? "waiting" : "quiet",
     },
     {
       key: "quotes", label: "Quotations", count: review || q("asked") || q("received"),
       href: review ? `${base}/quotes` : gone ? `${list}&show=quote:unavailable` : q("asked") ? `${list}&show=quote:asked` : q("none") ? `${list}&show=quote:none` : `${list}&show=quote:received`,
       headline: review ? `${review} to review` : gone ? `${gone} not available` : q("asked") ? `${q("asked")} pending` : q("received") ? `${q("received")} received` : "None asked yet",
-      detail: [q("received") ? `${q("received")} received` : null, q("asked") ? `${q("asked")} pending` : null, q("none") ? `${q("none")} not requested` : null].filter(Boolean).join(" · ") || "Ask suppliers for prices",
-      tone: review || gone ? "act" : q("asked") ? "waiting" : total && q("received") + q("unneeded") === total ? "done" : "quiet",
+      detail: [review && gone ? `${gone} not available` : null, q("received") ? `${q("received")} received` : null, q("asked") ? `${q("asked")} pending` : null, q("none") ? `${q("none")} not requested` : null].filter(Boolean).join(", ") || "Ask suppliers for prices",
+      tone: review ? "waiting" : gone ? "act" : q("asked") ? "waiting" : total && q("received") + q("unneeded") === total ? "done" : "quiet",
     },
     {
       key: "client", label: "Client", count: client("sent") || client("yes"),
       href: client("no") + client("changes") ? `${list}&show=client:no,changes` : client("sent") ? `${list}&show=client:sent` : client("yes") ? `${list}&show=client:yes` : `${list}&show=client:none`,
       headline: client("no") + client("changes") ? `${client("no") + client("changes")} need a second look` : client("sent") ? `${client("sent")} approval pending` : client("yes") ? `${client("yes")} approved` : "Not shown yet",
-      detail: [client("yes") ? `${client("yes")} approved` : null, client("sent") ? `${client("sent")} pending` : null, client("no") ? `${client("no")} rejected` : null, client("none") ? `${client("none")} not seen` : null].filter(Boolean).join(" · ") || "Show products to the client",
+      detail: [client("yes") ? `${client("yes")} approved` : null, client("sent") ? `${client("sent")} pending` : null, client("no") ? `${client("no")} rejected` : null, client("none") ? `${client("none")} not seen` : null].filter(Boolean).join(", ") || "Show products to the client",
       tone: client("no") + client("changes") ? "act" : client("sent") ? "waiting" : total && client("yes") === total ? "done" : "quiet",
     },
     {
@@ -75,7 +75,7 @@ export async function projectStanding(tx: Tx, p: { id: string; status: "upcoming
       href: ready ? `${list}&show=ostatus:ready` : ordered.length ? `${list}&show=ostatus:ordered` : `${list}&show=ostatus:none,not_ordered`,
       headline: ready ? `${ready} ready to order` : ordered.length ? `${ordered.length} of ${total} ordered` : "Nothing ordered yet",
       detail: ordered.length && ready ? `${ordered.length} of ${total} ordered` : ordered.length === total && total ? "Every product is ordered" : "Mark products ready, then order",
-      tone: ready ? "act" : total && ordered.length === total ? "done" : ordered.length ? "waiting" : "quiet",
+      tone: ready ? "waiting" : total && ordered.length === total ? "done" : "quiet",
     },
     {
       key: "delivery", label: "Delivery", count: late || delivered,

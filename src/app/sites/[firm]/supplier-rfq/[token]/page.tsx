@@ -11,7 +11,7 @@ import { quoteFilePrefix } from "@/lib/quote-files";
 import { loadSupplierView, resolveRfqToken } from "@/lib/quotes";
 import { submitSupplierQuote } from "./actions";
 import { SupplierQuote } from "./supplier-quote";
-import { requestName, requestNo } from "@/lib/request-name";
+import { requestName } from "@/lib/request-name";
 
 /**
  * The supplier's private page (spec 4.6 channel B, 5.6), at {firm}.presents.design/supplier-rfq/{token}. The token

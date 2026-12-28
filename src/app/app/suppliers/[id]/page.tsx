@@ -14,7 +14,7 @@ import { requireSession } from "@/lib/session";
 import { SUPPLIER_ERRORS } from "@/lib/suppliers";
 import { setSupplierArchived } from "../actions";
 import { SupplierLine } from "../supplier-line";
-import { quotationNo, requestName, requestNo } from "@/lib/request-name";
+import { quotationNo, requestName } from "@/lib/request-name";
 
 export const metadata = { title: "Supplier · presents.design" };
 

@@ -15,7 +15,7 @@ import { AI_PER_PERSON_HOUR } from "@/lib/ai-limits";
 import { errorCode, REPLY_STATE, replyState } from "@/lib/inbox";
 import { requireSession } from "@/lib/session";
 import { putBackAction, readReplyAction, setAsideAction } from "../actions";
-import { requestName, requestNo } from "@/lib/request-name";
+import { requestName } from "@/lib/request-name";
 
 export const metadata = { title: "Email reply · presents.design" };
 /** Reading a reply into a quote waits for the AI, which can take up to two minutes. */

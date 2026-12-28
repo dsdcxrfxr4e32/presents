@@ -4,7 +4,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { createRfqs, type RfqResult } from "../actions";
-import { requestName, requestNo } from "@/lib/request-name";
+import { requestName } from "@/lib/request-name";
 
 type Product = {
   linkId: string; title: string; brand: string | null; sku: string | null; imageUrl: string | null; quantity: string;
