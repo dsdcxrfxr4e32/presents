@@ -62,6 +62,14 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
   return (
     <div className="max-w-[1180px] mx-auto space-y-6">
       <ProjectHeader p={p} current="quotes" />
+      {/* The board's own switch, so Board, List and Quotations stay one click apart (founder, 28 Dec 2026). */}
+      <div className="flex justify-end">
+        <div role="tablist" aria-label="Board view" data-quotes-switch className="shrink-0 rounded-[10px] bg-subtle border border-hairline p-0.5 flex">
+          <Link href={`/app/projects/${p.id}/board`} className="h-8 px-3.5 rounded-[8px] text-[13px] font-medium text-ink-secondary hover:text-ink inline-flex items-center">Board</Link>
+          <Link href={`/app/projects/${p.id}/board?view=list`} className="h-8 px-3.5 rounded-[8px] text-[13px] font-medium text-ink-secondary hover:text-ink inline-flex items-center">List</Link>
+          <span aria-current="page" className="h-8 px-3.5 rounded-[8px] text-[13px] font-medium bg-surface text-ink shadow-card inline-flex items-center">Quotations</span>
+        </div>
+      </div>
 
       {!canView ? (
         <p className="text-sm text-ink-secondary">Your admin hasn&apos;t given you access to quotes.</p>
