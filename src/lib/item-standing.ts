@@ -48,8 +48,10 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     .where(and(eq(R.projectId, projectId), inArray(R.status, ["sent", "replied"]), inArray(ri.projectLinkId, linkIds)));
 
   // Every quote that came in through presents, also one still being checked: the day it arrived is what counts here.
-  const came = await tx.select({ linkId: ql.projectLinkId, at: q.createdAt }).from(ql).innerJoin(q, eq(q.id, ql.quoteId))
-    .where(and(eq(q.projectId, projectId), ne(q.status, "rejected"), inArray(ql.projectLinkId, linkIds)));
+  const every = await tx.select({ linkId: ql.projectLinkId, at: q.createdAt, status: q.status, rejectedAt: ql.rejectedAt }).from(ql).innerJoin(q, eq(q.id, ql.quoteId))
+    .where(and(eq(q.projectId, projectId), ne(q.status, "superseded"), inArray(ql.projectLinkId, linkIds))).orderBy(desc(q.createdAt), desc(ql.createdAt));
+  const said = (x: (typeof every)[number]) => x.status === "rejected" || x.rejectedAt != null;
+  const came = every.filter((x) => !said(x));
   // Quotes nobody accepted yet, newest first, with how many products each one prices.
   const open = await tx.select({ linkId: ql.projectLinkId, quoteId: q.id, price: ql.unitTradePrice, currency: ql.currency, supplier: sup.name, leadText: ql.leadTimeText, leadDays: ql.leadTimeDays, finish: ql.finishStatus })
     .from(ql).innerJoin(q, eq(q.id, ql.quoteId)).innerJoin(sup, eq(sup.id, q.supplierId))
@@ -76,6 +78,13 @@ export async function standingOf(tx: Tx, projectId: string, linkIds: string[], o
     const wait = open.find((o) => o.linkId === l.id) ?? null;
     const client = flag ? { answer: answerOfKind(flag.kind), at: flag.at.toISOString(), via: flag.via as "link" | "studio", by: flag.by } : null;
     const quote = quoteOf(latestDay(asked, l.id), l.quoteAskedOn, latestDay(came, l.id), l.quoteReceivedOn, l.quoteNotNeeded);
+    // Founder, 28 Dec 2026: "I rejected the offer. But it does not show anything here." The newest quote for this
+    // product was turned down, and nothing was asked or noted since: the row says so.
+    const newest = every.find((x) => x.linkId === l.id);
+    if (newest && said(newest) && quote.state !== "unneeded") {
+      const day = newest.at.toISOString().slice(0, 10);
+      if ((!quote.askedOn || quote.askedOn <= day) && (!l.quoteReceivedOn || l.quoteReceivedOn <= day)) { quote.state = "rejected"; quote.receivedOn = day; quote.appReceived = true; }
+    }
     const withClient = (lastShown !== undefined && (!flag || lastShown > flag.at.getTime())) || (l.askedAt != null && (!flag || l.askedAt.getTime() > flag.at.getTime()));
     const step = stepOf({
       tracking: l.tracking as Tracking, approved: l.status === "approved", client: client?.answer ?? null,

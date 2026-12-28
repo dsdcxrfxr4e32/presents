@@ -66,11 +66,11 @@ export async function discardQuoteFile(url: string | null | undefined, firmId: s
  * After a quote is saved: removes the files in its own folder that it doesn't use, such as a file the AI read before
  * a newer one replaced it. Nothing outside this quote's folder is touched.
  */
-export async function tidyQuoteFolder(firmId: string, projectId: string, quoteId: string, keep: string | null) {
+export async function tidyQuoteFolder(firmId: string, projectId: string, quoteId: string, keep: string | null | Array<string | null>) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) return;
   try {
     const { blobs } = await list({ prefix: quoteFilePrefix(firmId, projectId, quoteId), limit: 100 });
-    const stale = blobs.map((b) => b.url).filter((u) => u !== keep);
+    const stale = blobs.map((b) => b.url).filter((u) => !(Array.isArray(keep) ? keep : [keep]).includes(u));
     if (stale.length) await del(stale);
   } catch (e) {
     console.error("could not tidy a quote's files", e instanceof Error ? e.message : e);
