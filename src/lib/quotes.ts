@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { schema, systemDb, withTenantContext } from "@/db";
 import { leadText, onQuoteInUse } from "./boq";
 import { sha256 } from "./crypto";
@@ -253,6 +253,14 @@ export const confirmQuote = (tx: Tx, s: Session, quoteId: string): Promise<Confi
   applyQuote(tx, { firmId: s.firm.id, kind: "user", userId: s.user.id, label: s.user.fullName }, quoteId) as Promise<ConfirmOutcome>;
 
 /**
+ * Founder, 28 Dec 2026: "you should be able also to partially accept the quotation and just accept any specific item".
+ * One product of a quote is accepted and takes its price; the quote's other products keep waiting. When the last one
+ * is accepted the quote counts as accepted whole.
+ */
+export const acceptQuoteLine = (tx: Tx, s: Session, quoteId: string, linkId: string): Promise<ConfirmOutcome> =>
+  applyQuote(tx, { firmId: s.firm.id, kind: "user", userId: s.user.id, label: s.user.fullName }, quoteId, linkId) as Promise<ConfirmOutcome>;
+
+/**
  * Founder, 24 Dec 2026: when a supplier sends a quotation, the prices fill in by themselves. The quote counts as
  * confirmed with nobody's name on it (`confirmed_by` null), which leaves the supplier free to correct it.
  * A currency other than the one the product's prices are in, or a product already ordered, waits for a person.
@@ -279,7 +287,7 @@ export async function reopenFilledQuote(tx: Tx, quoteId: string) {
  * library card learns the supplier price too. A product already on the BOQ gets the exclamation mark when its client
  * price changes (OD-02), never a new price. When the quote fills in by itself, an approved product keeps its client price.
  */
-async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string): Promise<ConfirmOutcome | "other_currency" | "ordered"> {
+async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string, onlyLink?: string): Promise<ConfirmOutcome | "other_currency" | "ordered"> {
   const q = schema.quotes;
   const [quote] = await tx.select({
     id: q.id, status: q.status, projectId: q.projectId, number: q.quoteNumber, supplierId: q.supplierId, supplier: schema.suppliers.name, createdBy: schema.projects.createdBy,
@@ -291,8 +299,11 @@ async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string): Promise<Conf
     .innerJoin(schema.firms, eq(schema.firms.id, schema.projects.firmId)).where(eq(schema.projects.id, quote.projectId)).limit(1);
   if (p?.status !== "active") return "project_locked";
   const l = schema.quoteLines, L = schema.projectLinks, C = schema.productCards;
-  const lines = await tx.select({ id: l.id, linkId: l.projectLinkId, price: l.unitTradePrice, currency: l.currency }).from(l).where(eq(l.quoteId, quoteId));
+  const every = await tx.select({ id: l.id, linkId: l.projectLinkId, price: l.unitTradePrice, currency: l.currency, acceptedAt: l.acceptedAt }).from(l).where(eq(l.quoteId, quoteId));
+  // The products this acceptance is about: one of them, or all that nobody accepted yet.
+  const lines = every.filter((x) => x.acceptedAt == null && (!onlyLink || x.linkId === onlyLink));
   if (!lines.length) return "no_lines";
+  const whole = lines.length === every.filter((x) => x.acceptedAt == null).length;
 
   const linkIds = [...new Set(lines.map((x) => x.linkId))];
   // Lock the products in a stable order so two confirmations touching the same products can't deadlock.
@@ -305,7 +316,9 @@ async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string): Promise<Conf
   }
 
   const now = new Date();
-  await tx.update(q).set({ status: "confirmed", confirmedBy: by.userId, confirmedAt: now, updatedAt: now }).where(eq(q.id, quoteId));
+  await tx.update(l).set({ acceptedAt: now }).where(inArray(l.id, lines.map((x) => x.id)));
+  if (whole) await tx.update(q).set({ status: "confirmed", confirmedBy: by.userId, confirmedAt: now, updatedAt: now }).where(eq(q.id, quoteId));
+  else await tx.update(q).set({ updatedAt: now }).where(eq(q.id, quoteId));
   const label = auto ? quote.supplier : by.label;
 
   for (const link of links) {
@@ -313,8 +326,8 @@ async function applyQuote(tx: Tx, by: QuoteActor, quoteId: string): Promise<Conf
       id: l.id, quoteId: l.quoteId, price: l.unitTradePrice, currency: l.currency, finish: l.finishStatus, finishNotes: l.finishNotes,
       leadDays: l.leadTimeDays, leadText: l.leadTimeText, checks: l.aiNeedsCheckFields,
     }).from(l).innerJoin(q, eq(q.id, l.quoteId))
-      .where(and(eq(l.projectLinkId, link.id), eq(q.status, "confirmed"), eq(q.projectId, quote.projectId)))
-      .orderBy(desc(q.quoteDate), desc(q.confirmedAt), desc(l.createdAt), desc(l.id)).limit(1);
+      .where(and(eq(l.projectLinkId, link.id), or(eq(q.status, "confirmed"), isNotNull(l.acceptedAt)), eq(q.projectId, quote.projectId)))
+      .orderBy(desc(q.quoteDate), sql`coalesce(${l.acceptedAt}, ${q.confirmedAt}) desc nulls last`, desc(l.createdAt), desc(l.id)).limit(1);
     if (!winner) continue;
     await tx.update(l).set({ isWinningLine: false }).where(and(eq(l.projectLinkId, link.id), eq(l.isWinningLine, true)));
     await tx.update(l).set({ isWinningLine: true }).where(eq(l.id, winner.id));

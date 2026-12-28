@@ -516,34 +516,34 @@ function EditCell({ field, label, value, active, onStart, onSave, onMove, childr
  * list's own shape, "Review €299.00"; a click opens a small window with what the supplier said, the quotation
  * itself and Accept. The price counts only once a person accepts.
  */
-function WaitingQuote({ w, onAccept, href }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string) => Promise<void>) | null; href: string }) {
+function WaitingQuote({ w, onAccept, href, linkId }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string) => Promise<void>) | null; href: string; linkId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="relative flex justify-end" data-quote-waits>
       <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} title={`Review the quote from ${w.supplier}`}
         className="pill pill-waiting pill-press whitespace-nowrap">Review{w.price ? ` ${formatMoney(w.price, w.currency)}` : ""}</button>
-      {open && <WaitingPop w={w} onAccept={onAccept} href={href} onClose={() => setOpen(false)} />}
+      {open && <WaitingPop w={w} onAccept={onAccept} href={href} linkId={linkId} onClose={() => setOpen(false)} />}
     </span>
   );
 }
-function WaitingPop({ w, onAccept, href, onClose }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string) => Promise<void>) | null; href: string; onClose: () => void }) {
+function WaitingPop({ w, onAccept, href, linkId, onClose }: { w: NonNullable<Standing["waiting"]>; onAccept: ((quoteId: string, linkId?: string) => Promise<void>) | null; href: string; linkId: string; onClose: () => void }) {
   const { box, style } = useAtCell(onClose, onClose);
   const [busy, setBusy] = useState(false);
   const line = "flex items-baseline justify-between gap-4 py-1";
+  const go = (only?: string) => { if (!onAccept) return; setBusy(true); void onAccept(w.quoteId, only).finally(() => { setBusy(false); onClose(); }); };
   return (
-    <div ref={box} role="dialog" aria-label={`Quotation from ${w.supplier}`} data-quote-pop style={style} className="fixed z-50 w-[320px] max-w-[calc(100vw-16px)] rounded-[18px] border border-hairline bg-surface shadow-lift p-4 text-left text-[15px] leading-snug whitespace-normal">
+    <div ref={box} role="dialog" aria-label={`Quotation from ${w.supplier}`} data-quote-pop style={style} className="fixed z-50 w-[360px] max-w-[calc(100vw-16px)] rounded-[18px] border border-hairline bg-surface shadow-lift p-4 text-left text-[15px] leading-snug whitespace-normal">
       <p className="font-display text-[22px] leading-tight">Quotation from {w.supplier}</p>
       <dl className="mt-2">
         {w.price && <div className={line}><dt className="text-ink-muted">Supplier price</dt><dd className="num font-semibold">{formatMoney(w.price, w.currency)}</dd></div>}
         <div className={line}><dt className="text-ink-muted">Lead time</dt><dd className="font-semibold">{w.lead ?? "Not said"}</dd></div>
         <div className={line}><dt className="text-ink-muted">Availability</dt><dd className="font-semibold">{FINISH[w.finish as keyof typeof FINISH]?.label ?? "Not said"}</dd></div>
       </dl>
-      {w.products > 1 && <p className="mt-2 text-[13px] text-ink-muted">Accept takes the whole quotation: {w.products} products.</p>}
-      <div className="mt-3 flex gap-2">
-        <a href={href} data-view-quote className="btn-quiet border border-hairline flex-1 justify-center">Open the quotation</a>
-        {onAccept && <button type="button" disabled={busy} data-accept-quote className="btn-primary justify-center"
-          onClick={() => { setBusy(true); void onAccept(w.quoteId).finally(() => { setBusy(false); onClose(); }); }}>{busy ? "Accepting…" : "Accept"}</button>}
-      </div>
+      {onAccept && <div className="mt-3 flex gap-2">
+        <button type="button" disabled={busy} data-accept-one className="btn-primary flex-1 justify-center whitespace-nowrap" onClick={() => go(w.products > 1 ? linkId : undefined)}>{busy ? "Accepting…" : w.products > 1 ? "Accept this product" : "Accept"}</button>
+        {w.products > 1 && <button type="button" disabled={busy} data-accept-quote className="btn-quiet border border-hairline justify-center whitespace-nowrap" onClick={() => go()}>Accept all {w.products}</button>}
+      </div>}
+      <a href={href} data-view-quote className="btn-quiet border border-hairline mt-2 w-full justify-center">Open the quotation</a>
     </div>
   );
 }
@@ -558,7 +558,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   /** Saves one typed cell. Null when the person may not change products. */
   onEdit: ((linkId: string, field: RowField, value: string) => Promise<boolean>) | null;
   /** Accepts a supplier's quote that waits (founder, 28 Dec 2026). Null for people who may not. */
-  onAcceptQuote?: ((quoteId: string) => Promise<void>) | null;
+  onAcceptQuote?: ((quoteId: string, linkId?: string) => Promise<void>) | null;
   /** One tap for what the client said; the date is kept by itself. */
   onAnswer: ((linkId: string, answer: ClientAnswer | "clear" | "asked" | "never") => void) | null;
   onArea: ((linkId: string, zoneId: string) => void) | null;
@@ -873,7 +873,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             </span>
         );
       })(),
-      cost: it.standing?.waiting ? <WaitingQuote w={it.standing.waiting} onAccept={onAcceptQuote ?? null} href={`/app/projects/${projectId}/quotes/${it.standing.waiting.quoteId}`} />
+      cost: it.standing?.waiting ? <WaitingQuote w={it.standing.waiting} linkId={it.linkId} onAccept={onAcceptQuote ?? null} href={`/app/projects/${projectId}/quotes/${it.standing.waiting.quoteId}`} />
         : <span className="flex items-center gap-2">{mark("cost", "the supplier price")}<span className="block min-w-0 flex-1">{onEdit
         ? <EditCell {...cell(it, "cost")} label="Supplier price" value={cost ? String(Number(cost)) : ""} align={side} numeric placeholder="Add">{cost ? formatMoney(cost, it.currency) : null}</EditCell>
         : <span className="block py-1">{cost ? formatMoney(cost, it.currency) : <span className="text-ink-muted">No price yet</span>}</span>}</span></span>,

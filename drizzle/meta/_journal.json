@@ -148,6 +148,13 @@
       "when": 1798395232984,
       "tag": "0020_sparkling_spot",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798434427836,
+      "tag": "0021_perpetual_slipstream",
+      "breakpoints": true
     }
   ]
 }

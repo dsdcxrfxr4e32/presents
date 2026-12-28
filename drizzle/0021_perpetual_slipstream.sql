@@ -1,0 +1,1 @@
+ALTER TABLE "quote_lines" ADD COLUMN "accepted_at" timestamp with time zone;
