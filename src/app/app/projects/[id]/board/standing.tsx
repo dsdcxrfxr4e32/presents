@@ -84,14 +84,20 @@ export const orderSeenKey = (item: Item): "none" | "not_ordered" | "ready" | "or
 export const ORDER_SEEN: Record<string, string> = { none: "–", not_ordered: "Not ordered", ready: "Ready to order", ordered: "Ordered" };
 const ORDER_SEEN_PILL: Record<string, string> = { not_ordered: "pill pill-neutral", ready: "pill pill-waiting", ordered: "pill pill-approved" };
 const DELIVERY_PILL: Record<string, string> = { in_production: "pill pill-waiting", in_transit: "pill pill-waiting", delivered: "pill pill-approved", issue: "pill pill-rejected" };
+/** A status nobody set yet: a quiet "–" that filters on a click like any pill (founder, 28 Dec 2026: "select for every column items that I've marked as -"). */
+function Dash({ on, onPick, attrs }: { on?: boolean; onPick?: () => void; attrs: Record<string, string> }) {
+  const box = "inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted";
+  if (!onPick) return <span className={box} {...attrs}>–</span>;
+  return <button type="button" className={`${box} pill-press ${on ? "ring-2 ring-[var(--ink-primary)]" : ""}`} aria-pressed={!!on} onClick={onPick} title={on ? "Show every product again" : "Show only: –"} {...attrs}>–</button>;
+}
 export function OrderStatus({ item, on, onPick }: Pick) {
   const k = orderSeenKey(item);
-  if (k === "none") return <span className="inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted" data-order-status="none">–</span>;
+  if (k === "none") return <Dash on={on} onPick={onPick} attrs={{ "data-order-status": "none" }} />;
   return <StatusPill className={ORDER_SEEN_PILL[k]} text={ORDER_SEEN[k]} on={on} onPick={onPick} attrs={k === "ready" ? { "data-order-status": k, "data-ready": "yes" } : { "data-order-status": k }} />;
 }
 export function DeliveryStatus({ item, on, onPick }: Pick) {
   const k = deliveryKey(item);
-  if (!k) return <span className="inline-flex h-[var(--cell-h)] w-[var(--cell-w)] items-center justify-center rounded-[10px] text-ink-muted" data-delivery-status="">–</span>;
+  if (!k) return <Dash on={on} onPick={onPick} attrs={{ "data-delivery-status": "" }} />;
   return <StatusPill className={DELIVERY_PILL[k]} text={TRACKING_LABEL[k as Tracking]} on={on} onPick={onPick} attrs={{ "data-delivery-status": k }} />;
 }
 
