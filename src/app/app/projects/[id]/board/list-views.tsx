@@ -936,7 +936,14 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
 
   // Supplier, client, order and who orders are filtered by a click on their pill in the list, so they have no box here (founder, 24 Dec 2026).
   // What a clicked pill is showing stands in the line above the list as a chip, and a click on the chip shows all again.
-  const chip = (key: "client" | "order" | "who" | "quote", label: string) => <button type="button" className="pill pill-on" data-only={key} onClick={() => pick(key, only[key])} title="Show every product again">{label} <IconClose /></button>;
+  // Soft chips (founder, 28 Dec 2026, his pick of three, after the black ones did "not look the part"): the column's name in grey, the value in dark, an x.
+  const soft = (name: string, value: React.ReactNode, off: () => void, attrs: Record<string, string>) => (
+    <button type="button" onClick={off} title="Take this filter off" className="group/chip inline-flex h-[30px] items-center gap-[7px] rounded-[9px] bg-[#EFEAE2] pl-3 pr-2 text-[13.5px] hover:bg-[#E6DFD4]" data-chip {...attrs}>
+      <span className="text-ink-muted">{name}</span><span className="max-w-[260px] truncate font-semibold text-[#161616]">{value}</span>
+      <span className="grid h-5 w-5 place-items-center text-[#4A423B] group-hover/chip:text-[#161616]"><IconClose /></span>
+    </button>
+  );
+  const chip = (key: "client" | "order" | "who" | "quote", name: string, value: string) => soft(name, value, () => pick(key, only[key]), { "data-only": key });
   const filters = (
     <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-list-filters>
       <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-muted" data-group-by={groupBy}>Group
@@ -954,7 +961,6 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
         </button>
       )}
       <BarFilter label="Price" title="Show prices" value={only.price} set={(v) => setOnly((o) => ({ ...o, price: v }))} options={Object.entries(PRICE_STATUS)} count={(v) => counts.get(`price\n${v}`) ?? 0} name="price" />
-      {narrowed && <button type="button" className="text-[12.5px] underline underline-offset-4 text-ink" onClick={showAll} data-filter-clear>Show all</button>}
       {hidden.length > 0 && <span className="inline-flex flex-wrap items-center gap-1.5 text-[12px] text-ink-muted" data-hidden-cols>Hidden
         {hidden.map((k) => <button key={k} type="button" className="pill pill-neutral hover:bg-hover [&::before]:hidden" title="Show this column again" onClick={() => hideTo(hidden.filter((x) => x !== k))} data-unhide={k}>{COL_LABEL[k]} <IconClose /></button>)}
       </span>}
@@ -973,7 +979,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-ink-secondary"><span><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}</span>{supplierShown && <button type="button" className="pill pill-on" data-supplier-filter onClick={() => setOnlySupplier(null)} title="Show every supplier again">Supplier: {supplierShown} <IconClose /></button>}{areaShown && <button type="button" className="pill pill-on" data-area-filter onClick={() => setOnlyArea(null)} title="Show every area again">Area: {zones.find((z) => z.id === areaShown)?.name} <IconClose /></button>}{only.client && chip("client", `Client Status: ${CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS]}`)}{only.order && chip("order", `Order status: ${ORDER_SEEN[only.order]}`)}{only.who && chip("who", `Ordered By: ${WHO_ORDERS[only.who]}`)}{only.quote && chip("quote", `Supplier quote: ${QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS]}`)}{Object.entries(ticks).flatMap(([k, vs]) => vs.map((v) => <span key={`${k}:${v}`}><button type="button" className="pill pill-on" data-tick-chip={`${k}:${v}`} onClick={() => colMenu.tick(k, v)} title="Take this filter off">{COL_LABEL[k]}: {colMenu.options(k)?.find(([o]) => o === v)?.[1] ?? v} <IconClose /></button></span>))}{waiting > 0 && <span data-list-waiting><span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-h-[30px] text-[13px] text-ink-secondary"><span>{narrowed ? <><span className="num">{items.length}</span> of <span className="num">{unsorted.length}</span> products</> : <><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}</>}</span>{supplierShown && soft("Supplier", supplierShown, () => setOnlySupplier(null), { "data-supplier-filter": "" })}{areaShown && soft("Area", zones.find((z) => z.id === areaShown)?.name, () => setOnlyArea(null), { "data-area-filter": "" })}{only.client && chip("client", "Client Status", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", "Order status", ORDER_SEEN[only.order])}{only.who && chip("who", "Ordered By", WHO_ORDERS[only.who])}{only.quote && chip("quote", "Supplier quote", QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS])}{Object.entries(ticks).flatMap(([k, vs]) => vs.map((v) => <span key={`${k}:${v}`} className="inline-flex">{soft(COL_LABEL[k], colMenu.options(k)?.find(([o]) => o === v)?.[1] ?? v, () => colMenu.tick(k, v), { "data-tick-chip": `${k}:${v}` })}</span>))}{only.price && soft("Price", PRICE_STATUS[only.price as keyof typeof PRICE_STATUS], () => setOnly((x) => ({ ...x, price: null })), { "data-only": "price" })}{narrowed && <button type="button" className="ml-1 text-[13px] text-[#161616] underline underline-offset-[3px]" onClick={showAll} data-filter-clear>Show all</button>}{waiting > 0 && <span data-list-waiting className={narrowed ? "ml-3" : undefined}><span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the board to make the first area, and its products show here.";
