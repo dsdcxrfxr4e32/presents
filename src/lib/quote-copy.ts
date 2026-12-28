@@ -5,6 +5,7 @@ import { sendEmail } from "./email";
 import { FINISH } from "./quote-labels";
 import { quoteCopyPdf, type QuoteCopy } from "./quote-pdf";
 import { loadSupplierView, type RfqToken } from "./quotes";
+import { requestName, requestNo } from "./request-name";
 
 /**
  * The supplier's proof of what they sent (founder, 28 Dec 2026): the saved answer as a PDF, for the download on
@@ -15,7 +16,7 @@ export async function supplierCopy(r: RfqToken): Promise<{ data: QuoteCopy; pdf:
   if (!v.draft || !v.answeredAt) return null;
   const d = v.draft, at = new Date(v.answeredAt);
   const data: QuoteCopy = {
-    studio: v.studio.name, supplier: v.supplier?.name ?? "Supplier", requestNumber: r.number, projectCode: v.projectCode,
+    studio: v.studio.name, supplier: v.supplier?.name ?? "Supplier", requestNumber: requestNo(r.number), projectCode: v.projectCode,
     reference: d.reference || null, validUntil: d.validUntil || null, currency: d.currency, fileName: d.fileName, notes: d.notes || null,
     submittedOn: `${at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}, ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`,
     lines: v.items.map((it) => {
@@ -26,7 +27,7 @@ export async function supplierCopy(r: RfqToken): Promise<{ data: QuoteCopy; pdf:
       };
     }),
   };
-  return { data, pdf: await quoteCopyPdf(data), fileName: `Quotation ${r.number}.pdf`.replace(/[^\w .-]/g, "") };
+  return { data, pdf: await quoteCopyPdf(data), fileName: `Quotation ${requestName(r.number)}.pdf`.replace(/[^\w .-]/g, "") };
 }
 
 /** The confirmation with the PDF, to the address the request was emailed to; a link shared another way has the download. Never throws. */

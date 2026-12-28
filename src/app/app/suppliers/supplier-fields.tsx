@@ -6,12 +6,12 @@ export function SupplierFieldset({ value }: { value?: Partial<SupplierFields> })
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <label className="block sm:col-span-2"><span className="field-label">Company name</span>
-        <input className="input" name="name" required maxLength={120} defaultValue={v.name ?? ""} placeholder="As it appears on their quotes" />
+        <input className="input" name="name" required maxLength={120} defaultValue={v.name ?? ""} placeholder="As it appears on their quotations" />
       </label>
       <label className="block"><span className="field-label">Contact person</span>
         <input className="input" name="contactName" maxLength={120} defaultValue={v.contactName ?? ""} />
       </label>
-      <label className="block"><span className="field-label">Email for quote requests</span>
+      <label className="block"><span className="field-label">Email for quotation requests</span>
         <input className="input" type="email" name="contactEmail" maxLength={160} defaultValue={v.contactEmail ?? ""} placeholder="sales@supplier.example" />
       </label>
       <label className="block"><span className="field-label">Phone</span>

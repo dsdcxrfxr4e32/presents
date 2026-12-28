@@ -10,8 +10,9 @@ import { getPermissions } from "@/lib/access";
 import { formatMoney } from "@/lib/money";
 import { FINISH, QUOTE_STATUS, RFQ_STATUS } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
+import { requestName, requestNo } from "@/lib/request-name";
 
-export const metadata = { title: "Quotes · presents.design" };
+export const metadata = { title: "Quotations · presents.design" };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const day = (d: string) => <LocalTime iso={`${d}T12:00:00Z`} withTime={false} />;
@@ -77,7 +78,7 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
         </div>
         {/* As wide as the board's three buttons, so the switch keeps its place between the views. */}
         <div className="flex-1 md:flex-none md:w-[244px] min-w-0 flex items-center justify-end gap-2 whitespace-nowrap">
-          {canRequest && <Link href={`/app/projects/${p.id}/quotes/new`} className="btn-quiet" data-request-top>+ Request quotes</Link>}
+          {canRequest && <Link href={`/app/projects/${p.id}/quotes/new`} className="btn-quiet" data-request-top>+ Request quotations</Link>}
         </div>
       </header>
       <div className="max-w-[1180px] mx-auto space-y-6 p-4 md:p-8">
@@ -90,7 +91,7 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
             <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-to-review>
               <div className="p-5 border-b border-hairline">
                 <h2 className="section-title">To review</h2>
-                <p className="text-xs text-ink-muted mt-0.5">Check each quote, then confirm it to put its prices on the products.</p>
+                <p className="text-xs text-ink-muted mt-0.5">Check each quotation, then accept it to put its prices on the products.</p>
               </div>
               <ul className="divide-y divide-[var(--border-hairline)]">
                 {toReview.map((x) => (
@@ -98,7 +99,7 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
                     <Link href={`/app/projects/${p.id}/quotes/${x.id}`} className="px-5 py-3.5 flex items-center gap-4 hover:bg-hover">
                       <span className="flex-1 min-w-0">
                         <span className="block text-sm">{x.supplier}</span>
-                        <span className="block text-xs text-ink-muted num">Quote <span className="font-mono">{x.number}</span> · {day(x.date)} · {plural(lines.filter((l) => l.quoteId === x.id).length, "product", "products")}</span>
+                        <span className="block text-xs text-ink-muted num">Quotation <span className="font-mono">{x.number}</span> · {day(x.date)} · {plural(lines.filter((l) => l.quoteId === x.id).length, "product", "products")}</span>
                       </span>
                       <span className={QUOTE_STATUS[x.status].pill}>{QUOTE_STATUS[x.status].label}</span>
                     </Link>
@@ -111,10 +112,10 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
           <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-compare>
             <div className="p-5 border-b border-hairline">
               <h2 className="section-title">Compare</h2>
-              <p className="text-xs text-ink-muted mt-0.5">Every quote for each product, side by side. The newest confirmed quote sets the price the project uses.</p>
+              <p className="text-xs text-ink-muted mt-0.5">Every quotation for each product, side by side. The newest accepted quotation sets the price the project uses.</p>
             </div>
             {compared.length === 0 ? (
-              <p className="p-5 text-sm text-ink-secondary">Quotes appear here as suppliers answer.</p>
+              <p className="p-5 text-sm text-ink-secondary">Quotations appear here as suppliers answer.</p>
             ) : compared.map((ls) => {
               const first = ls[0];
               const low = new Map<string, number>();
@@ -161,13 +162,13 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
           <section className="rounded-[24px] bg-surface border border-hairline shadow-card">
             <div className="p-5 border-b border-hairline flex items-center gap-4">
               <div className="flex-1">
-                <h2 className="section-title">Quote requests</h2>
+                <h2 className="section-title">Quotation requests</h2>
                 <p className="text-xs text-ink-muted mt-0.5">Each supplier gets a private link on your studio&apos;s address to send prices, lead times and availability.</p>
               </div>
-              {canRequest && <Link href={`/app/projects/${p.id}/quotes/new`} className="btn-primary">Request quotes</Link>}
+              {canRequest && <Link href={`/app/projects/${p.id}/quotes/new`} className="btn-primary">Request quotations</Link>}
             </div>
             {rfqs.length === 0 ? (
-              <p className="p-5 text-sm text-ink-secondary">No quote requests yet.{canRequest ? " Choose products from this project and each supplier gets a request with only their products." : ""}</p>
+              <p className="p-5 text-sm text-ink-secondary">No quotation requests yet.{canRequest ? " Choose products from this project and each supplier gets a request with only their products." : ""}</p>
             ) : (
               <ul className="divide-y divide-[var(--border-hairline)]">
                 {rfqs.map((r) => (
@@ -176,7 +177,7 @@ export default async function QuotesPage({ params }: { params: Promise<{ id: str
                       <span className="flex-1 min-w-0">
                         <span className="block text-sm">{r.supplier}</span>
                         <span className="block text-xs text-ink-muted num">
-                          <span className="font-mono">{r.number}</span> · {plural(data.counts.find((c) => c.rfqId === r.id)?.n ?? 0, "product", "products")} ·{" "}
+                          <span>{requestName(r.number)}</span> · {plural(data.counts.find((c) => c.rfqId === r.id)?.n ?? 0, "product", "products")} ·{" "}
                           {r.sentAt ? <>sent <LocalTime iso={r.sentAt.toISOString()} withTime={false} /></> : <>made <LocalTime iso={r.createdAt.toISOString()} withTime={false} /></>}
                         </span>
                       </span>

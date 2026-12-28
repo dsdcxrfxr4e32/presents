@@ -83,7 +83,7 @@ async function act(
 }
 class Ask extends Error {}
 
-/** A new client price reaches the product's line on a draft final list. A final list never changes: the count of lines left alone comes back. */
+/** A new client price reaches the product's line on the draft of agreed products. A closed version never changes: the count of lines left alone comes back. */
 async function priceOntoBoq(tx: Tx, boq: Awaited<ReturnType<typeof currentBoq>>, l: Link, price: string): Promise<number> {
   if (!boq) return 0;
   const bl = schema.boqLines;
@@ -109,8 +109,8 @@ const PriceInput = Base.extend({
 
 /**
  * Sets the client's price for this project, product by product: the supplier's price plus a percentage, the retail
- * price, or a typed amount. The library's own price doesn't change. A product on the draft final list takes the new
- * price there too; a final list never changes.
+ * price, or a typed amount. The library's own price doesn't change. A product on the draft of agreed products takes the new
+ * price there too; a closed version never changes.
  */
 export async function setPrices(input: z.input<typeof PriceInput>): Promise<SelectResult> {
   const d = PriceInput.safeParse(input);
@@ -141,7 +141,6 @@ export async function setPrices(input: z.input<typeof PriceInput>): Promise<Sele
     }
     const notes: string[] = [];
     if (waiting.length) notes.push(`${names(waiting)} ${waiting.length === 1 ? "has" : "have"} no ${how.kind === "retail" ? "retail price" : "supplier price"} yet, so ${waiting.length === 1 ? "it was" : "they were"} left as ${waiting.length === 1 ? "it is" : "they are"}.`);
-    if (onFinal) notes.push(`${many(onFinal, "product")} on the final list ${onFinal === 1 ? "keeps its" : "keep their"} price there until you open a new version.`);
     return { done, note: notes.join(" ") || undefined };
   });
 }
@@ -206,7 +205,7 @@ const outOfReady = (n: number) => (n ? `${many(n, "product")} taken out of "Read
 const ApproveInput = Base.extend({ approved: z.boolean() });
 
 /**
- * The studio's own decision that a product is in: it becomes approved and goes onto the draft final list. Taking
+ * The studio's own decision that a product is in: it becomes approved and goes onto the draft of agreed products. Taking
  * the approval back takes it off the draft again. An order under way keeps its approval.
  */
 export async function approve(input: z.input<typeof ApproveInput>): Promise<SelectResult> {
@@ -623,7 +622,7 @@ export async function acceptQuote(input: { projectId: string; quoteId: string; l
     if (!q) return { ok: false as const, error: MSG.none };
     const out = d.data.reject ? await rejectQuoteLines(tx, s, q.id, d.data.linkId) : d.data.linkId ? await acceptQuoteLine(tx, s, q.id, d.data.linkId) : await confirmQuote(tx, s, q.id);
     if (out !== "confirmed" && out !== "rejected") {
-      return { ok: false as const, error: out === "not_draft" ? "This quote was already accepted or declined." : out === "project_locked" ? "Make the project active before accepting a quote." : d.data.reject ? "This quote could not be rejected." : "This quote could not be accepted." };
+      return { ok: false as const, error: out === "not_draft" ? "This quotation was already accepted or declined." : out === "project_locked" ? "Make the project active before accepting a quote." : d.data.reject ? "This quotation could not be rejected." : "This quotation could not be accepted." };
     }
     const ids = (await tx.select({ id: schema.quoteLines.projectLinkId }).from(schema.quoteLines).where(eq(schema.quoteLines.quoteId, q.id))).map((x) => x.id);
     const standing = await standingOf(tx, d.data.projectId, ids, { seeCost: perms.quotes.canView });

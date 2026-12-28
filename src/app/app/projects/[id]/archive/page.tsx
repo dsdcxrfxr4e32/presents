@@ -150,7 +150,7 @@ export default async function ProjectArchivePage({ params, searchParams }: {
             </p>
           ) : (
             <p className="mt-2 text-sm" data-archive-story>
-              Replaced by {r.replacement ? <Link href={`/app/library/${r.replacement.cardId}`} className="underline underline-offset-4">{r.replacement.title}</Link> : "another product"} on the final list
+              Replaced by {r.replacement ? <Link href={`/app/library/${r.replacement.cardId}`} className="underline underline-offset-4">{r.replacement.title}</Link> : "another product"}
               {boqVersion ? <span className="num">, version {boqVersion}</span> : null}
               {r.swap && <>, by {r.swap.by} on <LocalTime iso={r.swap.at.toISOString()} withTime={false} /></>}.
             </p>
@@ -204,8 +204,8 @@ export default async function ProjectArchivePage({ params, searchParams }: {
         <>
           <p className="text-sm text-ink-secondary" data-archive-intro>
             {rows.length
-              ? `${plural(rows.length, "product", "products")} out of play: off the board, the client links and the quote requests, and kept here with their history.${editable ? " Put one back whenever minds change." : " This project is completed, so they stay as they are."}`
-              : "Nothing here yet. When you set a product aside on the board, the client declines one in a client link, or one is replaced on the final list, it moves here with its history. Nothing is ever deleted."}
+              ? `${plural(rows.length, "product", "products")} out of play: off the board, the client links and the quotation requests, and kept here with their history.${editable ? " Put one back whenever minds change." : " This project is completed, so they stay as they are."}`
+              : "Nothing here yet. When you set a product aside on the board, the client declines one in a client link, or one is replaced by another, it moves here with its history. Nothing is ever deleted."}
           </p>
           {setAsideRows.length > 0 && (
             <Section kind="set-aside" title="Set aside by the studio" items={setAsideRows}
@@ -216,7 +216,7 @@ export default async function ProjectArchivePage({ params, searchParams }: {
               intro="Declined in a client link. Move the ones worth keeping to the Library Archive, so the studio can use them in future projects." />
           )}
           {replaced.length > 0 && (
-            <Section kind="replaced" title="Replaced on the final list" items={replaced} intro="Swapped for another product on the final list." />
+            <Section kind="replaced" title="Replaced by another product" items={replaced} intro="Swapped for another product." />
           )}
         </>
       )}

@@ -88,7 +88,7 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
         className="absolute left-1/2 -translate-x-1/2 bottom-6 z-40 max-w-[calc(100%-2rem)] rounded-[16px] bg-[#161616] text-white shadow-[0_14px_34px_rgba(22,22,22,0.28)] pl-[18px] pr-2.5 py-2 flex flex-wrap items-center gap-2">
         <span className="mr-2.5 font-display text-[21px] leading-none whitespace-nowrap" data-chosen-count>{n} chosen</span>
         {/* Three buttons only (founder, 24 Dec 2026): the rest is set in the list's own columns, and for many products at once in the "…". */}
-        {can.askPrices && <button type="button" className={dark} data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask supplier for a quote</button>}
+        {can.askPrices && <button type="button" className={dark} data-act="ask" disabled={!!busy} onClick={() => go("quotes/new")}>Ask supplier for a quotation</button>}
         {can.show && <button type="button" className={dark} data-act="show" disabled={!!busy} onClick={() => { if (n > 300) { toast("Choose up to 300 products for one link."); return; } setShowing(true); }}>Show to client</button>}
         {!allApproved && can.approve && (
           <button type="button" className={dark} data-act="approve" disabled={!!busy}

@@ -15,6 +15,7 @@ import { AI_PER_PERSON_HOUR } from "@/lib/ai-limits";
 import { errorCode, REPLY_STATE, replyState } from "@/lib/inbox";
 import { requireSession } from "@/lib/session";
 import { putBackAction, readReplyAction, setAsideAction } from "../actions";
+import { requestName, requestNo } from "@/lib/request-name";
 
 export const metadata = { title: "Email reply · presents.design" };
 /** Reading a reply into a quote waits for the AI, which can take up to two minutes. */
@@ -22,9 +23,9 @@ export const maxDuration = 300;
 
 const ERR: Record<string, string> = {
   permission: "You don't have permission to add quotes. Ask your admin.",
-  missing: "That quote request no longer exists.",
-  decided: "This reply was already turned into a quote or set aside.",
-  limit: `You have reached the limit of ${AI_PER_PERSON_HOUR} AI readings an hour. Read it into a quote a little later.`,
+  missing: "That quotation request no longer exists.",
+  decided: "This reply was already turned into a quotation or set aside.",
+  limit: `You have reached the limit of ${AI_PER_PERSON_HOUR} AI readings an hour. Read it into a quotation a little later.`,
 };
 const OK: Record<string, string> = { back: "Reply put back to sort." };
 const SKIPPED: Record<string, string> = {
@@ -114,18 +115,18 @@ export default async function ReplyPage({ params, searchParams }: { params: Prom
           <h2 className="section-title">What it answers</h2>
           {current ? (
             <p className="text-sm text-ink-secondary">
-              Quote request <Link href={`/app/projects/${current.projectId}/quotes/requests/${current.id}`} className="font-mono underline underline-offset-4">{current.number}</Link> to {current.supplier},
+              Quotation request <Link href={`/app/projects/${current.projectId}/quotes/requests/${current.id}`} className="font-mono underline underline-offset-4">{current.number}</Link> to {current.supplier},
               {" "}<span className="font-mono">{current.code}</span> · {current.project}
             </p>
           ) : m.code ? (
-            <p className="text-sm text-ink-secondary">Project <span className="font-mono">{m.code}</span> · {m.project}. Which of its quote requests it answers isn&apos;t clear.</p>
+            <p className="text-sm text-ink-secondary">Project <span className="font-mono">{m.code}</span> · {m.project}. Which of its quotation requests it answers isn&apos;t clear.</p>
           ) : (
-            <p className="text-sm text-ink-secondary">The app couldn&apos;t tell which quote request this answers.</p>
+            <p className="text-sm text-ink-secondary">The app couldn&apos;t tell which quotation request this answers.</p>
           )}
 
           {m.status === "processed" ? (
-            quote ? <Link href={`/app/projects/${quote.projectId}/quotes/${quote.id}`} className="btn-primary inline-flex" data-open-quote>Open the quote</Link>
-              : <p className="text-sm text-ink-muted">Its quote was removed.</p>
+            quote ? <Link href={`/app/projects/${quote.projectId}/quotes/${quote.id}`} className="btn-primary inline-flex" data-open-quote>Open the quotation</Link>
+              : <p className="text-sm text-ink-muted">Its quotation was removed.</p>
           ) : m.status === "ignored" ? (
             <>
               <p className="text-sm text-ink-secondary">
@@ -145,23 +146,23 @@ export default async function ReplyPage({ params, searchParams }: { params: Prom
               {code && code !== "no_request" && <p className="notice" data-read-error={code}>{READ_ERROR_TEXT[code]}</p>}
               {perms.quotes.canCreate ? (
                 requests.length === 0 ? (
-                  <p className="text-sm text-ink-muted">There are no quote requests in active projects to match it to.</p>
+                  <p className="text-sm text-ink-muted">There are no quotation requests in active projects to match it to.</p>
                 ) : (
                   <form action={readReplyAction} className="space-y-3" data-read-form>
                     <input type="hidden" name="emailId" value={m.id} />
                     <label className="block">
-                      <span className="field-label">Quote request it answers</span>
+                      <span className="field-label">Quotation request it answers</span>
                       <select name="rfqId" className="input" defaultValue={m.rfqId ?? ""} required>
                         {!m.rfqId && <option value="" disabled>Choose a request</option>}
                         {options.map((x) => (
-                          <option key={x.id} value={x.id}>{x.number} · {x.supplier} · {x.code} {x.project}</option>
+                          <option key={x.id} value={x.id}>{requestName(x.number)} · {x.supplier} · {x.code} {x.project}</option>
                         ))}
                       </select>
                     </label>
                     <Submit busy="Reading it… up to a minute" className="btn-primary" disabled={state === "reading"}>
-                      {m.readError || state === "unread" ? "Read it again into a quote" : "Read it into a quote"}
+                      {m.readError || state === "unread" ? "Read it again into a quotation" : "Read it into a quotation"}
                     </Submit>
-                    <p className="text-xs text-ink-muted">The AI reads its files and text against that request&apos;s products. You check the quote before confirming it.</p>
+                    <p className="text-xs text-ink-muted">The AI reads its files and text against that request&apos;s products. You check the quotation before accepting it.</p>
                     {current && (
                       <p className="text-xs text-ink-muted">
                         Or <Link href={`/app/projects/${current.projectId}/quotes/requests/${current.id}/enter`} className="underline underline-offset-4">type the prices in yourself</Link>.
@@ -169,12 +170,12 @@ export default async function ReplyPage({ params, searchParams }: { params: Prom
                     )}
                   </form>
                 )
-              ) : <p className="text-xs text-ink-muted">Someone with permission to add quotes turns it into a quote.</p>}
+              ) : <p className="text-xs text-ink-muted">Someone with permission to add quotations turns it into a quote.</p>}
               {open && (perms.quotes.canCreate || perms.quotes.canEdit) && (
                 <form action={setAsideAction} className="pt-3 border-t border-hairline">
                   <input type="hidden" name="emailId" value={m.id} />
                   <Submit busy="Setting it aside…" className="btn-quiet border border-hairline">Set it aside</Submit>
-                  <p className="text-xs text-ink-muted mt-1.5">For a reply with no quote in it. You can put it back later.</p>
+                  <p className="text-xs text-ink-muted mt-1.5">For a reply with no quotation in it. You can put it back later.</p>
                 </form>
               )}
             </>

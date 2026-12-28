@@ -9,7 +9,7 @@ import { REQUESTABLE } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { NewRfqForm } from "./form";
 
-export const metadata = { title: "Request quotes · presents.design" };
+export const metadata = { title: "Request quotations · presents.design" };
 
 /** Spec 4.5: choose products, check each one's supplier, and send one request per supplier. */
 export default async function NewRfqPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ links?: string }> }) {
@@ -38,14 +38,14 @@ export default async function NewRfqPage({ params, searchParams }: { params: Pro
   const { p, links, suppliers, asked } = data;
   const back = `/app/projects/${p.id}/quotes`;
   const blocked = !perms.rfq.canCreate ? "You don't have permission to request quotes. Ask your studio admin."
-    : p.status === "completed" ? "This project is completed, so it can't send quote requests." : null;
+    : p.status === "completed" ? "This project is completed, so it can't send quotation requests." : null;
 
   return (
     <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
-        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotes</Link>
+        <Link href={back} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotations</Link>
         <p className="font-mono text-xs text-ink-muted mt-3 mb-1.5">{p.code}</p>
-        <h1 className="page-title">Request quotes</h1>
+        <h1 className="page-title">Request quotations</h1>
         <p className="text-sm text-ink-secondary mt-1.5">{p.name}</p>
       </div>
       {blocked ? <p className="text-sm text-ink-secondary">{blocked}</p>

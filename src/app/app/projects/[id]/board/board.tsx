@@ -64,7 +64,9 @@ async function inTurns<T>(jobs: T[], width: number, run: (job: T) => Promise<voi
   }));
 }
 
-export function Board({ project, initialZones, initialItems, initialPlacements, initialView, can, lockNote, usualPct, suppliers, hasLibrary }: {
+export function Board({ project, initialZones, initialItems, initialPlacements, initialView, can, lockNote, usualPct, suppliers, hasLibrary, listStart = null }: {
+  /** What the list is narrowed to when the page opens from a notice or from the project's page. */
+  listStart?: string | null;
   /** The studio already has products in its library. Only then does an empty project offer it. */
   hasLibrary: boolean;
   /** The studio's supplier names, offered while a supplier is typed into the list. */
@@ -1008,7 +1010,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
           seeCost={can.seeCost} selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           onEdit={can.editRow ? onRowEdit : null} onAcceptQuote={can.acceptQuote ? onAcceptQuote : null} onAnswer={can.recordAnswer ? onAnswer : null} onArea={can.edit ? onArea : null} onAddRow={can.addProduct ? onAddRow : null} suppliers={suppliers}
           onSeen={can.editRow ? onSeen : null} onPickSheet={can.addProduct ? onPickSheet : null}
-          onReady={can.approve && can.unapprove ? onReady : null} onOrderStatus={can.order ? onOrderStatus : null} onShow={can.show ? setShowOne : null} onRemind={can.askPrices ? onRemind : null} />}
+          onReady={can.approve && can.unapprove ? onReady : null} onOrderStatus={can.order ? onOrderStatus : null} onShow={can.show ? setShowOne : null} onRemind={can.askPrices ? onRemind : null} start={listStart} />}
         {showOne && items.some((it) => it.linkId === showOne) && <ShowDialog projectId={project.id} chosen={items.filter((it) => it.linkId === showOne)} suggested={unnamed ? "" : name} onClose={() => setShowOne(null)}
           onMade={(r) => onActed({ ok: true, standing: r.standing, done: r.shown })} onFull={() => router.push(`/app/projects/${project.id}/presentations/new?links=${showOne}`)} />}
         {sheet && can.addProduct && <ImportDialog projectId={project.id} file={sheet} can={{ seeCost: can.seeCost }} onClose={() => setSheet(null)} onDone={() => void onSheetIn()} />}

@@ -6,7 +6,7 @@ export type Action = (typeof ACTIONS)[number];
 
 export const MODULE_LABELS: Record<Module, string> = {
   capture: "Product capture", zones: "Areas", quotes: "Quotes", rfq: "RFQs",
-  presentations: "Client links", boq: "Final list", tracking: "Tracking", documents: "Documents",
+  presentations: "Client links", boq: "Ready to order", tracking: "Tracking", documents: "Documents",
 };
 export const ACTION_LABELS: Record<Action, string> = {
   canView: "View", canCreate: "Create", canEdit: "Edit", canDelete: "Delete",

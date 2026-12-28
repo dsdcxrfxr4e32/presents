@@ -5,6 +5,7 @@ import { and, desc, eq, gt, inArray, isNotNull } from "drizzle-orm";
 import { schema, withTenantContext } from "@/db";
 import { firmSlugFromHost } from "@/lib/hosts";
 import { notifyTeam } from "@/lib/notifications";
+import { requestName, requestNo } from "@/lib/request-name";
 import { sendSupplierCopy } from "@/lib/quote-copy";
 import { QUOTE_FILE_ERRORS } from "@/lib/quote-files";
 import { QuoteFileRefused, discardQuoteFile, readQuoteUpload, tidyQuoteFolder, type StoredQuoteFile } from "@/lib/quote-storage";
@@ -110,8 +111,8 @@ export async function submitSupplierQuote(token: string, form: FormData): Promis
         const [sup] = await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, r.supplierId)).limit(1);
         await notifyTeam(tx, {
           module: "quotes", firmId: r.firmId, projectId: r.projectId, createdBy: r.createdBy, eventKey: "quote.arrived", actionUrl,
-          title: draft ? `${sup?.name ?? "A supplier"} changed their quote` : `Quote from ${sup?.name ?? "a supplier"}`,
-          body: `${rfq.number}: ${read.data.lines.length} of ${items.length} products priced. It waits in the list for you to accept it.`,
+          title: draft ? `${sup?.name ?? "A supplier"} changed their quotation` : `Quotation from ${sup?.name ?? "a supplier"}`,
+          body: `${requestName(rfq.number)}: ${read.data.lines.length} of ${items.length} products priced. It waits in the list for you to accept it.`,
         });
       }
       return {

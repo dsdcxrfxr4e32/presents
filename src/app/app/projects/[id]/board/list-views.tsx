@@ -246,7 +246,7 @@ function NotesCell({ item: it, open, onOpen, onClose, onTab, onSave, onQuoteDay 
     at && <span key="client" className="min-w-[110px] truncate" data-client-when>{said || remark
       ? <><b className="font-semibold">Client, {day(at)}:</b> {remark}{remark && said ? ". " : ""}{said && <span data-client-note>&ldquo;{said.body}&rdquo;</span>}</>
       : <><b className="font-semibold">Client:</b> {day(at)}</>}</span>,
-    quote && <span key="quote" className="shrink-0 whitespace-nowrap" data-quote-when><b className="font-semibold">Quote:</b> {quote}</span>,
+    quote && <span key="quote" className="shrink-0 whitespace-nowrap" data-quote-when><b className="font-semibold">Quotation:</b> {quote}</span>,
     ...facts.map((f) => <span key={f.key} className={`${f.key === "gone" ? "min-w-[110px] truncate" : "shrink-0 whitespace-nowrap"} num`} style={f.red ? { color: "#93291B" } : undefined} {...{ [`data-note-${f.key}`]: "" }}><b className="font-semibold">{f.head}</b> {f.text}</span>),
   ].filter(Boolean) as React.ReactElement[];
   if (!parts.length && !onSave) return null;
@@ -273,7 +273,7 @@ function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }
   const client = it.standing?.client ?? null, said = it.clientNote, q = it.standing?.quote, k = quoteKey(it);
   const head = "text-[13px] text-ink-secondary";
   const when = (key: "received" | "asked", iso: string, byApp: boolean | undefined) => (onQuoteDay && !byApp && k === key
-    ? <DayCell value={iso} label={key === "received" ? "The day the quote came" : "The day the supplier was asked"} onSave={(d) => onQuoteDay(`${key}:${d}`)} /> : day(iso));
+    ? <DayCell value={iso} label={key === "received" ? "The day the quotation came" : "The day the supplier was asked"} onSave={(d) => onQuoteDay(`${key}:${d}`)} /> : day(iso));
   return (
     <div ref={box} role="dialog" aria-label={`Notes on ${it.title}`} data-notes-pop style={style} className="fixed z-50 w-[420px] max-w-[calc(100vw-16px)] rounded-[18px] border border-hairline bg-surface shadow-lift p-4 text-left text-[15px] leading-snug whitespace-normal">
       {onSave ? (
@@ -302,7 +302,7 @@ function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }
       ))}
       {(k === "received" || k === "asked") && (q?.receivedOn || q?.askedOn) && (
         <div className="mt-3 border-t border-hairline pt-3 first:mt-0 first:border-0 first:pt-0 num" data-pop-quote>
-          <p className={head}>Supplier quote</p>
+          <p className={head}>Supplier quotation</p>
           <p className="mt-1">{k === "received" && q!.receivedOn && <>Came {when("received", q!.receivedOn, q!.appReceived)}{q!.askedOn && ", "}</>}{q!.askedOn && <>{k === "received" ? "asked" : "Asked"} {when("asked", q!.askedOn, q!.appAsked)}</>}</p>
         </div>
       )}
@@ -312,7 +312,7 @@ function NotesPop({ item: it, mine, remark, onSave, onClose, onTab, onQuoteDay }
 
 /** The least a column takes, so the headings keep their places when every area is folded away. */
 const orderSeen = orderSeenKey;
-const COL_LABEL: Record<string, string> = { area: "Area", quantity: "Quantity", supplier: "Supplier", shop: "Retail price", quote: "Supplier quote", cost: "Supplier price", price: "Client price", total: "Total", profit: "Profit", client: "Client Status", orderedby: "Ordered By", ostatus: "Order status", delivery: "Estimated delivery", dstatus: "Delivery Status", notes: "Notes for this project" };
+const COL_LABEL: Record<string, string> = { area: "Area", quantity: "Quantity", supplier: "Supplier", shop: "Retail price", quote: "Supplier quotation", cost: "Supplier price", price: "Client price", total: "Total", profit: "Profit", client: "Client Status", orderedby: "Ordered By", ostatus: "Order status", delivery: "Estimated delivery", dstatus: "Delivery Status", notes: "Notes for this project" };
 const COL_MIN: Record<string, number> = { product: 424, area: 216, quantity: 118, supplier: 216, shop: 143, quote: 216, cost: 158, price: 163, total: 130, profit: 128, notes: 620, client: 216, orderedby: 216, ostatus: 216, delivery: 264, dstatus: 216, ready: 216 };
 
 /** A heading stays on top while the lines scroll under it. */
@@ -442,6 +442,12 @@ const plusDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:
  * wins; else the day of the order plus the supplier's lead time, said as "about"; before the order only the lead
  * time itself. A click sets a day, and a day that has passed without delivery reads late, in red.
  */
+/** A delivery day that has passed while the product has not arrived. */
+export function lateOf(it: Item): boolean {
+  const on = it.deliveryDate ?? (it.orderDate && it.leadDays ? plusDays(it.orderDate, it.leadDays) : null);
+  const t = it.standing?.tracking ?? "not_ordered";
+  return !!on && t !== "delivered" && t !== "not_ordered" && on < todayHere();
+}
 function DeliveryCell({ item: it, onSave }: { item: Item; onSave: ((v: string) => void) | null }) {
   const [text, setText] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -557,7 +563,7 @@ function WaitingQuote({ w, onAccept, href, linkId, now, ordered }: { now?: strin
   const [open, setOpen] = useState(false);
   return (
     <span className="relative flex justify-end" data-quote-waits>
-      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} title={`Review the quote from ${w.supplier}`}
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} title={`Review the quotation from ${w.supplier}`}
         className="pill pill-waiting pill-press whitespace-nowrap">Review{w.price ? ` ${formatMoney(w.price, w.currency)}` : ""}</button>
       {open && <WaitingPop w={w} now={now} ordered={ordered} onAccept={onAccept} href={href} linkId={linkId} onClose={() => setOpen(false)} />}
     </span>
@@ -599,7 +605,9 @@ function WaitingPop({ w, onAccept, href, linkId, onClose, now, ordered }: { now?
   );
 }
 
-export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, seeCost, selected, onToggle, onChooseMany, onEdit, onAcceptQuote, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet, onReady, onOrderStatus, onShow, onRemind }: {
+export function ListView({ zones, items: unsorted, waiting = 0, placements, altFor, projectId, seeCost, selected, onToggle, onChooseMany, onEdit, onAcceptQuote, onAnswer, onArea, onAddRow, suppliers, onSeen, onPickSheet, onReady, onOrderStatus, onShow, onRemind, start }: {
+  /** What the list shows when it opens from a notice or from the project's page. */
+  start?: string | null;
   /** Reminds the supplier of a request that still waits (founder, 28 Dec 2026). */
   onRemind?: ((rfqId: string) => void) | null;
   zones: Frame[]; items: Item[]; placements: Placement[]; altFor: string | null; projectId: string;
@@ -648,6 +656,8 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const areaShown = onlyArea && zones.some((z) => z.id === onlyArea) ? onlyArea : null;
   // And for where a product stands: its price, the client, the order (founder, 24 Dec 2026).
   const [only, setOnly] = useState<{ price: string | null; client: string | null; order: string | null; who: string | null; quote: string | null }>({ price: null, client: null, order: null, who: null, quote: null });
+  // Only the late ones (founder, 28 Dec 2026): where the bell's "deliveries are late" leads.
+  const [onlyLate, setOnlyLate] = useState(false);
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const [quoteFor, setQuoteFor] = useState<string | null>(null);
   const [orderFor, setOrderFor] = useState<string | null>(null);
@@ -670,6 +680,13 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   const hideTo = (next: string[]) => { setHidden(next); try { localStorage.setItem("presents.list.hidden", JSON.stringify(next)); } catch {} };
   const [ticks, setTicks] = useState<Record<string, string[]>>({});
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  // A link from the bell or from the project's page opens the list already narrowed: "late", or a column and its values such as "quote:asked".
+  useEffect(() => {
+    if (!start) return;
+    if (start === "late") { setOnlyLate(true); return; }
+    const [k, v] = start.split(":");
+    if (["quote", "client", "ostatus", "dstatus"].includes(k) && v) setTicks({ [k]: v.split(",").map((x) => (x === "none" && k === "dstatus" ? "" : x)) });
+  }, [start]);
   useEffect(() => {
     if (!menuFor) return;
     const away = (e: PointerEvent) => { const t = e.target as Element | null; if (!t?.closest?.("[data-col-menu],[data-col-arrow]")) setMenuFor(null); };
@@ -689,7 +706,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   }, [unsorted, placements]);
   const colMenu: ColMenu = {
     count: (k, v) => counts.get(`${k}\n${v}`) ?? 0,
-    title: (k) => ({ area: "Show areas", supplier: "Show suppliers", quote: "Show quotes", client: "Show client status", orderedby: "Show who orders", ostatus: "Show order status", dstatus: "Show delivery status" } as Record<string, string>)[k] ?? "Show",
+    title: (k) => ({ area: "Show areas", supplier: "Show suppliers", quote: "Show quotations", client: "Show client status", orderedby: "Show who orders", ostatus: "Show order status", dstatus: "Show delivery status" } as Record<string, string>)[k] ?? "Show",
     open: menuFor, setOpen: setMenuFor, hidden, hide: (k) => hideTo([...hidden.filter((x) => x !== k), k]), ticks,
     tick: (k, v) => setTicks((t) => { const was = t[k] ?? []; return { ...t, [k]: was.includes(v) ? was.filter((x) => x !== v) : [...was, v] }; }),
     clear: (k) => setTicks((t) => ({ ...t, [k]: [] })),
@@ -700,11 +717,11 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   };
   const show = (k: string) => !hidden.includes(k);
   const anyTick = Object.values(ticks).some((v) => v.length > 0);
-  const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who || only.quote || anyTick);
-  const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null, quote: null }); setTicks({}); };
-  const items = useMemo(() => unsorted.filter((it) => Object.entries(ticks).every(([k, vs]) => !vs.length || (
+  const narrowed = !!(supplierShown || areaShown || only.price || only.client || only.order || only.who || only.quote || anyTick || onlyLate);
+  const showAll = () => { setOnlySupplier(null); setOnlyArea(null); setOnly({ price: null, client: null, order: null, who: null, quote: null }); setTicks({}); setOnlyLate(false); };
+  const items = useMemo(() => unsorted.filter((it) => (!onlyLate || lateOf(it)) && Object.entries(ticks).every(([k, vs]) => !vs.length || (
     k === "area" ? placements.some((p) => p.linkId === it.linkId && !!p.zoneId && vs.includes(p.zoneId)) : vs.includes(k === "supplier" ? it.supplierName ?? "" : k === "quote" ? quoteKey(it) : k === "client" ? clientKey(it) : k === "orderedby" ? it.orderedBy ?? "" : k === "dstatus" ? deliveryKey(it) : orderSeen(it)))) && (!supplierShown || it.supplierName === supplierShown) && (!areaShown || placements.some((p) => p.linkId === it.linkId && p.zoneId === areaShown))
-    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderSeen(it) === only.order) && (!only.who || it.orderedBy === only.who) && (!only.quote || quoteKey(it) === only.quote)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [unsorted, homeOf, supplierShown, areaShown, placements, only, ticks]);
+    && (!only.price || priceKey(it) === only.price) && (!only.client || clientKey(it) === only.client) && (!only.order || orderSeen(it) === only.order) && (!only.who || it.orderedBy === only.who) && (!only.quote || quoteKey(it) === only.quote)).sort((a, b) => (homeOf.rank.get(homeOf.of.get(a.linkId) ?? "") ?? 1e9) - (homeOf.rank.get(homeOf.of.get(b.linkId) ?? "") ?? 1e9)), [onlyLate, unsorted, homeOf, supplierShown, areaShown, placements, only, ticks]);
   // The list is grouped per area, per type or per supplier (founder, 24 Dec 2026); the choice is kept on this device.
   const [groupBy, setGroupBy] = useState<"area" | "type" | "supplier">("area");
   // How big the photos are (founder, 27 Dec 2026, his pick of three, "Large, Small, None"): a compact list for reading many lines at once. Kept per device.
@@ -917,10 +934,10 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
             <span className="relative inline-flex items-center gap-1.5">
               <QuoteStatus item={it} on={only.quote === k} onPick={phone ? undefined : () => pick("quote", k)} />
               {onEdit && (
-                <button type="button" aria-label="Set the supplier quote" title="Set the supplier quote" onClick={() => setQuoteFor(it.linkId)} data-quote-edit
+                <button type="button" aria-label="Set the supplier quotation" title="Set the supplier quotation" onClick={() => setQuoteFor(it.linkId)} data-quote-edit
                   className="h-6 w-6 shrink-0 grid place-items-center rounded-[6px] text-[12px] text-ink-muted opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:bg-hover hover:text-ink"><IconPencil /></button>
               )}
-              {onEdit && quoteFor === it.linkId && <PickMenu label={`The supplier's quote for ${it.title}`} name="quote-set" current={k}
+              {onEdit && quoteFor === it.linkId && <PickMenu label={`The supplier's quotation for ${it.title}`} name="quote-set" current={k}
                 options={(Object.entries(QUOTE_STATUS) as [string, string][]).filter(([v]) => v !== "rejected" && (v !== "none" || !(q?.appAsked || q?.appReceived)))}
                 foot={k === "asked" && q?.rfqId && onRemind ? { text: "Send a reminder", run: () => { setQuoteFor(null); onRemind(q.rfqId!); } } : undefined}
                 onClose={() => setQuoteFor(null)} onPick={(v) => { setQuoteFor(null); if (v !== k) set(v === "none" || v === "unneeded" || v === "unavailable" ? v : `${v}:${todayHere()}`); }} />}
@@ -1074,6 +1091,14 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
       {hidden.length > 0 && <span className="inline-flex flex-wrap items-center gap-1.5 text-[12px] text-ink-muted" data-hidden-cols>Hidden
         {hidden.map((k) => <button key={k} type="button" className="pill pill-neutral hover:bg-hover [&::before]:hidden" title="Show this column again" onClick={() => hideTo(hidden.filter((x) => x !== k))} data-unhide={k}>{COL_LABEL[k]} <IconClose /></button>)}
       </span>}
+      {/* The List's own download (founder, 28 Dec 2026): the products that are ready to order, as an Excel file dated today. */}
+      {unsorted.some((it) => it.standing?.approved) && (
+        <a href={`/api/projects/${projectId}/agreed?day=${todayHere()}`} data-download-agreed title="The products marked Ready to order, as an Excel file with today's date"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-hairline bg-surface pl-2.5 pr-3 text-[12.5px] font-medium text-ink hover:border-strong">
+          <svg aria-hidden width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2.5v8M4.8 7.5L8 10.7l3.2-3.2M3 13.5h10" /></svg>
+          Download agreed products
+        </a>
+      )}
       <span className="inline-flex shrink-0 gap-0.5 rounded-[12px] border border-hairline bg-surface p-[3px]" role="group" aria-label="Size of the photos" data-photo-size={photo}>
         {(["large", "small", "none"] as const).map((v) => {
           const say = v === "large" ? "Large photos" : v === "small" ? "Small photos" : "No photos";
@@ -1089,7 +1114,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
   );
   const top = (
     <><div className="mb-3 flex items-center justify-between gap-3">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-h-[30px] text-[13px] text-ink-secondary"><span>{narrowed ? <><span className="num">{items.length}</span> of <span className="num">{unsorted.length}</span> products</> : <><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}</>}</span>{supplierShown && soft("Supplier", supplierShown, () => setOnlySupplier(null), { "data-supplier-filter": "" })}{areaShown && soft("Area", zones.find((z) => z.id === areaShown)?.name, () => setOnlyArea(null), { "data-area-filter": "" })}{only.client && chip("client", "Client Status", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", "Order status", ORDER_SEEN[only.order])}{only.who && chip("who", "Ordered By", WHO_ORDERS[only.who])}{only.quote && chip("quote", "Supplier quote", QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS])}{Object.entries(ticks).flatMap(([k, vs]) => vs.map((v) => <span key={`${k}:${v}`} className="inline-flex">{soft(COL_LABEL[k], colMenu.options(k)?.find(([o]) => o === v)?.[1] ?? v, () => colMenu.tick(k, v), { "data-tick-chip": `${k}:${v}` })}</span>))}{only.price && soft("Price", PRICE_STATUS[only.price as keyof typeof PRICE_STATUS], () => setOnly((x) => ({ ...x, price: null })), { "data-only": "price" })}{narrowed && <button type="button" className="ml-1 text-[13px] text-[#161616] underline underline-offset-[3px]" onClick={showAll} data-filter-clear>Show all</button>}{waiting > 0 && <span data-list-waiting className={narrowed ? "ml-3" : undefined}><span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-h-[30px] text-[13px] text-ink-secondary"><span>{narrowed ? <><span className="num">{items.length}</span> of <span className="num">{unsorted.length}</span> products</> : <><span className="num">{items.length}</span> {items.length === 1 ? "product" : "products"}</>}</span>{supplierShown && soft("Supplier", supplierShown, () => setOnlySupplier(null), { "data-supplier-filter": "" })}{areaShown && soft("Area", zones.find((z) => z.id === areaShown)?.name, () => setOnlyArea(null), { "data-area-filter": "" })}{only.client && chip("client", "Client Status", CLIENT_STATUS[only.client as keyof typeof CLIENT_STATUS])}{only.order && chip("order", "Order status", ORDER_SEEN[only.order])}{only.who && chip("who", "Ordered By", WHO_ORDERS[only.who])}{only.quote && chip("quote", "Supplier quotation", QUOTE_STATUS[only.quote as keyof typeof QUOTE_STATUS])}{Object.entries(ticks).flatMap(([k, vs]) => vs.map((v) => <span key={`${k}:${v}`} className="inline-flex">{soft(COL_LABEL[k], colMenu.options(k)?.find(([o]) => o === v)?.[1] ?? v, () => colMenu.tick(k, v), { "data-tick-chip": `${k}:${v}` })}</span>))}{onlyLate && soft("Estimated delivery", "late", () => setOnlyLate(false), { "data-only": "late" })}{only.price && soft("Price", PRICE_STATUS[only.price as keyof typeof PRICE_STATUS], () => setOnly((x) => ({ ...x, price: null })), { "data-only": "price" })}{narrowed && <button type="button" className="ml-1 text-[13px] text-[#161616] underline underline-offset-[3px]" onClick={showAll} data-filter-clear>Show all</button>}{waiting > 0 && <span data-list-waiting className={narrowed ? "ml-3" : undefined}><span className="num">{waiting}</span> more {waiting === 1 ? "waits" : "wait"} on the board outside the areas and {waiting === 1 ? "is" : "are"} not in this list.</span>}</p>
     </div>{!phone && unsorted.length > 0 && filters}</>
   );
   const noAreas = "This list is kept by area. Click an empty spot on the board to make the first area, and its products show here.";
@@ -1136,7 +1161,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                     <dt className={label}>Link</dt><dd data-source>{c.link}{c.linkCheck}</dd>
                     <dt className={label}>Notes</dt><dd className="leading-snug" data-notes>{c.notes}</dd>
                     {more && <><dt className={label}>Quantity</dt><dd className="num" data-quantity>{c.quantity}</dd></>}
-                    {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd><dt className={label}>Supplier quote</dt><dd className="py-1">{c.quote}</dd></>}
+                    {more && <><dt className={label}>Supplier</dt><dd data-supplier>{c.supplier}</dd><dt className={label}>Supplier quotation</dt><dd className="py-1">{c.quote}</dd></>}
                     {more && seeCost && c.profit && <><dt className={label}>Profit</dt><dd className="num py-1.5" data-profit>{c.profit}</dd></>}
                     {more && <><dt className={label}>Price status</dt><dd className="py-1"><PriceStatus item={it} /></dd><dt className={label}>Ordered By</dt><dd className="py-1">{c.orderedBy}</dd><dt className={label}>Order status</dt><dd className="py-1">{c.order}</dd><dt className={label}>Proceed to Checkout</dt><dd className="py-1">{c.ready}</dd></>}
                   </dl>
@@ -1180,7 +1205,7 @@ export function ListView({ zones, items: unsorted, waiting = 0, placements, altF
                 {more && <ColHead k="supplier" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier</ColHead>}
                 {more && <ColHead k="quantity" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Quantity</ColHead>}
                 <ColHead k="shop" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Retail price</ColHead>
-                {more && <ColHead k="quote" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier quote</ColHead>}
+                {more && <ColHead k="quote" className={th} widths={widths} onWidth={setWidth} menu={colMenu}>Supplier quotation</ColHead>}
                 {more && seeCost && <ColHead k="cost" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Supplier price</ColHead>}
                 <ColHead k="price" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Client price</ColHead>
                 <ColHead k="total" className={th} right widths={widths} onWidth={setWidth} menu={colMenu}>Total</ColHead>

@@ -12,13 +12,14 @@ import { QUOTE_STATUS, RFQ_STATUS, SOURCE_LABEL, rfqState } from "@/lib/quotes";
 import { requireSession } from "@/lib/session";
 import { markRfqSent, setRfqClosed } from "../../actions";
 import { LinkPanel } from "./link-panel";
+import { requestName, requestNo } from "@/lib/request-name";
 
-export const metadata = { title: "Quote request · presents.design" };
+export const metadata = { title: "Quotation request · presents.design" };
 
 const OK: Record<string, string> = {
   sent: "Marked as sent.", closed: "Request closed. The supplier's page no longer takes answers.", reopened: "Request reopened.",
 };
-const ERR: Record<string, string> = { permission: "You don't have permission to change quote requests. Ask your admin." };
+const ERR: Record<string, string> = { permission: "You don't have permission to change quotation requests. Ask your admin." };
 
 export default async function RfqPage({ params, searchParams }: { params: Promise<{ id: string; rid: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { id, rid } = await params;
@@ -55,13 +56,13 @@ export default async function RfqPage({ params, searchParams }: { params: Promis
   return (
     <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
-        <Link href={`/app/projects/${id}/quotes`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotes</Link>
+        <Link href={`/app/projects/${id}/quotes`} className="text-xs text-ink-muted hover:text-ink"><IconBack /> Quotations</Link>
         <p className="text-xs text-ink-muted mt-3 mb-1.5"><span className="font-mono">{rfq.code}</span> · {rfq.projectName}</p>
         <div className="flex items-start gap-4">
           <div className="flex-1 min-w-0">
             <h1 className="page-title">{rfq.supplier}</h1>
             <p className="text-sm text-ink-secondary mt-1.5">
-              Request <span className="font-mono">{rfq.number}</span> · made by {rfq.by} on <LocalTime iso={rfq.createdAt.toISOString()} withTime={false} />
+              {requestName(rfq.number)} · made by {rfq.by} on <LocalTime iso={rfq.createdAt.toISOString()} withTime={false} />
               {rfq.sentAt && <> · sent <LocalTime iso={rfq.sentAt.toISOString()} /></>}
             </p>
           </div>
@@ -99,7 +100,7 @@ export default async function RfqPage({ params, searchParams }: { params: Promis
               <h2 className="section-title flex-1">Their answer</h2>
               {perms.quotes.canCreate && rfq.projectStatus === "active" && (
                 <Link href={`/app/projects/${id}/quotes/requests/${rid}/enter`} className="btn-quiet border border-hairline">
-                  {state === "confirmed" ? "Type in a newer quote" : "Type in their quote"}
+                  {state === "confirmed" ? "Type in a newer quotation" : "Type in their quotation"}
                 </Link>
               )}
             </div>
@@ -111,7 +112,7 @@ export default async function RfqPage({ params, searchParams }: { params: Promis
                   <li key={x.id}>
                     <Link href={`/app/projects/${id}/quotes/${x.id}`} className="px-5 py-3.5 flex items-center gap-4 hover:bg-hover" data-quote={x.id}>
                       <span className="flex-1 min-w-0">
-                        <span className="block text-sm">Quote <span className="font-mono">{x.number}</span></span>
+                        <span className="block text-sm">Quotation <span className="font-mono">{x.number}</span></span>
                         <span className="block text-xs text-ink-muted">{SOURCE_LABEL[x.source]} · updated <LocalTime iso={x.updatedAt.toISOString()} /></span>
                       </span>
                       <span className={QUOTE_STATUS[x.status].pill}>{QUOTE_STATUS[x.status].label}</span>
@@ -129,7 +130,7 @@ export default async function RfqPage({ params, searchParams }: { params: Promis
             <p className="text-sm text-ink-secondary mt-2" data-link-state={state}>
               {state === "open" ? <>Open until <LocalTime iso={rfq.expiresAt.toISOString()} />. {rfq.supplier} can answer and change the answer until you confirm it.</>
                 : state === "expired" ? "The link has expired. Make a new one to let the supplier answer."
-                : state === "confirmed" ? "You confirmed their quote, so the page now only thanks them."
+                : state === "confirmed" ? "You accepted their quotation, so the page now only thanks them."
                 : rfq.projectStatus !== "active" ? "The project isn't active, so the page doesn't take answers."
                 : "The request is closed, so the page doesn't take answers."}
             </p>
@@ -149,7 +150,7 @@ export default async function RfqPage({ params, searchParams }: { params: Promis
             <form action={setRfqClosed} className="pt-4 border-t border-hairline flex items-center gap-3">
               <input type="hidden" name="projectId" value={id} /><input type="hidden" name="rfqId" value={rid} />
               <input type="hidden" name="close" value={rfq.status === "closed" ? "0" : "1"} />
-              <p className="flex-1 text-xs text-ink-muted">{rfq.status === "closed" ? "Let the supplier answer again." : "No longer need this quote? Closing stops the page from taking answers."}</p>
+              <p className="flex-1 text-xs text-ink-muted">{rfq.status === "closed" ? "Let the supplier answer again." : "No longer need this quotation? Closing stops the page from taking answers."}</p>
               <button className="btn-quiet border border-hairline">{rfq.status === "closed" ? "Reopen request" : "Close request"}</button>
             </form>
           )}

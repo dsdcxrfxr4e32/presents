@@ -59,7 +59,7 @@ export function Bell({ unread: initial }: { unread: number }) {
           {rows?.length === 0 && (
             <div className={`${card} px-4 py-3`} data-bubbles-empty>
               <p className="text-sm font-medium">You&apos;re up to date</p>
-              <p className="text-sm text-ink-secondary mt-0.5">New client answers, quotes and shipments will show here.</p>
+              <p className="text-sm text-ink-secondary mt-0.5">New client answers, quotations and shipments will show here.</p>
             </div>
           )}
           {rows?.map((r, i) => (

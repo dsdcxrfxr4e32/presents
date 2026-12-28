@@ -79,7 +79,7 @@ export default async function PresentationPage({ params, searchParams }: {
   const yesOpen = new Set(items.filter((i) => i.clientDecision === "approved" && inPlay(i.projectLinkId)).map((i) => i.projectLinkId)).size;
   const noOpen = new Set(items.filter((i) => i.clientDecision === "rejected" && inPlay(i.projectLinkId)).map((i) => i.projectLinkId)).size;
   const moved = Number(n) || 0;
-  const okText = ok === "approved" ? `${moved} ${moved === 1 ? "product" : "products"} approved and on the final list.`
+  const okText = ok === "approved" ? `${moved} ${moved === 1 ? "product" : "products"} marked ready to order.`
     : ok === "aside" ? `${moved} ${moved === 1 ? "product" : "products"} set aside. Kept in this project's archive.` : ok ? OK[ok] : undefined;
   const state = linkState(pres);
   const url = presentationUrl(s.firm.slug, pres);
@@ -140,7 +140,7 @@ export default async function PresentationPage({ params, searchParams }: {
             <h2 className="section-title">The link is closed</h2>
             <p className="text-sm text-ink-secondary mt-2">
               {state === "submitted" ? "Your client sent their choices, so the link closed and their answers below are final."
-                : state === "finalized" ? "The project's final list became final, so the link closed and the answers below are final."
+                : state === "finalized" ? "The studio closed this link, and the answers below are final."
                 : state === "expired" ? "The link reached its closing time. Create a new client link to ask again."
                 : "An admin revoked the link. Create a new client link to ask again."}
             </p>
@@ -158,7 +158,7 @@ export default async function PresentationPage({ params, searchParams }: {
                 <span className="flex-1 min-w-[260px]">
                   <span className="num">{count("approved")}</span> with a yes.{" "}
                   {yesOpen > 0 ? <>{yesOpen === 1 ? "It reads" : "They read"} &ldquo;Client Approved&rdquo; in the list, where you mark {yesOpen === 1 ? "it" : "them"} ready to order. <Link href={`/app/projects/${id}/board?view=list`} className="underline underline-offset-4 text-ink" data-to-list>Open the list</Link></> : "All marked ready to order."}{" "}
-                  {perms.boq.canView && yesOpen === 0 && <Link href={`/app/projects/${id}/boq`} className="underline underline-offset-4 text-ink" data-to-boq>Open the final list</Link>}
+                  {yesOpen === 0 && <Link href={`/app/projects/${id}/board?view=list`} className="underline underline-offset-4 text-ink" data-to-list>Open the list</Link>}
                 </span>
               </li>
             )}

@@ -50,7 +50,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-8 text-center" data-notifications-empty>
           <h2 className="section-title">{all ? "Nothing yet" : "You're up to date"}</h2>
           <p className="text-sm text-ink-secondary mt-2">
-            {all ? "Client answers, new quotes, final lists and shipments will show here." : "New client answers, quotes and shipments will show here."}
+            {all ? "Client answers, new quotations and shipments will show here." : "New client answers, quotations and shipments will show here."}
           </p>
         </section>
       ) : (

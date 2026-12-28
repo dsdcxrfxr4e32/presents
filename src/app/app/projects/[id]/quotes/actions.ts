@@ -98,7 +98,7 @@ export async function createRfqs(projectId: string, _prev: RfqResult | null, for
     const [p] = await tx.select({ id: schema.projects.id, code: schema.projects.projectCode, status: schema.projects.status })
       .from(schema.projects).where(eq(schema.projects.id, projectId)).for("update").limit(1);
     if (!p) return { ok: false, error: "That project no longer exists." };
-    if (p.status === "completed") return { ok: false, error: "This project is completed, so it can't send quote requests." };
+    if (p.status === "completed") return { ok: false, error: "This project is completed, so it can't send quotation requests." };
 
     const L = schema.projectLinks;
     const links = await tx.select({ id: L.id, cardId: L.productCardId, title: L.snapshotTitle, sku: L.snapshotSkuCode, image: L.snapshotImageBlobUrl, qty: L.quantity, supplierId: L.snapshotSupplierId, status: L.linkStatus })
@@ -215,7 +215,7 @@ export type LinkResult = { ok: false; error: string } | { ok: true; link: string
 export async function newRfqLink(projectId: string, rfqId: string, _prev: LinkResult | null, form: FormData): Promise<LinkResult> {
   const s = await requireSession();
   const perms = await getPermissions(s);
-  if (!perms.rfq.canEdit && !perms.rfq.canCreate) return { ok: false, error: "You don't have permission to change quote requests. Ask your admin." };
+  if (!perms.rfq.canEdit && !perms.rfq.canCreate) return { ok: false, error: "You don't have permission to change quotation requests. Ask your admin." };
   const wantEmail = form.get("email") === "1";
   if (wantEmail && !perms.rfq.canSendExternal) return { ok: false, error: "Your admin hasn't let you email suppliers." };
   if (!UUID.safeParse(projectId).success || !UUID.safeParse(rfqId).success) return { ok: false, error: "That request no longer exists." };
@@ -304,9 +304,9 @@ export async function enterQuote(projectId: string, rfqId: string, form: FormDat
       .from(schema.rfqs).innerJoin(schema.projects, eq(schema.projects.id, schema.rfqs.projectId))
       .where(and(eq(schema.rfqs.id, rfqId), eq(schema.rfqs.projectId, projectId))).limit(1);
     if (!r) return { error: "That request no longer exists." };
-    if (r.projectStatus !== "active") return { error: "Quotes can only be added while the project is active." };
+    if (r.projectStatus !== "active") return { error: "Quotations can only be added while the project is active." };
     const [taken] = await tx.select({ id: schema.quotes.id }).from(schema.quotes).where(eq(schema.quotes.id, refs.quoteId)).limit(1);
-    if (taken) return { error: "This quote is saved already. Open it from the Quotes tab." };
+    if (taken) return { error: "This quotation is saved already. Open it from the Quotations tab." };
     const [q] = await tx.insert(schema.quotes).values({
       id: refs.quoteId, firmId: s.firm.id, projectId, supplierId: r.supplierId, rfqId, quoteNumber: read.data.reference ?? r.number,
       quoteDate: localDay(String(form.get("localDate") ?? "")), validUntil: read.data.validUntil, sourceChannel: fromAi ? "direct_upload" : "manual_entry",
@@ -328,14 +328,14 @@ export async function updateQuote(projectId: string, quoteId: string, form: Form
   const s = await requireSession();
   const perms = await getPermissions(s);
   if (!perms.quotes.canEdit) return { ok: false, error: "You don't have permission to change quotes. Ask your admin." };
-  if (!UUID.safeParse(projectId).success || !UUID.safeParse(quoteId).success) return { ok: false, error: "That quote no longer exists." };
+  if (!UUID.safeParse(projectId).success || !UUID.safeParse(quoteId).success) return { ok: false, error: "That quotation no longer exists." };
   const head = await withTenantContext(s.firm.id, async (tx) => {
     const [q] = await tx.select({ rfqId: schema.quotes.rfqId, status: schema.quotes.status, file: schema.quotes.sourceBlobUrl })
       .from(schema.quotes).where(and(eq(schema.quotes.id, quoteId), eq(schema.quotes.projectId, projectId))).limit(1);
     return q && q.rfqId ? { ...q, rfqId: q.rfqId, items: await quoteItems(tx, q.rfqId) } : null;
   });
-  if (!head) return { ok: false, error: "That quote no longer exists." };
-  if (head.status !== "draft_ai_review") return { ok: false, error: "Only a quote waiting for review can be changed." };
+  if (!head) return { ok: false, error: "That quotation no longer exists." };
+  if (head.status !== "draft_ai_review") return { ok: false, error: "Only a quotation waiting for review can be changed." };
   const read = readQuoteForm(form, head.items);
   if ("error" in read) return { ok: false, ...read };
   const checks = readChecks(form, head.items.map((i) => i.id));
@@ -351,7 +351,7 @@ export async function updateQuote(projectId: string, quoteId: string, form: Form
     await writeQuoteLines(tx, s.firm.id, quoteId, read.data, head.items, checks.lines);
     return true;
   });
-  if (!done) return { ok: false, error: "Only a quote waiting for review can be changed." };
+  if (!done) return { ok: false, error: "Only a quotation waiting for review can be changed." };
   if (file && head.file && head.file !== file.url) await discardQuoteFile(head.file, s.firm.id);
   const keep = file?.url ?? head.file;
   after(() => tidyQuoteFolder(s.firm.id, projectId, quoteId, keep));
@@ -385,7 +385,7 @@ export async function readTheirQuote(projectId: string, rfqId: string, quoteId: 
     return { ...r, items };
   });
   if (!data) return { ok: false, error: "That request no longer exists.", fileUrl: null };
-  if (data.status !== "active") return { ok: false, error: "Quotes can only be added while the project is active.", fileUrl: null };
+  if (data.status !== "active") return { ok: false, error: "Quotations can only be added while the project is active.", fileUrl: null };
   const keep = (error: string): ReadResult => ({ ok: false, error: `${error} The file stays attached, so you can type the prices in below.`, fileUrl: file.url });
   if (file.size > READ_MAX_BYTES) return keep("This file is too large for the AI to read (over 14 MB).");
   try {

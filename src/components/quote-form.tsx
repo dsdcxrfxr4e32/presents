@@ -171,7 +171,7 @@ export function QuoteForm({
       </ol>
 
       <section className="rounded-[20px] bg-surface border border-hairline shadow-card p-4 sm:p-5 space-y-4">
-        <h2 className="section-title">{you ? "Your quote" : "The quote"}</h2>
+        <h2 className="section-title">{you ? "Your quotation" : "The quotation"}</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="block">
             <span className="field-label">Currency{flagged("quote", "currency") && <CheckMark />}</span>
@@ -179,7 +179,7 @@ export function QuoteForm({
               onChange={(e) => { setCur(e.target.value.toUpperCase()); seen("quote", "currency"); }} autoComplete="off" />
           </label>
           <label className="block">
-            <span className="field-label">{you ? "Your quote reference" : "Their quote reference"} (optional){flagged("quote", "reference") && <CheckMark />}</span>
+            <span className="field-label">{you ? "Your quotation reference" : "Their quotation reference"} (optional){flagged("quote", "reference") && <CheckMark />}</span>
             <input className={`input${warn("quote", "reference")}${bad("reference")}`} name="reference" maxLength={60} defaultValue={draft?.reference ?? ""} autoComplete="off"
               onChange={() => seen("quote", "reference")} />
           </label>
@@ -196,7 +196,7 @@ export function QuoteForm({
         </label>
         <div>
           <label className="block">
-            <span className="field-label">{you ? "Attach your quote" : "Attach their quote"} (optional)</span>
+            <span className="field-label">{you ? "Attach your quotation" : "Attach their quotation"} (optional)</span>
             {attached && (
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-sm" data-attached>
                 <span className="text-ink">Attached: <span className="break-all">{attached.name}</span></span>
@@ -221,7 +221,7 @@ export function QuoteForm({
         <p className="text-xs text-ink-muted">
           {you ? "Leave the price empty for any product you can't quote, and say why in its note. "
             : "Leave the price empty for any product they didn't quote. "}
-          {you && studioName ? `You can change your answer here until ${studioName} confirms it.` : ""}
+          {you && studioName ? `You can change your answer here until ${studioName} accepts it.` : ""}
         </p>
         {result && !result.ok && <p className="notice" role="alert" data-form-error>{result.error}</p>}
         <button className={`${buttonClass} w-full sm:w-auto`} disabled={pending}>

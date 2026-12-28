@@ -4,6 +4,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { createRfqs, type RfqResult } from "../actions";
+import { requestName, requestNo } from "@/lib/request-name";
 
 type Product = {
   linkId: string; title: string; brand: string | null; sku: string | null; imageUrl: string | null; quantity: string;
@@ -102,7 +103,7 @@ export function NewRfqForm({ projectId, products, suppliers, canEmail, chosen: c
                           <span className="block text-sm truncate">{p.title}</span>
                           <span className="block text-xs text-ink-muted truncate">
                             {[p.brand, p.sku].filter(Boolean).join(" · ") || "No brand or code"}
-                            {p.asked ? ` · asked ${p.asked.supplier} in ${p.asked.number}` : ""}
+                            {p.asked ? ` · asked ${p.asked.supplier} in ${requestName(p.asked.number)}` : ""}
                           </span>
                         </span>
                       </label>
@@ -161,7 +162,7 @@ export function NewRfqForm({ projectId, products, suppliers, canEmail, chosen: c
         <label className="block">
           <span className="field-label">Message to the suppliers (optional)</span>
           <textarea className="input min-h-[88px]" name="message" maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)}
-            placeholder="For example: delivery to Athens, installation not needed. Please quote by Friday." />
+            placeholder="For example: delivery to Athens, installation not needed. Please quotation by Friday." />
         </label>
       </section>
 
@@ -192,7 +193,7 @@ function Created({ projectId, created }: { projectId: string; created: Extract<R
           {created.map((c) => (
             <li key={c.id} className="p-5 space-y-3" data-created-rfq={c.id}>
               <div className="flex items-baseline gap-3">
-                <p className="flex-1 text-sm"><span className="font-mono text-xs text-ink-muted mr-2">{c.number}</span>{c.supplier}</p>
+                <p className="flex-1 text-sm"><span className="text-xs text-ink-muted mr-2">{requestName(c.number)}</span>{c.supplier}</p>
                 <Link href={`/app/projects/${projectId}/quotes/requests/${c.id}`} className="text-xs text-ink-secondary hover:text-ink underline underline-offset-4">Open request</Link>
               </div>
               {c.emailed ? (
@@ -214,7 +215,7 @@ function Created({ projectId, created }: { projectId: string; created: Extract<R
           ))}
         </ul>
       </section>
-      <Link href={`/app/projects/${projectId}/quotes`} className="btn-quiet border border-hairline inline-flex">Back to quotes</Link>
+      <Link href={`/app/projects/${projectId}/quotes`} className="btn-quiet border border-hairline inline-flex">Back to quotations</Link>
     </div>
   );
 }

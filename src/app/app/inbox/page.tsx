@@ -15,7 +15,7 @@ export const metadata = { title: "Inbox Triage · presents.design" };
 const VIEWS = {
   sort: { label: "To sort", statuses: ["unmatched_needs_triage", "matched"] },
   aside: { label: "Set aside", statuses: ["ignored"] },
-  done: { label: "Turned into quotes", statuses: ["processed"] },
+  done: { label: "Turned into quotations", statuses: ["processed"] },
 } as const;
 type View = keyof typeof VIEWS;
 const OK: Record<string, string> = { aside: "Reply set aside.", back: "Reply put back to sort." };
@@ -51,7 +51,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     <div className="max-w-[1040px] mx-auto space-y-6">
       <div>
         <h1 className="page-title">Inbox Triage</h1>
-        <p className="text-sm text-ink-secondary mt-1.5">Supplier replies that came by email, and every quote waiting for someone to check it.</p>
+        <p className="text-sm text-ink-secondary mt-1.5">Supplier replies that came by email, and every quotation waiting for someone to check it.</p>
       </div>
       <Notice ok={sp.ok ? OK[sp.ok] : undefined} />
       {!canView ? (
@@ -64,8 +64,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               <div>
                 <h2 className="section-title">Email replies</h2>
                 <p className="text-xs text-ink-muted mt-0.5" data-inbox-address>
-                  {inbox ? <>Replies to quote requests sent from presents.design arrive here by themselves. Forward a quote that reached you directly to <span className="font-mono text-ink-secondary select-all">{inbox}</span>.</>
-                    : "Replies to quote requests will arrive here once the studio inbox is switched on. Until then they reach your own email."}
+                  {inbox ? <>Replies to quotation requests sent from presents.design arrive here by themselves. Forward a quotation that reached you directly to <span className="font-mono text-ink-secondary select-all">{inbox}</span>.</>
+                    : "Replies to quotation requests will arrive here once the studio inbox is switched on. Until then they reach your own email."}
                 </p>
               </div>
               <nav className="flex gap-1" aria-label="Replies">
@@ -79,7 +79,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             </div>
             {data!.replies.length === 0 ? (
               <p className="p-5 text-sm text-ink-secondary" data-replies-empty>
-                {view === "sort" ? "Nothing to sort. Replies the app can match to a request become quotes to review below." : view === "aside" ? "No replies set aside." : "No replies turned into quotes yet."}
+                {view === "sort" ? "Nothing to sort. Replies the app can match to a request become quotations to review below." : view === "aside" ? "No replies set aside." : "No replies turned into quotations yet."}
               </p>
             ) : (
               <ul className="divide-y divide-[var(--border-hairline)]">
@@ -109,11 +109,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           {view === "sort" && (
             <section className="rounded-[24px] bg-surface border border-hairline shadow-card" data-review-queue>
               <div className="p-5 border-b border-hairline">
-                <h2 className="section-title">Quotes waiting for review</h2>
-                <p className="text-xs text-ink-muted mt-0.5">From every active project. Check each one, then confirm it to put its prices on the products.</p>
+                <h2 className="section-title">Quotations waiting for review</h2>
+                <p className="text-xs text-ink-muted mt-0.5">From every active project. Check each one, then accept it to put its prices on the products.</p>
               </div>
               {data!.quotes.length === 0 ? (
-                <p className="p-5 text-sm text-ink-secondary">No quotes are waiting.</p>
+                <p className="p-5 text-sm text-ink-secondary">No quotations are waiting.</p>
               ) : (
                 <ul className="divide-y divide-[var(--border-hairline)]">
                   {data!.quotes.map((q) => (

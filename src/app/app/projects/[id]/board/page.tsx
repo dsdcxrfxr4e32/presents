@@ -14,10 +14,10 @@ export const maxDuration = 300;
 
 /** The project board (spec 4.3, 6.5): area frames on a freeform canvas, products dragged into them. */
 export default async function BoardPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ view?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ view?: string; show?: string }>;
 }) {
   const { id } = await params;
-  const { view } = await searchParams;
+  const { view, show } = await searchParams;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const s = await requireSession();
   const perms = await getPermissions(s);
@@ -42,6 +42,7 @@ export default async function BoardPage({ params, searchParams }: {
       suppliers={data.suppliers}
       hasLibrary={hasLibrary}
       initialView={view === "list" ? "list" : "canvas"}
+      listStart={show && /^[a-z_:,]{1,80}$/.test(show) ? show : null}
       can={{
         rename: !readOnly,
         seeProducts: perms.capture.canView,
