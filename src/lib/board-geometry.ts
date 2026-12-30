@@ -34,13 +34,18 @@ export type Placement = { id: string; linkId: string; zoneId: string; x: number 
 export type Point = { x: number; y: number };
 export type Camera = { x: number; y: number; z: number };
 
-export const TILE_W = 148;
-export const TILE_IMG_H = 156;
-export const TILE_H = 196;
-export const GAP = 18;
+/**
+ * Everything on the board sits on its dots (founder, 30 Dec 2026: resizing "should move in increments, like the grids on
+ * the dots"): the smallest product is 7 dots wide and 9 tall, one dot lies between two products, and an area's products
+ * start one dot in from its left edge and four dots down, under its name.
+ */
+export const TILE_W = 154;
+export const TILE_IMG_H = 158;
+export const TILE_H = 198;
+export const GAP = 22;
 export const PAD = 22;
 /** Room for the area's name, set large (founder, 23 Dec 2026: "maybe even twice the size"). */
-export const HEADER_H = 78;
+export const HEADER_H = 88;
 /** The canvas's dotted grid. Every area's corner and size sit on it (founder, 23 Dec 2026: "always keep them aligned on the grid"). */
 export const GRID = 22;
 export const snap = (v: number) => Math.round(v / GRID) * GRID;
@@ -57,66 +62,126 @@ const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
- * The size of a product on the board (founder, 30 Dec 2026, his pick of three, "Set sizes, others make room", and later
- * that day "Pull wide or tall, photo fills"): 1, 2 or 3 places wide and 1, 2 or 3 rows tall, each on its own, so a sofa
- * can be wide and a rug tall. The photo grows; the name under it keeps its size, so names line up.
- * One number holds both: 1 is the smallest, and any other is ten times the width plus the height (32 is three wide,
- * two tall). The 2 and 3 saved before width and height came apart read as 22 and 33.
+ * The size of a product on the board (founder, 30 Dec 2026): how many dots wide and how many dots tall, each on its
+ * own, so a sofa can be wide and a rug tall, and the corner moves one dot at a time (his words: "in increments, like the
+ * grids on the dots"). The photo grows; the name under it keeps its size, so names line up.
+ * One number holds both: 1 is the smallest, 7 dots by 9, and any other is a hundred times the width plus the height in
+ * dots (1519 is 15 wide, 19 tall). The numbers saved while sizes were whole places (2, 3, and 11 to 33) still read.
  */
 export type TileSize = number;
-export const MAX_SIZE = 3;
+export const W_MIN = TILE_W / GRID, H_MIN = TILE_H / GRID, W_MAX = 23, H_MAX = 29;
+/** A wide photo makes a card that is lower than the smallest one: its photo and the name under it still fit. */
+export const H_LOW = 4;
+/** The room under the photo for the name. */
+const NAME_H = TILE_H - TILE_IMG_H;
 export type SizeOf = (linkId: string) => TileSize;
-const part = (n: number) => n === 1 || n === 2 || n === 3;
-/** Whether this number is a size at all, in either way of writing it. */
-export const isSize = (n: number) => part(n) || (part(Math.floor(n / 10)) && part(n % 10));
-export const sizeCode = (w: number, h: number): TileSize => (w === 1 && h === 1 ? 1 : w * 10 + h);
-/** Places across and rows down of a size. */
-export const wOf = (n: number) => (n < 10 ? n : Math.floor(n / 10));
-export const hOf = (n: number) => (n < 10 ? n : n % 10);
+const place = (n: number) => n === 1 || n === 2 || n === 3;
+const inDots = (n: number) => { const w = Math.floor(n / 100), h = n % 100; return w >= W_MIN && w <= W_MAX && h >= H_LOW && h <= H_MAX; };
+/** Whether this number is a size at all, in any way it was ever written. */
+export const isSize = (n: number) => Number.isInteger(n) && (place(n) || (n < 100 && place(Math.floor(n / 10)) && place(n % 10)) || inDots(n));
+export const sizeCode = (w: number, h: number): TileSize => (w === W_MIN && h === H_MIN ? 1 : w * 100 + h);
+/** Dots across and dots down of a size. A size of whole places reads as that many places and the dots between them. */
+export const wOf = (n: number) => (n >= 100 ? Math.floor(n / 100) : (n < 10 ? n : Math.floor(n / 10)) * (W_MIN + 1) - 1);
+export const hOf = (n: number) => (n >= 100 ? n % 100 : (n < 10 ? n : n % 10) * (H_MIN + 1) - 1);
 export const asSize = (n: number | null | undefined): TileSize => (n != null && isSize(n) ? sizeCode(wOf(n), hOf(n)) : 1);
-/** The widest of these sizes, in places. */
-const widest = (sizes: number[]) => Math.max(1, ...sizes.map(wOf));
+/** The widest of these sizes, in dots. */
+const widest = (sizes: number[]) => Math.max(W_MIN, ...sizes.map(wOf));
 const single: SizeOf = () => 1;
 export const sizesOf = (items: { linkId: string; size?: number | null }[]): SizeOf => {
   const m = new Map(items.filter((it) => (it.size ?? 1) !== 1).map((it) => [it.linkId, asSize(it.size)]));
   return m.size ? (id) => m.get(id) ?? 1 : single;
 };
-export const tileW = (n: number) => n * (TILE_W + GAP) - GAP;
-export const tileH = (n: number) => n * (TILE_H + GAP) - GAP;
+/** A product this many dots wide or tall, in the board's own measure. */
+export const tileW = (dots: number) => dots * GRID;
+export const tileH = (dots: number) => dots * GRID;
 /** The photo's height: all of the tile but the room for its name. */
-export const photoH = (n: number) => tileH(n) - (TILE_H - TILE_IMG_H);
-/** The size a corner pulled this far asks for: sideways sets how wide, downwards how tall. */
-export function pulledSize(from: number, dx: number, dy: number): TileSize {
-  const w = clamp(Math.round(wOf(from) + dx / (TILE_W + GAP)), 1, MAX_SIZE), h = clamp(Math.round(hOf(from) + dy / (TILE_H + GAP)), 1, MAX_SIZE);
-  return sizeCode(w, h);
+export const photoH = (dots: number) => tileH(dots) - (TILE_H - TILE_IMG_H);
+/** The shape of the smallest card's photo: a product without a picture grows in it. */
+export const PLAIN_SHAPE = TILE_W / TILE_IMG_H;
+
+/**
+ * The sizes a photo of this shape (its width over its height) may take, smallest first: the smallest, which every
+ * product shares, and then one for every dot the card can grow, always in the photo's own shape, so the full picture
+ * shows (founder, 30 Dec 2026: the corner "should not allow any shape that does not show the full picture", "only
+ * ... expand in a direction that will allow the full photo to be shown"). A wide photo grows a dot wider at a time and
+ * takes the height that goes with it; a tall one grows a dot taller and takes its width.
+ */
+export function sizesFor(shape: number): { w: number; h: number }[] {
+  const out = [{ w: W_MIN, h: H_MIN }];
+  if (shape >= PLAIN_SHAPE) {
+    for (let w = W_MIN + 1; w <= W_MAX; w++) {
+      const h = Math.max(H_LOW, Math.ceil((tileW(w) / shape + NAME_H) / GRID - 1e-9));
+      if (h <= H_MAX) out.push({ w, h });
+    }
+  } else {
+    for (let h = H_MIN + 1; h <= H_MAX; h++) out.push({ w: clamp(Math.ceil((photoH(h) * shape) / GRID - 1e-9), W_MIN, W_MAX), h });
+  }
+  return out;
 }
 
-/** How many places fit side by side in a frame of this width, never fewer than its widest product takes. */
-export const columnsFor = (frameWidth: number, widest = 1) => Math.max(widest, Math.floor((frameWidth - 2 * PAD + GAP) / (TILE_W + GAP)));
+/**
+ * The size a corner pulled this far asks for. Each dot the pointer travels, sideways or downwards, whichever is
+ * further, is one step along the sizes its photo allows.
+ */
+export function pulledSize(from: number, dx: number, dy: number, shape = PLAIN_SHAPE): TileSize {
+  const sizes = sizesFor(shape), w = wOf(from), h = hOf(from);
+  let at = 0;
+  // A size saved before the photo's shape counted starts from the allowed one nearest to it.
+  sizes.forEach((s, i) => { if (Math.hypot(s.w - w, s.h - h) < Math.hypot(sizes[at].w - w, sizes[at].h - h)) at = i; });
+  const to = sizes[clamp(at + Math.round((Math.abs(dx) > Math.abs(dy) ? dx : dy) / GRID), 0, sizes.length - 1)];
+  return sizeCode(to.w, to.h);
+}
+
+/**
+ * The photo itself inside a card of this size: the largest box of the photo's own shape that fits, so nothing of it
+ * is cut and no band stands beside it. The smallest card, and one whose photo's shape isn't known yet, is all photo.
+ */
+export function photoBox(size: number, shape: number | null): { w: number; h: number } {
+  const w = tileW(wOf(size)), h = photoH(hOf(size));
+  if (size === 1 || !shape) return { w, h };
+  return w / h > shape ? { w: Math.round(h * shape), h } : { w, h: Math.round(w / shape) };
+}
+
+/** How many dots across a frame of this width gives its products (the dot after the last one counted), never fewer than its widest needs. */
+export const columnsFor = (frameWidth: number, widestDots = W_MIN) => Math.max(widestDots + 1, Math.floor((frameWidth - 2 * PAD + GAP) / GRID));
 /** The narrowest frame that still holds products of these sizes. */
 export const widthFor = (sizes: number[]) => Math.max(MIN_W, 2 * PAD + tileW(widest(sizes)));
 
 /**
- * Lays products of these sizes out in line order: each takes the first free place from the top left that is large
- * enough, so the others make room for a large one and fill the places beside it. Gives each one's column and row.
+ * Lays products of these sizes out in line order on the dots: each takes the first free spot, from the top and then
+ * from the left, where it fits with a dot of room around it, so the others make room for a large one and fill the
+ * room beside it. Gives each one's dot across and dot down, and how many dots down the lot reaches.
  */
-export function pack(sizes: number[], cols: number): { at: { c: number; r: number }[]; rows: number } {
-  const taken: boolean[][] = [];
-  const free = (c: number, r: number, w: number, h: number) => {
-    for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (taken[y]?.[x]) return false;
+export function pack(sizes: number[], cells: number): { at: { c: number; r: number }[]; rows: number } {
+  const taken: Uint8Array[] = [];
+  /** Whether nothing more fits in this line of dots: no free stretch is as wide as the smallest product and its dot. */
+  const full = (r: number) => {
+    const t = taken[r];
+    if (!t) return false;
+    for (let x = 0, run = 0; x < cells; x++) { if (t[x]) run = 0; else if (++run > W_MIN) return false; }
     return true;
   };
-  let first = 0, rows = 0;
+  let top = 0, rows = 0;
   const at = sizes.map((n) => {
-    const w = wOf(n), h = hOf(n);
-    // Every place before `first` is taken, so a long area is not searched from the top each time.
-    while (taken[Math.floor(first / cols)]?.[first % cols]) first++;
-    let i = first;
-    while (i % cols + w > cols || !free(i % cols, Math.floor(i / cols), w, h)) i++;
-    const c = i % cols, r = Math.floor(i / cols);
-    for (let y = r; y < r + h; y++) { taken[y] ??= []; for (let x = c; x < c + w; x++) taken[y][x] = true; }
-    rows = Math.max(rows, r + h);
-    return { c, r };
+    const w = wOf(n) + 1, h = hOf(n) + 1;
+    for (let r = top; ; r++) {
+      let c = 0;
+      while (c + w <= cells) {
+        // The rightmost thing in the way says how far to step.
+        let hit = -1;
+        for (let y = r; y < r + h; y++) {
+          const t = taken[y];
+          if (t) for (let x = c + w - 1; x > hit && x >= c; x--) if (t[x]) { hit = x; break; }
+        }
+        if (hit < 0) break;
+        c = hit + 1;
+      }
+      if (c + w > cells) continue;
+      for (let y = r; y < r + h; y++) (taken[y] ??= new Uint8Array(cells)).fill(1, c, c + w);
+      rows = Math.max(rows, r + h);
+      while (full(top)) top++;
+      return { c, r };
+    }
   });
   return { at, rows };
 }
@@ -138,28 +203,24 @@ export function resolvePositions(frameWidth: number, placements: Placement[], si
   const sizes = line.map((p) => sizeOf(p.linkId));
   const { at } = pack(sizes, columnsFor(frameWidth, widest(sizes)));
   return new Map(line.map((p, i) => [p.id, {
-    x: PAD + at[i].c * (TILE_W + GAP), y: HEADER_H + at[i].r * (TILE_H + GAP), w: tileW(wOf(sizes[i])), h: tileH(hOf(sizes[i])),
+    x: PAD + at[i].c * GRID, y: HEADER_H + at[i].r * GRID, w: tileW(wOf(sizes[i])), h: tileH(hOf(sizes[i])),
   }]));
 }
 
 /**
  * The place in line a product of `size` dropped at `spot` (its corner, inside the frame) takes among the others, given
- * by their sizes in line order: the one that brings it nearest to where it was dropped. Below the last row it goes last.
+ * by their sizes in line order: before the first of them that stands after the spot as one reads, row by row and then
+ * left to right. Past the last one it goes last.
  */
 export function dropIndex(frameWidth: number, spot: Point, others: number[], size = 1): number {
-  const cols = columnsFor(frameWidth, widest([size, ...others]));
-  const col = clamp((spot.x - PAD) / (TILE_W + GAP), 0, cols - wOf(size));
-  const row = Math.max(0, (spot.y - HEADER_H) / (TILE_H + GAP));
-  if (Math.round(row) >= pack([...others, size], cols).rows) return others.length;
-  let best = others.length, least = Infinity;
-  for (let i = 0; i <= others.length; i++) {
-    // Only the products before it decide where it lands.
-    const at = pack([...others.slice(0, i), size], cols).at[i];
-    // The row she aimed at counts first: right of the last product of a row still means that row.
-    const d = Math.hypot(at.c - col, (at.r - row) * cols);
-    if (d < least - 1e-9) { least = d; best = i; }
+  const { at } = pack(others, columnsFor(frameWidth, widest([size, ...others])));
+  const sx = spot.x - PAD, sy = spot.y - HEADER_H;
+  for (let i = 0; i < others.length; i++) {
+    const x = at[i].c * GRID, y = at[i].r * GRID, w = tileW(wOf(others[i])) + GAP, h = tileH(hOf(others[i])) + GAP;
+    const above = y + h / 2 <= sy, below = y > sy + h / 2;
+    if (below || (!above && x + w / 2 > sx)) return i;
   }
-  return best;
+  return others.length;
 }
 
 /** The smallest frame that still shows every product inside it. */
@@ -198,7 +259,7 @@ export const FRAME_GAP = GRID;
 /** How tall a frame of this width is drawn when it holds products of these sizes, in line order. */
 export function heightFor(width: number, sizes: number[]): number {
   const { rows } = pack(sizes, columnsFor(width, widest(sizes)));
-  return Math.max(MIN_H, HEADER_H + rows * (TILE_H + GAP) - GAP + PAD);
+  return Math.max(MIN_H, HEADER_H + rows * GRID - GAP + PAD);
 }
 
 /** A frame for an area that arrives with `n` products at once: wide enough that it reads as a block, not a ribbon. */
@@ -361,7 +422,7 @@ export function looseSpots(loose: { linkId: string; looseX?: number | null; loos
   for (const it of loose) {
     if (out.has(it.linkId)) continue;
     const n = sizeOf(it.linkId);
-    const at = (i: number) => ({ x: left - (Math.floor(i / LOOSE_ROWS) + wOf(n) - 1) * LOOSE_DX, y: top + (i % LOOSE_ROWS) * LOOSE_DY, ...dims(it.linkId) });
+    const at = (i: number) => ({ x: left - (Math.floor(i / LOOSE_ROWS) + Math.ceil((wOf(n) + 1) / (W_MIN + 1)) - 1) * LOOSE_DX, y: top + (i % LOOSE_ROWS) * LOOSE_DY, ...dims(it.linkId) });
     let i = slot;
     while (!clear(at(i), taken)) i++;
     // The places before a small one are all taken; a large one may leave some free for those after it.

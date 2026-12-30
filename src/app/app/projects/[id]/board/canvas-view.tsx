@@ -13,11 +13,12 @@ import { useRouter } from "next/navigation";
 import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type Dispatch, type RefObject, type SetStateAction,
+  useSyncExternalStore,
 } from "react";
 import type { Can } from "./board";
 import {
   HEADER_H, ZOOM_MAX, ZOOM_MIN, MIN_H, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, looseSpots, resolvePositions, toWorld, zoomAt,
-  nearestFree, settle, photoH, pulledSize, sizesOf, tileH, tileW, widthFor, wOf, hOf,
+  nearestFree, settle, pulledSize, photoBox, sizesOf, PLAIN_SHAPE, tileH, tileW, widthFor, wOf, hOf,
   type Camera, type Frame, type Item, type Placement, type Point, type SizeOf, type TileSize,
 } from "@/lib/board-geometry";
 
@@ -28,7 +29,7 @@ type Gesture =
   | { kind: "pan"; sx: number; sy: number; cam: Camera; /** A plain click here asks what to add: on bare canvas (null) or inside an area. */ spot?: { zoneId: string | null } }
   | { kind: "frame"; id: string; sx: number; sy: number; start: Frame; moved: boolean; onName: boolean }
   | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; /** The sizes of the products it holds, in line: it never gets smaller than they need. */ sizes: number[]; /** Which borders move: any of n, s, e, w. */ edge: string }
-  | { kind: "size"; linkId: string; sx: number; sy: number; from: TileSize; now: TileSize }
+  | { kind: "size"; linkId: string; sx: number; sy: number; from: TileSize; now: TileSize; /** The photo's own shape, width over height. */ shape: number }
   | { kind: "card"; linkId: string; from: { zoneId: string; placementId: string } | null; sx: number; sy: number; grab: Point; active: boolean; lastX: number; tilt: number };
 
 const EMPTY: Placement[] = [];
@@ -140,10 +141,11 @@ export function CanvasView({
 
   /** While a photo is being pulled larger, the areas its own area grows into already stand where they will settle. */
   const shown = useMemo(() => {
-    if (!sizing) return zones;
+    // Someone who can't move areas still never sees one lying on another.
+    if (!sizing && can.edit) return zones;
     const moves = settle(zones.map((z) => { const { x, y, w, h } = frameRect(z); return { id: z.id, x, y, w, h }; }));
     return moves.size ? zones.map((z) => ({ ...z, ...moves.get(z.id) })) : zones;
-  }, [sizing, zones, frameRect]);
+  }, [sizing, zones, frameRect, can.edit]);
 
   /** Products in no area sit alone on the canvas (founder, 23 Dec 2026). */
   const loosePos = useMemo(() => looseSpots(unsorted, shown.map(frameRect), sizeOf), [unsorted, shown, frameRect, sizeOf]);
@@ -286,7 +288,10 @@ export function CanvasView({
       if (inViewport) g = { kind: "pan", sx: px(e.clientX), sy: px(e.clientY), cam };
     } else if (can.edit && corner) {
       const linkId = corner.dataset.sizeCorner ?? "", from = saved(linkId);
-      g = { kind: "size", linkId, sx: px(e.clientX), sy: px(e.clientY), from, now: from };
+      // The photo's own shape decides which sizes the corner offers, so the full picture always shows.
+      const img = corner.parentElement?.querySelector<HTMLImageElement>("[data-photo] img");
+      const shape = img?.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : PLAIN_SHAPE;
+      g = { kind: "size", linkId, sx: px(e.clientX), sy: px(e.clientY), from, now: from, shape };
       setSizing({ linkId, size: from });
     } else if (can.edit && resize && frame) {
       const rect = frameRect(frame);
@@ -352,7 +357,7 @@ export function CanvasView({
         return ok ? zs.map((z) => (z.id === g.id ? { ...g.start, ...fit } : z)) : zs;
       });
     } else if (g.kind === "size") {
-      const size = pulledSize(g.from, dx / cam.z, dy / cam.z);
+      const size = pulledSize(g.from, dx / cam.z, dy / cam.z, g.shape);
       if (size !== g.now) { g.now = size; setSizing({ linkId: g.linkId, size }); }
     } else {
       if (!g.active) {
@@ -464,7 +469,7 @@ export function CanvasView({
                 className={`group absolute ${sizing?.linkId === it.linkId ? "z-10" : ""} ${sizing ? TILE_EASE : ""} ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId && !dragging.zoneId ? "opacity-30" : ""}`}
                 style={{ left: at.x, top: at.y, width: at.w }} onDoubleClick={() => onOpen(it.cardId)}>
                 <TileFace item={it} size={sizeOf(it.linkId)} count={0} loose sizing={sizing?.linkId === it.linkId} />
-                {can.edit && <SizeCorner linkId={it.linkId} title={it.title} size={sizeOf(it.linkId)} on={sizing?.linkId === it.linkId} />}
+                {can.edit && <SizeCorner linkId={it.linkId} title={it.title} size={sizeOf(it.linkId)} url={it.imageUrl} on={sizing?.linkId === it.linkId} />}
                 <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                   <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn"><IconOut /></Link>
                   {onLooseFate && <button type="button" data-no-gesture aria-label={`Remove ${it.title}`} title="Take off this project. It stays in the library." className="tile-btn" data-loose-remove onClick={() => setLooseAsk(it.linkId)}><IconClose /></button>}
@@ -576,8 +581,8 @@ const FrameView = memo(function FrameView({
             onPointerEnter={() => setHoverLink(p.linkId)} onPointerLeave={() => setHoverLink(null)}
             onDoubleClick={() => onOpen(item.cardId)}>
             <TileFace item={item} size={sizeOf(p.linkId)} sizing={sizing === p.linkId} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} chosen={selected.has(p.linkId)} steps={!!onQty} />
-            {onQty && <QtyStepper top={photoH(hOf(sizeOf(p.linkId))) - 30} title={item.title} quantity={Number(item.quantity) || 1} onStep={(by) => onQty(p.linkId, by, Number(item.quantity) || 1)} />}
-            {canEdit && <SizeCorner linkId={p.linkId} title={item.title} size={sizeOf(p.linkId)} on={sizing === p.linkId} />}
+            {onQty && <QtyStepper size={sizeOf(p.linkId)} url={item.imageUrl} title={item.title} quantity={Number(item.quantity) || 1} onStep={(by) => onQty(p.linkId, by, Number(item.quantity) || 1)} />}
+            {canEdit && <SizeCorner linkId={p.linkId} title={item.title} size={sizeOf(p.linkId)} url={item.imageUrl} on={sizing === p.linkId} />}
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
               <Link href={productHref(item.cardId, projectId, "board")} aria-label={`Open ${item.title}`} className="tile-btn"><IconOut /></Link>
@@ -610,11 +615,13 @@ const TILE_EASE = "transition-[left,top,width] duration-200 ease-out motion-redu
  * lower right corner from outside and shows under the pointer (his pick of three, over the round knob: "i dont like it").
  * Pulled, the photo takes one of three sizes and the others make room at once. The place to grab is larger than the line.
  */
-function SizeCorner({ linkId, title, size, on }: { linkId: string; title: string; size: TileSize; on: boolean }) {
+function SizeCorner({ linkId, title, size, url, on }: { linkId: string; title: string; size: TileSize; url?: string | null; on: boolean }) {
+  const shape = useShape(url);
+  const box = photoBox(size, url ? shape : PLAIN_SHAPE);
   return (
     <div data-size-corner={linkId} title={on ? undefined : "Pull to resize"} aria-label={`Resize ${title}`}
       className={`absolute h-[34px] w-[34px] cursor-nwse-resize ${on ? "" : "opacity-0 group-hover:opacity-100"}`}
-      style={{ right: -9, top: photoH(hOf(size)) - 25, clipPath: "polygon(100% 0, 100% 100%, 0 100%, 0 62%, 62% 62%, 62% 0)" }}>
+      style={{ left: box.w - 25, top: box.h - 25, clipPath: "polygon(100% 0, 100% 100%, 0 100%, 0 62%, 62% 62%, 62% 0)" }}>
       {/* While it is pulled the photo wears its outline, and the curve would only double it. */}
       <svg viewBox="0 0 34 34" className={`block h-full w-full ${on ? "invisible" : ""}`} fill="none" stroke="#161616" strokeWidth="3" strokeLinecap="round" aria-hidden>
         <path d="M30 4V13A17 17 0 0 1 13 30H4" />
@@ -728,10 +735,12 @@ function AreaMenu({ name, count, onClose, onRename, onDuplicate, onChooseAll, on
 }
 
 /** How many of this product the project needs: one click more or fewer, on the tile. It shows when the pointer is on the tile. */
-function QtyStepper({ top, title, quantity, onStep }: { top: number; title: string; quantity: number; onStep: (by: 1 | -1) => void }) {
+function QtyStepper({ size, url, title, quantity, onStep }: { size: TileSize; url?: string | null; title: string; quantity: number; onStep: (by: 1 | -1) => void }) {
+  const shape = useShape(url);
+  const box = photoBox(size, url ? shape : PLAIN_SHAPE);
   return (
-    <div data-qty data-no-gesture className="absolute right-1.5 flex items-center h-6 rounded-full border border-hairline bg-surface shadow-card opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-      style={{ top }}>
+    <div data-qty data-no-gesture className="absolute flex items-center h-6 rounded-full border border-hairline bg-surface shadow-card opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+      style={{ top: box.h - 30, right: tileW(wOf(size)) - box.w + 6 }}>
       <button type="button" data-qty-less disabled={quantity <= 1} aria-label={`One fewer ${title}`} title="One fewer"
         onClick={() => onStep(-1)} className="h-6 w-6 grid place-items-center rounded-full text-[14px] leading-none text-ink-secondary hover:text-ink disabled:opacity-35">−</button>
       <span className="num min-w-[16px] text-center text-[11.5px] font-medium text-ink" data-qty-n aria-label={`${quantity} of ${title}`}>{quantity}</span>
@@ -764,6 +773,17 @@ function StepMark({ step }: { step: Step }) {
   );
 }
 
+/** Each photo's own shape, width over height, learned when it loads; the card, its corner and its buttons follow it. */
+const shapes = new Map<string, number>();
+const watching = new Set<() => void>();
+const watch = (fn: () => void) => { watching.add(fn); return () => { watching.delete(fn); }; };
+function learnShape(url: string, shape: number) {
+  if (shapes.get(url) === shape) return;
+  shapes.set(url, shape);
+  watching.forEach((fn) => fn());
+}
+const useShape = (url: string | null | undefined) => useSyncExternalStore(watch, () => (url ? shapes.get(url) ?? null : null), () => null);
+
 /**
  * A product on the board. The photo stays clean (founder, 24 Dec 2026: tiles with labels on the photo "look like shit"):
  * only the number of pieces sits on it. Where the product stands is one line under its name.
@@ -771,13 +791,18 @@ function StepMark({ step }: { step: Step }) {
 export function TileFace({ item, size = 1, sizing = false, count, highlighted = false, lifted = false, chosen = false, loose = false, steps = false }: { item: Item; /** Its size on the board, wide and tall each on its own; the photo grows with it and fills it, the name doesn't. */ size?: TileSize; /** Its corner is being pulled. */ sizing?: boolean; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean; /** Under the pointer a "− n +" takes the badge's place. */ steps?: boolean }) {
   const qty = Number(item.quantity);
   const step = stepOfItem(item);
+  const shape = useShape(item.imageUrl);
+  const box = photoBox(size, item.imageUrl ? shape : PLAIN_SHAPE);
   return (
     <>
-      <div data-photo className={`relative rounded-[12px] bg-white overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none ${sizing ? "outline-2 outline-offset-2 outline-[#161616]" : ""} ${lifted ? "shadow-lift" : "shadow-card"} ${chosen ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
-        style={{ height: photoH(hOf(size)) }}>
+      <div data-photo className={`relative rounded-[12px] bg-white overflow-hidden transition-[height,width] duration-200 ease-out motion-reduce:transition-none ${sizing ? "outline-2 outline-offset-2 outline-[#161616]" : ""} ${lifted ? "shadow-lift" : "shadow-card"} ${chosen ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
+        style={{ height: box.h, width: box.w }}>
         {item.imageUrl ? (
-          // At the smallest size the whole photo shows, with white around it where its shape differs; enlarged, it fills the card (founder, 30 Dec 2026: "as immersive as possible").
-          <Image src={item.imageUrl} alt="" fill sizes={`${2 * tileW(wOf(size))}px`} draggable={false} className={`pointer-events-none ${size === 1 ? "object-contain scale-[1.06]" : "object-cover"}`} />
+          // The whole photo always shows (founder, 30 Dec 2026, of a sofa cut off at both sides). At the smallest size
+          // it stands on a white card the same as every other; enlarged, the card is the photo ("as immersive as possible").
+          <Image src={item.imageUrl} alt="" fill sizes={`${2 * tileW(wOf(size))}px`} draggable={false}
+            onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) learnShape(item.imageUrl!, i.naturalWidth / i.naturalHeight); }}
+            className={`pointer-events-none ${size === 1 ? "object-contain scale-[1.06]" : shape ? "object-cover" : "object-contain"}`} />
         ) : (
           <span className="absolute inset-0 grid place-items-center p-4 text-center font-display italic text-[15px] leading-snug text-[#6B645A]">{item.title}</span>
         )}
