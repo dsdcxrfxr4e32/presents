@@ -8,7 +8,7 @@ import { addressOf, currencyOfLocale } from "@/lib/studio-address";
  * will see is made from the studio's name and shown as it forms, because it stays for good; she can change it here.
  * Logo, colour and contact details wait in Settings until her first client link needs them.
  */
-export function StartStudioForm({ root, invite }: { root: string; invite?: string }) {
+export function StartStudioForm({ root, invite, email }: { root: string; invite?: string; email?: string }) {
   const [state, action, pending] = useActionState<OnboardingState, FormData>(createWorkspace, {});
   const v = state.values ?? {};
   const [name, setName] = useState(v.companyName ?? "");
@@ -31,7 +31,7 @@ export function StartStudioForm({ root, invite }: { root: string; invite?: strin
       </label>
       <label className="block">
         <span className="field-label">Your work email</span>
-        <input className="input" type="email" name="email" required defaultValue={v.email} autoComplete="email" />
+        <input className="input" type="email" name="email" required defaultValue={v.email ?? email} autoComplete="email" />
       </label>
 
       {editing ? (

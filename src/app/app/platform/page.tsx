@@ -23,7 +23,8 @@ export default async function PlatformPage() {
   const inviteRows: InviteRow[] = invites.map((i) => {
     const firm = rows.find((r) => r.firmId === i.firmId);
     return {
-      id: i.id, label: i.label, url: inviteUrl(i.token), createdAt: i.createdAt.toISOString(),
+      id: i.id, label: i.label, url: inviteUrl(i.token), createdAt: (i.emailedAt ?? i.createdAt).toISOString(),
+      email: !!i.email, sent: !!i.emailedAt,
       state: !i.usedAt ? "waiting" : firm?.lastSignInAt ? "in" : "started", studio: firm?.name ?? null,
     };
   });
