@@ -12,7 +12,7 @@ import { ActionBar, ShowDialog } from "./action-bar";
 import { acceptQuote, approve, editRow, recordAnswer, setOrderStatus, type RowField, type SelectResult } from "./select-actions";
 import type { Tracking } from "@/lib/tracking-labels";
 import { remindSupplier } from "../quotes/actions";
-import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, resizeTile, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
+import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, takeOffMany, resizeTile, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { addNamed, copyTile, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, takeHeldArea, takeHeldDrop, type Dropped } from "./drops";
 import { useMac } from "./empty-hints";
@@ -349,6 +349,38 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     const stay = kept ? `${kept} ${kept === 1 ? "is" : "are"} ready to order, so ${kept === 1 ? "it stays" : "they stay"}.` : "";
     if (said || stay) toast([said, stay].filter(Boolean).join(" "));
   }, [onTakeOut, toast]);
+
+  /** "Take off this project" in the bar of ticked products (founder, 30 Dec 2026): out of the areas and off the project in one step; the cards stay in the library. */
+  const onTakeOffMany = useCallback((linkIds: string[]) => {
+    const { items: wasItems, placements: wasPlaces } = latest.current;
+    run(async () => {
+      const r = await takeOffMany({ projectId: project.id, linkIds });
+      if (!r.ok) return r;
+      const gone = new Set(r.off);
+      const back = wasItems.filter((it) => gone.has(it.linkId)).map((it) => ({ it, zoneId: wasPlaces.find((p) => p.linkId === it.linkId)?.zoneId ?? null }));
+      setItems((its) => its.filter((it) => !gone.has(it.linkId)));
+      setPlacements((ps) => ps.filter((p) => !gone.has(p.linkId)));
+      setSelected(new Set());
+      const n = r.off.length;
+      const said = n ? `${n} ${n === 1 ? "product is" : "products are"} off this project and ${n === 1 ? "stays" : "stay"} in the library.` : "";
+      const stay = r.kept ? `${r.kept} ${r.kept === 1 ? "is" : "are"} ready to order or ordered, so ${r.kept === 1 ? "it stays" : "they stay"}.` : "";
+      toast([said, stay].filter(Boolean).join(" ") || "Nothing to change.");
+      if (n) remember(n === 1 ? `“${back[0].it.title}” is back on the project` : `${n} products are back on the project`, () => {
+        pending.current++;
+        (async () => {
+          for (const { it, zoneId } of back) {
+            const again = await dropFromLibrary({ projectId: project.id, zoneId, cardId: it.cardId });
+            if (!again.ok) { toast(again.error); continue; }
+            const size = asSize(it.size);
+            setItems((all) => (all.some((x) => x.linkId === again.item.linkId) ? all : [...all, { ...again.item, size }]));
+            if (again.placement) setPlacements((ps) => [...ps, again.placement!]);
+            if (size !== 1) await resizeTile({ projectId: project.id, linkId: again.item.linkId, size });
+          }
+        })().catch(() => toast(OFFLINE)).finally(() => { pending.current--; });
+      });
+      return { ok: true as const };
+    }, () => {});
+  }, [project.id, run, toast, remember]);
 
   const onLooseFate = useCallback(async (linkId: string): Promise<boolean | null> => {
     const r = await looseFate({ projectId: project.id, linkId }).catch(() => null);
@@ -1061,7 +1093,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         {showOne && items.some((it) => it.linkId === showOne) && <ShowDialog projectId={project.id} chosen={items.filter((it) => it.linkId === showOne)} suggested={unnamed ? "" : name} onClose={() => setShowOne(null)}
           onMade={(r) => onActed({ ok: true, standing: r.standing, done: r.shown })} onFull={() => router.push(`/app/projects/${project.id}/presentations/new?links=${showOne}`)} />}
         {sheet && can.addProduct && <ImportDialog projectId={project.id} file={sheet} can={{ seeCost: can.seeCost }} onClose={() => setSheet(null)} onDone={() => void onSheetIn()} />}
-        {choosing && <ActionBar projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} onAside={onAsideMany} toast={toast} suppliers={suppliers} />}
+        {choosing && <ActionBar projectId={project.id} projectName={name} chosen={chosen} can={can} usualPct={usualPct} onDone={onActed} onClear={clearChosen} onAside={onAsideMany} onTakeOff={can.removeLoose ? onTakeOffMany : null} toast={toast} suppliers={suppliers} />}
         {library && can.addProduct && (
           <LibraryPanel projectId={project.id} added={fromLibrary} onClose={() => setLibrary(false)}
             onAdd={(cardId) => void takeIn({ files: [], urls: [], cardId }, null)} />

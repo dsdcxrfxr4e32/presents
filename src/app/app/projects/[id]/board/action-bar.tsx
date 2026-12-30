@@ -20,7 +20,9 @@ type How = "markup" | "retail" | "typed";
 const plural = (n: number, one = "product", more = "products") => `${n} ${n === 1 ? one : more}`;
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDone, onClear, onAside, toast, suppliers = [] }: {
+export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDone, onClear, onAside, onTakeOff = null, toast, suppliers = [] }: {
+  /** "Take off this project": out of the areas and off the project, asked once; the cards stay in the library (founder, 30 Dec 2026). */
+  onTakeOff?: ((linkIds: string[]) => void) | null;
   /** The studio's suppliers by name, for "Set the supplier". */
   suppliers?: string[];
   /** In the list the bar stands at the far right, the checkout last (founder, 24 Dec 2026). */
@@ -39,6 +41,7 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
   const [pricing, setPricing] = useState(false);
   const [supplying, setSupplying] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [taking, setTaking] = useState(false);
   const [showing, setShowing] = useState(false);
   const [paying, setPaying] = useState(false);
   const ids = useMemo(() => chosen.map((it) => it.linkId), [chosen]);
@@ -70,12 +73,12 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
   // Escape or a click elsewhere puts the "…" menu away.
   const more = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (!menu) return;
-    const away = (e: PointerEvent) => { if (!more.current?.contains(e.target as Node)) setMenu(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setMenu(false); } };
+    if (!menu && !taking) return;
+    const away = (e: PointerEvent) => { if (!more.current?.contains(e.target as Node)) { setMenu(false); setTaking(false); } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setMenu(false); setTaking(false); } };
     document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", key, true);
     return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); };
-  }, [menu]);
+  }, [menu, taking]);
   const line = "text-left text-[13px] rounded-[8px] px-3 py-2 hover:bg-hover";
   const said = (answer: "yes" | "no") => { setMenu(false); void run("answer", () => recordAnswer({ projectId, linkIds: ids, answer }), (d) => `${plural(d)} set to "Client ${answer === "yes" ? "approved" : "rejected"}".`); };
 
@@ -94,7 +97,7 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
           <button type="button" className={dark} data-act="approve" disabled={!!busy}
             onClick={() => void run("approve", () => approve({ projectId, linkIds: ids, approved: true }), (d) => `${plural(d)} ready to order.`)}>Ready to order</button>
         )}
-        {(can.setPrice || can.editRow || can.recordAnswer || can.setAside || can.unapprove) && (
+        {(can.setPrice || can.editRow || can.recordAnswer || can.setAside || can.unapprove || onTakeOff) && (
           <span className="relative" ref={more}>
             <button type="button" className={dark} data-act="more" aria-haspopup="menu" aria-expanded={menu} disabled={!!busy} onClick={() => setMenu((v) => !v)}>More</button>
             {menu && (
@@ -107,6 +110,18 @@ export function ActionBar({ projectId, projectName, chosen, can, usualPct, onDon
                   onClick={() => { setMenu(false); void run("approve", () => approve({ projectId, linkIds: ready.map((it) => it.linkId), approved: false }), (d) => `${plural(d)} no longer ready to order.`); }}>Not ready to order</button>}
                 {can.setAside && <button type="button" role="menuitem" className={line} data-act="aside"
                   onClick={() => { setMenu(false); onAside(ids); }}>Set aside</button>}
+                {onTakeOff && <button type="button" role="menuitem" className={`${line} text-[#93291B]`} data-act="takeoff"
+                  onClick={() => { setMenu(false); setTaking(true); }}>Take off this project</button>}
+              </span>
+            )}
+            {taking && onTakeOff && (
+              <span role="alertdialog" aria-label="Take off this project?" className="absolute bottom-[calc(100%+8px)] right-0 w-[300px] rounded-[12px] bg-surface text-ink border border-hairline shadow-lift p-4 flex flex-col" data-takeoff-ask>
+                <span className="text-[13.5px] leading-snug">Take {n === 1 ? `“${chosen[0].title}”` : `${n} products`} off this project?</span>
+                <span className="mt-1 text-[12.5px] leading-snug text-ink-muted">{n === 1 ? "It leaves its area and the project. It stays" : "They leave their areas and the project. They stay"} in the library.</span>
+                <span className="mt-3 flex gap-2">
+                  <button type="button" autoFocus className="btn-primary h-8 px-3 text-[12.5px] whitespace-nowrap" data-takeoff-yes onClick={() => { setTaking(false); onTakeOff(ids); }}>{n === 1 ? "Take it off" : "Take them off"}</button>
+                  <button type="button" className="btn-quiet h-8 px-3 text-[12.5px] whitespace-nowrap" onClick={() => setTaking(false)}>{n === 1 ? "Keep it" : "Keep them"}</button>
+                </span>
               </span>
             )}
           </span>
