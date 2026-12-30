@@ -9,7 +9,7 @@ import { can } from "@/lib/access";
 import { NEXT_STATUS, type ProjectStatus } from "@/lib/projects";
 import { LIVE_LINK } from "@/lib/project-archive";
 import type { Action } from "@/lib/permissions";
-import { NEW_H, NEW_W, drawnRect, freeSpot, gridSlot, type Rect } from "@/lib/board-geometry";
+import { NEW_H, NEW_W, drawnRect, sizesOf, freeSpot, gridSlot, type Rect } from "@/lib/board-geometry";
 
 type Tx = Parameters<Parameters<typeof withTenantContext>[1]>[0];
 const UUID = z.string().uuid();
@@ -34,12 +34,13 @@ async function boardRects(tx: Tx, projectId: string): Promise<Rect[]> {
   }).from(schema.zones).where(eq(schema.zones.projectId, projectId));
   const placements = await tx.select({
     id: schema.projectLinkZones.id, linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId,
-    x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY,
+    x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY, size: schema.projectLinks.boardSize,
   }).from(schema.projectLinkZones)
     .innerJoin(schema.projectLinks, eq(schema.projectLinks.id, schema.projectLinkZones.projectLinkId))
     .where(and(eq(schema.projectLinkZones.projectId, projectId), inArray(schema.projectLinks.linkStatus, [...LIVE_LINK])))
     .orderBy(schema.projectLinkZones.id);
-  return frames.map((f) => drawnRect(f, placements));
+  const sizeOf = sizesOf(placements);
+  return frames.map((f) => drawnRect(f, placements, sizeOf));
 }
 
 /** Loads the project inside the tenant transaction; RLS makes other firms' ids invisible. */

@@ -154,7 +154,7 @@ export async function deleteFrame(input: z.input<typeof DeleteInput>): Promise<B
     const done = await tx.delete(schema.zones).where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId))).returning({ id: schema.zones.id });
     if (!done.length) throw new Refused(MSG.missing);
     for (const l of held) {
-      await tx.update(schema.projectLinks).set({ canvasX: null, canvasY: null }).where(eq(schema.projectLinks.id, l.id));
+      await tx.update(schema.projectLinks).set({ looseX: null, looseY: null }).where(eq(schema.projectLinks.id, l.id));
       await syncStatus(tx, l);
     }
     await touch(tx, projectId);
@@ -303,8 +303,8 @@ export async function takeOutOfArea(input: z.input<typeof OutInput>): Promise<Bo
   const { projectId, linkId, zoneId, x, y } = d.data;
   return onBoard(projectId, "canEdit", async (tx, s) => {
     const link = await loadLink(tx, projectId, linkId);
-    // Dragged out onto the canvas: it stays where it was dropped.
-    if (x != null && y != null) await tx.update(schema.projectLinks).set({ canvasX: x, canvasY: y }).where(eq(schema.projectLinks.id, linkId));
+    // Dragged out onto the canvas: it stays where it was dropped. Taken out any other way, it gathers with the others.
+    await tx.update(schema.projectLinks).set({ looseX: x ?? null, looseY: y ?? null }).where(eq(schema.projectLinks.id, linkId));
     const [zone] = await tx.select({ name: schema.zones.name }).from(schema.zones)
       .where(and(eq(schema.zones.id, zoneId), eq(schema.zones.projectId, projectId))).limit(1);
     const gone = await tx.delete(schema.projectLinkZones)
@@ -400,16 +400,29 @@ export async function removeLoose(input: z.input<typeof RemoveInput>): Promise<B
   return r;
 }
 
-const LooseInput = z.object({ projectId: ID, linkId: ID, x: SPOT, y: SPOT });
+const LooseInput = z.object({ projectId: ID, linkId: ID, x: SPOT.nullable(), y: SPOT.nullable() });
 
-/** Moves a product that is in no area to another spot on the canvas. */
+/** Moves a product that is in no area to another spot on the canvas, or, with no spot, back among those that gather at the top left. */
 export async function moveLoose(input: z.input<typeof LooseInput>): Promise<BoardResult> {
   const d = LooseInput.safeParse(input);
   if (!d.success) return { ok: false, error: MSG.invalid };
   const { projectId, linkId, x, y } = d.data;
   return onBoard(projectId, "canEdit", async (tx) => {
     await loadLink(tx, projectId, linkId);
-    await tx.update(schema.projectLinks).set({ canvasX: x, canvasY: y }).where(and(eq(schema.projectLinks.id, linkId), eq(schema.projectLinks.projectId, projectId)));
+    await tx.update(schema.projectLinks).set({ looseX: x, looseY: y }).where(and(eq(schema.projectLinks.id, linkId), eq(schema.projectLinks.projectId, projectId)));
+  });
+}
+
+const SizeInput = z.object({ projectId: ID, linkId: ID, size: z.number().int().min(1).max(3) });
+
+/** How large a product is drawn on the board (founder, 30 Dec 2026). Layout only, so the card's timeline isn't touched. */
+export async function resizeTile(input: z.input<typeof SizeInput>): Promise<BoardResult> {
+  const d = SizeInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, linkId } = d.data;
+  return onBoard(projectId, "canEdit", async (tx) => {
+    await loadLink(tx, projectId, linkId);
+    await tx.update(schema.projectLinks).set({ boardSize: d.data.size }).where(and(eq(schema.projectLinks.id, linkId), eq(schema.projectLinks.projectId, projectId)));
   });
 }
 

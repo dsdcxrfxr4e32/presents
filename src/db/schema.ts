@@ -367,6 +367,11 @@ export const projectLinks = pgTable("project_links", {
   substitutedByLinkId: uuid("substituted_by_link_id").references((): AnyPgColumn => projectLinks.id),
   canvasX: doublePrecision("canvas_x"),
   canvasY: doublePrecision("canvas_y"),
+  /** How large the product is drawn on the board, 1, 2 or 3 places wide (founder, 30 Dec 2026). The same in every area it is in. */
+  boardSize: integer("board_size").notNull().default(1),
+  /** Where it was put on the canvas while in no area (30 Dec 2026). canvas_x and canvas_y hold spots from before, when it always gathered at the top left; nothing reads them. */
+  looseX: doublePrecision("loose_x"),
+  looseY: doublePrecision("loose_y"),
   linkedBy: uuid("linked_by").notNull().references(() => users.id),
   linkedAt: ts("linked_at").notNull().defaultNow(),
   updatedAt: updatedAt(),
@@ -375,6 +380,7 @@ export const projectLinks = pgTable("project_links", {
   index("links_firm_card_idx").on(t.firmId, t.productCardId),
   index("links_tracking_idx").on(t.firmId, t.trackingStatus, t.shipDate),
   check("links_quantity_positive", sql`${t.quantity} > 0`),
+  check("links_board_size", sql`${t.boardSize} between 1 and 3`),
   check("links_rough_range", sql`${t.priceRoughPct} is null or (${t.priceRoughPct} > 0 and ${t.priceRoughPct} <= 100)`),
 ]);
 

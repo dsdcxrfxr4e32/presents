@@ -3,7 +3,7 @@ import { boxOf } from "@/lib/ui-scale";
 import { IconBack } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { uuidv7 } from "uuidv7";
 import { CanvasView } from "./canvas-view";
 import { GridView, ListView } from "./list-views";
@@ -12,7 +12,7 @@ import { ActionBar, ShowDialog } from "./action-bar";
 import { acceptQuote, approve, editRow, recordAnswer, setOrderStatus, type RowField, type SelectResult } from "./select-actions";
 import type { Tracking } from "@/lib/tracking-labels";
 import { remindSupplier } from "../quotes/actions";
-import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
+import { createFrame, deleteFrame, duplicateFrame, freshBoard, looseFate, moveLoose, removeLoose, resizeTile, nameProject, orderArea, placeProduct, putInArea, renameFrame, saveFrame, setAside, takeOutOfArea, type BoardResult } from "./actions";
 import { addNamed, copyTile, dropFromLibrary, dropLink, dropPhoto, nameDropped, type DropResult, type NamedResult } from "./drop-actions";
 import { carriesSomething, readDrop, readPaste, takeHeldArea, takeHeldDrop, type Dropped } from "./drops";
 import { useMac } from "./empty-hints";
@@ -24,7 +24,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
 import {
-  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, drawnRect, freeSpot, gridOrder, resizeWithin, reveal, settle, snap, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement, type Point,
+  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, asSize, drawnRect, freeSpot, gridOrder, resizeWithin, reveal, settle, sizesOf, snap, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement, type Point, type TileSize,
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "types" | "list";
@@ -111,7 +111,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const toastSeq = useRef(0);
   // The change handlers read the latest board from here, so they keep one identity and the canvas can skip re-rendering frames.
   const latest = useRef({ zones, placements, items });
-  useEffect(() => { latest.current = { zones, placements, items }; });
+  useLayoutEffect(() => { latest.current = { zones, placements, items }; });
   const selectedNow = useRef(selected);
   useEffect(() => { selectedNow.current = selected; });
 
@@ -133,6 +133,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     onArrange?: (zoneId: string, ids: string[]) => void;
     onFrameChanged?: (moved: Frame, before: Frame) => void;
     setQty?: (linkId: string, quantity: number) => void;
+    onMoveLoose?: (linkId: string, at: Point | null) => void;
+    onSize?: (linkId: string, size: TileSize) => void;
   }>({});
   const remember = useCallback((what: string, back: () => void) => {
     if (undoing.current) return;
@@ -211,11 +213,12 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     if (moved.w !== before.w || moved.h !== before.h) {
       // Stretched onto a neighbour: the neighbour stays, and this area stops beside it.
       const { zones: zs, placements: ps } = latest.current;
-      const drawn = drawnRect(moved, ps);
-      const fit = resizeWithin(drawnRect(before, ps), drawn, zs.filter((z) => z.id !== moved.id).map((z) => drawnRect(z, ps)));
+      const sizeOf = sizesOf(latest.current.items);
+      const drawn = drawnRect(moved, ps, sizeOf);
+      const fit = resizeWithin(drawnRect(before, ps, sizeOf), drawn, zs.filter((z) => z.id !== moved.id).map((z) => drawnRect(z, ps, sizeOf)));
       const kept = fit && { ...moved, ...fit };
       // Pulled back so far that its products no longer fit: it stays as it was.
-      next = kept && drawnRect(kept, ps).w === fit.w && drawnRect(kept, ps).h === fit.h ? kept : fit && fit.w === drawn.w && fit.h === drawn.h ? moved : before;
+      next = kept && drawnRect(kept, ps, sizeOf).w === fit.w && drawnRect(kept, ps, sizeOf).h === fit.h ? kept : fit && fit.w === drawn.w && fit.h === drawn.h ? moved : before;
       if (next !== moved) setZones((now) => now.map((z) => (z.id === next.id ? next : z)));
       if (next === before) return;
     }
@@ -226,12 +229,14 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     const now = next;
     remember(`“${now.name}” is back where it was`, () => acts.current.onFrameChanged?.(before, now));
   }, [project.id, run, remember]);
-  useEffect(() => {
+  // Before the screen is painted, so an area that grew is never seen lying on its neighbour.
+  useLayoutEffect(() => {
     if (!can.edit) return;
     const { zones: zs, placements: ps } = latest.current;
+    const sizeOf = sizesOf(latest.current.items);
     const fixed = anchor.current;
     anchor.current = null;
-    const moves = settle(zs.map((z) => ({ id: z.id, ...drawnRect(z, ps) })), fixed);
+    const moves = settle(zs.map((z) => ({ id: z.id, ...drawnRect(z, ps, sizeOf) })), fixed);
     if (!moves.size) return;
     setZones((now) => now.map((z) => { const m = moves.get(z.id); return m ? { ...z, x: m.x, y: m.y } : z; }));
     for (const z of zs) {
@@ -318,7 +323,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
       });
     }
     setPlacements((ps) => ps.filter((p) => p.id !== before.id));
-    if (at) setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: at.x, looseY: at.y } : it)));
+    setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: at?.x ?? null, looseY: at?.y ?? null } : it)));
     // A product in no area takes no part in what is chosen.
     if (!latest.current.placements.some((p) => p.linkId === linkId && p.id !== before.id)) setSelected((old) => { if (!old.has(linkId)) return old; const next = new Set(old); next.delete(linkId); return next; });
     run(() => takeOutOfArea({ projectId: project.id, linkId, zoneId, ...(at ?? {}) }), () => setPlacements((ps) => [...ps, before]));
@@ -357,7 +362,15 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
         if (!forGood) remember(`“${item.title}” is back on the project`, () => {
           pending.current++;
           dropFromLibrary({ projectId: project.id, zoneId: null, cardId: item.cardId })
-            .then((back) => { if (back.ok) setItems((all) => (all.some((it) => it.linkId === back.item.linkId) ? all : [...all, back.item])); else toast(back.error); })
+            .then(async (back) => {
+              if (!back.ok) { toast(back.error); return; }
+              // It comes back as she left it: its size and its spot.
+              const id = back.item.linkId, size = asSize(item.size);
+              const at = item.looseX != null && item.looseY != null ? { x: item.looseX, y: item.looseY } : null;
+              setItems((all) => (all.some((it) => it.linkId === id) ? all : [...all, { ...back.item, size, looseX: at?.x ?? null, looseY: at?.y ?? null }]));
+              if (size !== 1) await resizeTile({ projectId: project.id, linkId: id, size });
+              if (at) await moveLoose({ projectId: project.id, linkId: id, x: at.x, y: at.y });
+            })
             .catch(() => toast(OFFLINE)).finally(() => { pending.current--; });
         });
       }
@@ -365,12 +378,25 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     }, () => setItems(was));
   }, [project.id, run, toast, remember]);
 
-  const onMoveLoose = useCallback((linkId: string, at: Point) => {
+  /** Null puts it back among the products that gather at the top left. */
+  const onMoveLoose = useCallback((linkId: string, at: Point | null) => {
     const was = latest.current.items.find((it) => it.linkId === linkId);
-    if (!was) return;
-    setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: at.x, looseY: at.y } : it)));
-    run(() => moveLoose({ projectId: project.id, linkId, x: at.x, y: at.y }), () => setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: was.looseX, looseY: was.looseY } : it))));
-  }, [project.id, run]);
+    if (!was || (at && was.looseX === at.x && was.looseY === at.y)) return;
+    remember(`“${was.title}” is back where it was`, () => acts.current.onMoveLoose?.(linkId, was.looseX != null && was.looseY != null ? { x: was.looseX, y: was.looseY } : null));
+    setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: at?.x ?? null, looseY: at?.y ?? null } : it)));
+    run(() => moveLoose({ projectId: project.id, linkId, x: at?.x ?? null, y: at?.y ?? null }), () => setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, looseX: was.looseX, looseY: was.looseY } : it))));
+  }, [project.id, run, remember]);
+
+  /** Three sizes on the board (founder, 30 Dec 2026): the others make room, and an area that grows pushes the ones after it. */
+  const onSize = useCallback((linkId: string, size: TileSize) => {
+    const it = latest.current.items.find((x) => x.linkId === linkId);
+    const was = asSize(it?.size);
+    if (!it || was === size) return;
+    remember(`“${it.title}” is back to its size`, () => acts.current.onSize?.(linkId, was));
+    const show = (n: TileSize) => { setItems((its) => its.map((x) => (x.linkId === linkId ? { ...x, size: n } : x))); setSettleTick((t) => t + 1); };
+    show(size);
+    run(() => resizeTile({ projectId: project.id, linkId, size }), () => show(was));
+  }, [project.id, run, remember]);
 
   const onSetAside = useCallback((linkId: string) => {
     const { items, placements } = latest.current;
@@ -482,7 +508,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     setItems((its) => its.map((it) => (it.linkId === linkId ? { ...it, quantity: quantity.toFixed(2) } : it)));
     void onRowEdit(linkId, "quantity", String(quantity));
   }, [onRowEdit]);
-  useEffect(() => { acts.current = { onPlace, onTakeOut, onArrange, onFrameChanged, setQty }; });
+  useEffect(() => { acts.current = { onPlace, onTakeOut, onArrange, onFrameChanged, setQty, onMoveLoose, onSize }; });
   const undo = useCallback(() => {
     const last = undoStack.current.pop();
     setUndoCount(undoStack.current.length);
@@ -772,7 +798,6 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     const d = takeHeldDrop();
     if (d) void takeInRef.current(d, null);
   }, []);
-  const onTake = useCallback((d: Dropped) => { void takeIn(d, null); }, [takeIn]);
   const onPickPictures = useCallback(() => picker.current?.click(), []);
   const onPickSheet = useCallback(() => sheetPicker.current?.click(), []);
 
@@ -833,7 +858,8 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     if (!name) return;
     if (zones.some((z) => z.name.toLowerCase() === name.toLowerCase())) { toast("An area with that name already exists in this project."); return; }
     const el = viewport.current;
-    const rects = zones.map((z) => drawnRect(z, placements));
+    const sizeOf = sizesOf(items);
+    const rects = zones.map((z) => drawnRect(z, placements, sizeOf));
     // Aim for the middle of the screen; from the Areas view, which has no canvas, aim beside the last area.
     const last = rects[rects.length - 1];
     const near = at ?? (el && cam ? toWorld(cam, el.clientWidth / 2, el.clientHeight / 2)
@@ -872,12 +898,13 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     let n = 2;
     while (taken.has(`${zone.name} ${n}`.toLowerCase())) n++;
     const name = `${zone.name} ${n}`.slice(0, 120);
-    const rects = zones.map((z) => drawnRect(z, placements));
-    const mine = drawnRect(zone, placements);
+    const sizeOf = sizesOf(items);
+    const rects = zones.map((z) => drawnRect(z, placements, sizeOf));
+    const mine = drawnRect(zone, placements, sizeOf);
     const copy: Frame = { id: uuidv7(), name, x: mine.x + mine.w + FRAME_GAP, y: mine.y, w: zone.w, h: zone.h };
-    const copies: Placement[] = placements.filter((p) => p.zoneId === zoneId).map((p) => ({ ...p, id: uuidv7(), zoneId: copy.id }));
+    const copies: Placement[] = gridOrder(placements.filter((p) => p.zoneId === zoneId)).map((p) => ({ ...p, id: uuidv7(), zoneId: copy.id }));
     // Beside the original when there is room; otherwise the shortest step that clears the areas already there.
-    const moved = settle([...rects.map((r, i) => ({ ...r, id: zones[i].id })), { ...drawnRect(copy, copies), id: copy.id }], copy.id).get(copy.id);
+    const moved = settle([...rects.map((r, i) => ({ ...r, id: zones[i].id })), { ...drawnRect(copy, copies, sizeOf), id: copy.id }], copy.id).get(copy.id);
     if (moved) { copy.x = moved.x; copy.y = moved.y; }
     setZones((zs) => [...zs, copy]);
     setPlacements((ps) => [...ps, ...copies]);
@@ -990,9 +1017,9 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             projectId={project.id}
             zones={zones} setZones={setZones} items={items} placements={placements}
             can={can} cam={cam} setCam={setCam} viewport={viewport} fitSignal={fitSignal}
-            onFrameChanged={onFrameChanged} onRename={onRename} onArrange={onArrange} onPlace={onPlace} onTakeOut={onTakeOut} onMoveLoose={onMoveLoose} onLooseFate={can.removeLoose ? onLooseFate : null} onRemoveLoose={onRemoveLoose}
+            onFrameChanged={onFrameChanged} onRename={onRename} onArrange={onArrange} onPlace={onPlace} onTakeOut={onTakeOut} onMoveLoose={onMoveLoose} onSize={onSize} onLooseFate={can.removeLoose ? onLooseFate : null} onRemoveLoose={onRemoveLoose}
             onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside} onQty={can.editRow ? onQty : null} onDeleteArea={onDeleteArea} onDuplicateArea={onDuplicateArea}
-            onBackgroundClick={can.addProduct || can.createArea ? onBackgroundClick : null} onTake={onTake} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
+            onBackgroundClick={can.addProduct || can.createArea ? onBackgroundClick : null} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
           />
         )}

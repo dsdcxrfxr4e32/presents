@@ -306,7 +306,7 @@ export async function copyTile(input: { projectId: string; linkId: string; zoneI
   if (!ID.safeParse(input.linkId).success || !zoneId) return { ok: false, error: MSG.invalid };
   return settle(() => withTenantContext(s.firm.id, async (tx) => {
     const L = schema.projectLinks;
-    const [from] = await tx.select({ cardId: L.productCardId, quantity: L.quantity }).from(L)
+    const [from] = await tx.select({ cardId: L.productCardId, quantity: L.quantity, size: L.boardSize }).from(L)
       .where(and(eq(L.id, input.linkId), eq(L.projectId, projectId), inArray(L.linkStatus, [...LIVE_LINK]))).limit(1);
     if (!from) throw new Refused("That product is no longer on this project.");
     const [card] = await tx.select().from(schema.productCards).where(eq(schema.productCards.id, from.cardId)).limit(1);
@@ -317,8 +317,8 @@ export async function copyTile(input: { projectId: string; linkId: string; zoneI
       .where(eq(schema.productCards.id, card.id)).limit(1);
     const placed = await onto(tx, s, card, projectId, zoneId, { supplierName: extra?.supplierName ?? null, groupName: extra?.groupName ?? null });
     if (!placed.placement) throw new Refused("That area is no longer on this project.");
-    if (Number(from.quantity) !== 1) await tx.update(L).set({ quantity: from.quantity }).where(eq(L.id, placed.item.linkId));
-    return { ok: true, item: { ...placed.item, quantity: from.quantity }, placement: placed.placement };
+    if (Number(from.quantity) !== 1 || from.size !== 1) await tx.update(L).set({ quantity: from.quantity, boardSize: from.size }).where(eq(L.id, placed.item.linkId));
+    return { ok: true, item: { ...placed.item, quantity: from.quantity, size: from.size }, placement: placed.placement };
   }));
 }
 

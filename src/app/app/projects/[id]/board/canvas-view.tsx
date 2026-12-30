@@ -5,7 +5,7 @@ import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
 import { AltButton } from "./alt-button";
-import { carriesSomething, type Dropped } from "./drops";
+import { carriesSomething } from "./drops";
 import { EmptyHints } from "./empty-hints";
 import { type Step } from "@/lib/item-steps";
 import { standingTitle, stepLabel, stepOfItem } from "./standing";
@@ -16,8 +16,9 @@ import {
 } from "react";
 import type { Can } from "./board";
 import {
-  HEADER_H, TILE_IMG_H, TILE_W, ZOOM_MAX, ZOOM_MIN, MIN_H, MIN_W, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, looseSpots, resolvePositions, toWorld, zoomAt, TILE_H,
-  type Camera, type Frame, type Item, type Placement, type Point,
+  HEADER_H, ZOOM_MAX, ZOOM_MIN, MIN_H, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, looseSpots, resolvePositions, toWorld, zoomAt,
+  nearestFree, settle, photoH, pulledSize, sizesOf, tileH, tileW, widthFor,
+  type Camera, type Frame, type Item, type Placement, type Point, type SizeOf, type TileSize,
 } from "@/lib/board-geometry";
 
 /** What a dragged product is over: an area, or the bare canvas, where it sits alone. */
@@ -26,7 +27,8 @@ type Dragging = { linkId: string; placementId: string | null; zoneId: string | n
 type Gesture =
   | { kind: "pan"; sx: number; sy: number; cam: Camera; /** A plain click here asks what to add: on bare canvas (null) or inside an area. */ spot?: { zoneId: string | null } }
   | { kind: "frame"; id: string; sx: number; sy: number; start: Frame; moved: boolean; onName: boolean }
-  | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; /** How many products it holds: it never gets shorter than their grid needs. */ n: number; /** Which borders move: any of n, s, e, w. */ edge: string }
+  | { kind: "resize"; id: string; sx: number; sy: number; start: Frame; /** The sizes of the products it holds, in line: it never gets smaller than they need. */ sizes: number[]; /** Which borders move: any of n, s, e, w. */ edge: string }
+  | { kind: "size"; linkId: string; sx: number; sy: number; from: TileSize; now: TileSize }
   | { kind: "card"; linkId: string; from: { zoneId: string; placementId: string } | null; sx: number; sy: number; grab: Point; active: boolean; lastX: number; tilt: number };
 
 const EMPTY: Placement[] = [];
@@ -57,7 +59,7 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onMoveLoose, onAddArea, onExternalDrop, onSetAside, onLooseFate, onRemoveLoose, onQty, onDeleteArea, onDuplicateArea, selected, onToggle, onChooseMany, onBackgroundClick, onTake, onPickPictures, onPickSheet,
+  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onMoveLoose, onSize, onAddArea, onExternalDrop, onSetAside, onLooseFate, onRemoveLoose, onQty, onDeleteArea, onDuplicateArea, selected, onToggle, onChooseMany, onBackgroundClick, onPickPictures, onPickSheet,
 }: {
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
@@ -71,10 +73,11 @@ export function CanvasView({
   /** Out of one area; with a spot, it was dragged onto the bare canvas and stays there. */
   onTakeOut: (linkId: string, zoneId: string, at?: Point) => void;
   onMoveLoose: (linkId: string, at: Point) => void;
+  /** A photo's corner was pulled to another size. */
+  onSize: (linkId: string, size: TileSize) => void;
   onAddArea: () => void;
   /** A plain click on an empty spot, in page coordinates, with the area it fell in, if any. */
   onBackgroundClick: ((x: number, y: number, zoneId: string | null) => void) | null;
-  onTake: (d: Dropped) => void;
   onPickPictures: () => void;
   onPickSheet: () => void;
   /** Pictures, links or a library product dropped from outside the board; `zoneId` is the area under the pointer, if any. */
@@ -107,6 +110,9 @@ export function CanvasView({
   const [headerAct, setHeaderAct] = useState<{ id: string; what: "rename" | "menu" } | null>(null);
   const [hoverLink, setHoverLink] = useState<string | null>(null);
 
+  /** The product whose corner is being pulled, at the size it would take if let go now. */
+  const [sizing, setSizing] = useState<{ linkId: string; size: TileSize } | null>(null);
+
   const itemsById = useMemo(() => new Map(items.map((it) => [it.linkId, it])), [items]);
   const byZone = useMemo(() => {
     const m = new Map<string, Placement[]>();
@@ -123,16 +129,26 @@ export function CanvasView({
   }, [placements]);
   const unsorted = useMemo(() => items.filter((it) => !areasCount.has(it.linkId)), [items, areasCount]);
 
+  const saved = useMemo(() => sizesOf(items), [items]);
+  const sizeOf = useCallback<SizeOf>((id) => (sizing?.linkId === id ? sizing.size : saved(id)), [sizing, saved]);
+
   /** A frame's spot and visible size on the board, grown to fit its products. */
   const frameRect = useCallback((f: Frame) => {
-    const pos = resolvePositions(f.w, byZone.get(f.id) ?? EMPTY);
+    const pos = resolvePositions(f.w, byZone.get(f.id) ?? EMPTY, sizeOf);
     return { x: f.x, y: f.y, ...displaySize(f, pos.values()), pos };
-  }, [byZone]);
+  }, [byZone, sizeOf]);
+
+  /** While a photo is being pulled larger, the areas its own area grows into already stand where they will settle. */
+  const shown = useMemo(() => {
+    if (!sizing) return zones;
+    const moves = settle(zones.map((z) => { const { x, y, w, h } = frameRect(z); return { id: z.id, x, y, w, h }; }));
+    return moves.size ? zones.map((z) => ({ ...z, ...moves.get(z.id) })) : zones;
+  }, [sizing, zones, frameRect]);
 
   /** Products in no area sit alone on the canvas (founder, 23 Dec 2026). */
-  const loosePos = useMemo(() => looseSpots(unsorted, zones.map(frameRect)), [unsorted, zones, frameRect]);
+  const loosePos = useMemo(() => looseSpots(unsorted, shown.map(frameRect), sizeOf), [unsorted, shown, frameRect, sizeOf]);
   // What "Fit" shows: the areas. Products in no area are left out of it (founder, 24 Dec 2026), unless there is no area yet.
-  const everything = useCallback(() => (zones.length ? zones.map(frameRect) : [...loosePos.values()].map((p) => ({ x: p.x, y: p.y, w: TILE_W, h: TILE_H }))), [zones, frameRect, loosePos]);
+  const everything = useCallback(() => (zones.length ? zones.map(frameRect) : [...loosePos.values()]), [zones, frameRect, loosePos]);
 
   /* ---------- camera: restore, fit, remember ---------- */
 
@@ -207,7 +223,7 @@ export function CanvasView({
     const g = gesture.current;
     gesture.current = null;
     if (g?.kind === "frame" || g?.kind === "resize") setZones((zs) => zs.map((z) => (z.id === g.id ? g.start : z)));
-    setDragging(null); setDrop(null); dropRef.current = null; setPanning(false); setCopyHint(false);
+    setDragging(null); setDrop(null); setSizing(null); dropRef.current = null; setPanning(false); setCopyHint(false);
   }, [setZones]);
 
   useEffect(() => {
@@ -258,6 +274,7 @@ export function CanvasView({
     const inViewport = el.contains(t);
     const r = boxOf(el);
     const tile = t.closest<HTMLElement>("[data-tile]");
+    const corner = t.closest<HTMLElement>("[data-size-corner]");
     const looseEl = t.closest<HTMLElement>("[data-loose]");
     const resize = t.closest<HTMLElement>("[data-resize]");
     const header = t.closest<HTMLElement>("[data-frame-header]");
@@ -267,9 +284,13 @@ export function CanvasView({
 
     if (e.button === 1 || space.current) {
       if (inViewport) g = { kind: "pan", sx: px(e.clientX), sy: px(e.clientY), cam };
+    } else if (can.edit && corner) {
+      const linkId = corner.dataset.sizeCorner ?? "", from = saved(linkId);
+      g = { kind: "size", linkId, sx: px(e.clientX), sy: px(e.clientY), from, now: from };
+      setSizing({ linkId, size: from });
     } else if (can.edit && resize && frame) {
       const rect = frameRect(frame);
-      g = { kind: "resize", id: frame.id, sx: px(e.clientX), sy: px(e.clientY), start: { ...frame, w: rect.w, h: rect.h }, n: rect.pos.size, edge: resize.dataset.resize || "se" };
+      g = { kind: "resize", id: frame.id, sx: px(e.clientX), sy: px(e.clientY), start: { ...frame, w: rect.w, h: rect.h }, sizes: gridOrder(byZone.get(frame.id) ?? EMPTY).map((p) => sizeOf(p.linkId)), edge: resize.dataset.resize || "se" };
       setZones((zs) => zs.map((z) => (z.id === frame.id ? { ...z, w: rect.w, h: rect.h } : z)));
     } else if (can.edit && looseEl) {
       const at = loosePos.get(looseEl.dataset.link ?? "");
@@ -294,7 +315,7 @@ export function CanvasView({
     if (g.kind === "pan") setPanning(true);
     // Cards and frames capture the pointer only once they really move (see onPointerMove), because a captured
     // pointer sends its double-click to the board instead of the title or card underneath it.
-    if (g.kind === "pan" || g.kind === "resize") e.currentTarget.setPointerCapture(e.pointerId);
+    if (g.kind === "pan" || g.kind === "resize" || g.kind === "size") e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
   };
 
@@ -324,12 +345,15 @@ export function CanvasView({
       });
     } else if (g.kind === "resize") {
       // A border stops at a neighbour too: the step that would cross the gap is not taken.
-      const want = resized(g.start, g.edge, dx / cam.z, dy / cam.z, g.n);
+      const want = resized(g.start, g.edge, dx / cam.z, dy / cam.z, g.sizes);
       setZones((zs) => {
         const fit = resizeWithin(g.start, want, zs.filter((z) => z.id !== g.id).map(frameRect));
-        const ok = fit && fit.w >= MIN_W && fit.h >= Math.max(MIN_H, heightFor(fit.w, g.n));
+        const ok = fit && fit.w >= widthFor(g.sizes) && fit.h >= Math.max(MIN_H, heightFor(fit.w, g.sizes));
         return ok ? zs.map((z) => (z.id === g.id ? { ...g.start, ...fit } : z)) : zs;
       });
+    } else if (g.kind === "size") {
+      const size = pulledSize(g.from, dx / cam.z, dy / cam.z);
+      if (size !== g.now) { g.now = size; setSizing({ linkId: g.linkId, size }); }
     } else {
       if (!g.active) {
         if (!can.edit || Math.hypot(dx, dy) < 4) return;
@@ -357,6 +381,7 @@ export function CanvasView({
       else if (now && g.kind === "frame" && e.button === 0) setHeaderAct({ id: g.id, what: g.onName ? "rename" : "menu" });
       return;
     }
+    if (g.kind === "size") { setSizing(null); if (g.now !== g.from) onSize(g.linkId, g.now); return; }
     if (g.kind === "pan") {
       if (g.spot && Math.hypot(px(e.clientX) - g.sx, px(e.clientY) - g.sy) < 4) onBackgroundClick?.(px(e.clientX), px(e.clientY), g.spot.zoneId);
       return;
@@ -370,8 +395,10 @@ export function CanvasView({
     const r = boxOf(el);
     const w = toWorld(cam, px(e.clientX) - r.left, px(e.clientY) - r.top);
     if (target.kind === "canvas") {
-      // On the bare canvas it sits alone, where it was dropped, on the dotted grid.
-      const at = { x: snap(w.x - g.grab.x), y: snap(w.y - g.grab.y) };
+      // On the bare canvas it stays where it was dropped, on the dotted grid; let go on top of something, it settles beside it.
+      const n = sizeOf(g.linkId);
+      const others = [...zones.map(frameRect), ...[...loosePos].flatMap(([id, r]) => (id === g.linkId ? [] : [r]))];
+      const at = nearestFree({ x: w.x - g.grab.x, y: w.y - g.grab.y, w: tileW(n), h: tileH(n) }, others);
       if (g.from) { if (!e.altKey) onTakeOut(g.linkId, g.from.zoneId, at); } else onMoveLoose(g.linkId, at);
       return;
     }
@@ -379,9 +406,9 @@ export function CanvasView({
     if (!frame) return;
     const spot = clampInside({ x: w.x - frame.x - g.grab.x, y: w.y - frame.y - g.grab.y });
     // Products always sit in a grid: a drop picks the place in line, and the others move along.
-    const line = gridOrder(byZone.get(frame.id) ?? EMPTY).filter((p) => p.linkId !== g.linkId).map((p) => p.id);
-    const at = dropIndex(frameRect(frame).w, spot, line.length);
-    if (g.from && g.from.zoneId === frame.id) { line.splice(at, 0, g.from.placementId); onArrange(frame.id, line); }
+    const line = gridOrder(byZone.get(frame.id) ?? EMPTY).filter((p) => p.linkId !== g.linkId);
+    const at = dropIndex(frame.w, spot, line.map((p) => sizeOf(p.linkId)), sizeOf(g.linkId));
+    if (g.from && g.from.zoneId === frame.id) { const ids = line.map((p) => p.id); ids.splice(at, 0, g.from.placementId); onArrange(frame.id, ids); }
     else onPlace(g.linkId, frame.id, g.from?.zoneId ?? null, spot.x, spot.y, e.altKey, at);
   };
 
@@ -420,8 +447,8 @@ export function CanvasView({
         }}>
         <div className="absolute left-0 top-0 origin-top-left will-change-transform"
           style={{ transform: cam ? `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.z})` : undefined, visibility: cam ? "visible" : "hidden", ["--inv" as string]: cam ? 1 / cam.z : 1 }}>
-          {zones.map((f) => (
-            <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} areasCount={areasCount}
+          {shown.map((f) => (
+            <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} sizeOf={sizeOf} sizing={sizing?.linkId ?? null} areasCount={areasCount}
               hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
               draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} altFor={can.findAlternatives ? projectId : null} projectId={projectId}
               onRename={onRename} onOpen={onOpen} onSetAside={can.setAside ? onSetAside : null} onQty={onQty}
@@ -434,9 +461,10 @@ export function CanvasView({
             if (!at) return null;
             return (
               <div key={it.linkId} data-loose data-link={it.linkId} aria-label={`${it.title}, in no area`}
-                className={`group absolute ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId && !dragging.zoneId ? "opacity-30" : ""}`}
-                style={{ left: at.x, top: at.y, width: TILE_W }} onDoubleClick={() => onOpen(it.cardId)}>
-                <TileFace item={it} count={0} loose />
+                className={`group absolute ${sizing?.linkId === it.linkId ? "z-10" : ""} ${sizing ? TILE_EASE : ""} ${can.edit ? "cursor-grab" : ""} ${dragging?.linkId === it.linkId && !dragging.zoneId ? "opacity-30" : ""}`}
+                style={{ left: at.x, top: at.y, width: at.w }} onDoubleClick={() => onOpen(it.cardId)}>
+                <TileFace item={it} size={sizeOf(it.linkId)} count={0} loose sizing={sizing?.linkId === it.linkId} />
+                {can.edit && <SizeCorner linkId={it.linkId} title={it.title} size={sizeOf(it.linkId)} on={sizing?.linkId === it.linkId} />}
                 <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                   <Link href={productHref(it.cardId, projectId, "board")} aria-label={`Open ${it.title}`} className="tile-btn"><IconOut /></Link>
                   {onLooseFate && <button type="button" data-no-gesture aria-label={`Remove ${it.title}`} title="Take off this project. It stays in the library." className="tile-btn" data-loose-remove onClick={() => setLooseAsk(it.linkId)}><IconClose /></button>}
@@ -452,11 +480,11 @@ export function CanvasView({
         {blank && can.addProduct && (
           zones.length === 0 ? (
             <div className="absolute inset-0 grid place-items-center pointer-events-none p-6">
-              <div className="pointer-events-auto"><EmptyHints onPickPictures={onPickPictures} onPickSheet={onPickSheet} onTake={onTake} /></div>
+              <div className="pointer-events-auto"><EmptyHints onPickPictures={onPickPictures} onPickSheet={onPickSheet} /></div>
             </div>
           ) : (
             <div className="absolute inset-x-0 bottom-6 flex justify-center pointer-events-none px-6">
-              <div className="pointer-events-auto"><EmptyHints compact onPickPictures={onPickPictures} onTake={onTake} /></div>
+              <div className="pointer-events-auto"><EmptyHints compact onPickPictures={onPickPictures} /></div>
             </div>
           )
         )}
@@ -481,10 +509,10 @@ export function CanvasView({
       {dragging && dragItem && cam && (
         <div ref={ghost} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[60]"
           style={{
-            width: TILE_W, transformOrigin: `${dragging.grab.x}px ${dragging.grab.y}px`,
+            width: tileW(sizeOf(dragging.linkId)), transformOrigin: `${dragging.grab.x}px ${dragging.grab.y}px`,
             transform: `translate3d(${dragging.start.x - dragging.grab.x}px, ${dragging.start.y - dragging.grab.y}px, 0) scale(${cam.z * (reduce ? 1 : 1.03)})`,
           }}>
-          <TileFace item={dragItem} count={0} lifted loose={!dragging.zoneId} />
+          <TileFace item={dragItem} size={sizeOf(dragging.linkId)} count={0} lifted loose={!dragging.zoneId} />
           {copyHint && <span className="absolute -right-3 -top-3 rounded-full bg-ink text-surface text-[11px] font-medium px-2.5 h-6 inline-flex items-center shadow-card">+ second area</span>}
         </div>
       )}
@@ -493,9 +521,9 @@ export function CanvasView({
 }
 
 const FrameView = memo(function FrameView({
-  frame, list, items, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onOpen, onQty, act, setAct, onDelete, onDuplicate, selected, onChooseMany,
+  frame, list, items, sizeOf, sizing, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onOpen, onQty, act, setAct, onDelete, onDuplicate, selected, onChooseMany,
 }: {
-  frame: Frame; list: Placement[]; items: Map<string, Item>; areasCount: Map<string, number>;
+  frame: Frame; list: Placement[]; items: Map<string, Item>; sizeOf: SizeOf; /** The product being resized, wherever it is. */ sizing: string | null; areasCount: Map<string, number>;
   hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
   canEdit: boolean; altFor: string | null; projectId: string;
   onRename: (zoneId: string, name: string) => void; onOpen: (cardId: string) => void;
@@ -506,13 +534,13 @@ const FrameView = memo(function FrameView({
   onQty: ((linkId: string, by: 1 | -1, shown: number) => void) | null;
   selected: Set<string>; onChooseMany: ((linkIds: string[]) => void) | null;
 }) {
-  const pos = useMemo(() => resolvePositions(frame.w, list), [frame.w, list]);
+  const pos = useMemo(() => resolvePositions(frame.w, list, sizeOf), [frame.w, list, sizeOf]);
   const size = displaySize(frame, pos.values());
   const renaming = act === "rename";
   const setRenaming = (on: boolean) => setAct(on ? "rename" : null);
   return (
     <section data-frame={frame.id} aria-label={frame.name}
-      className={`absolute rounded-[20px] border transition-[background-color,border-color,box-shadow] duration-150 ${isTarget ? "bg-surface border-[var(--ink-secondary)] shadow-lift" : "bg-surface/85 border-strong shadow-card"}`}
+      className={`absolute rounded-[20px] border ${sizing ? "transition-[left,top,background-color,border-color,box-shadow] motion-reduce:transition-none" : "transition-[background-color,border-color,box-shadow]"} duration-150 ${isTarget ? "bg-surface border-[var(--ink-secondary)] shadow-lift" : "bg-surface/85 border-strong shadow-card"}`}
       style={{ left: frame.x, top: frame.y, width: size.w, height: size.h }}>
       <div data-frame-header className={`absolute inset-x-0 top-0 px-[22px] pt-[18px] flex items-start gap-3 rounded-t-[20px] ${canEdit ? "cursor-grab active:cursor-grabbing" : ""}`}
         style={{ height: HEADER_H - 8 }} onDoubleClick={() => canEdit && setRenaming(true)}>
@@ -543,12 +571,13 @@ const FrameView = memo(function FrameView({
         if (!item || !at) return null;
         return (
           <div key={p.id} data-tile data-placement={p.id} data-link={p.linkId} data-chosen={selected.has(p.linkId) || undefined}
-            className={`group absolute transition-[left,top] duration-200 ease-out motion-reduce:transition-none ${canEdit ? "cursor-grab" : ""} ${draggingPlacement === p.id ? "opacity-30" : ""}`}
-            style={{ left: at.x, top: at.y, width: TILE_W }}
+            className={`group absolute ${TILE_EASE} ${sizing === p.linkId ? "z-10" : ""} ${canEdit ? "cursor-grab" : ""} ${draggingPlacement === p.id ? "opacity-30" : ""}`}
+            style={{ left: at.x, top: at.y, width: at.w }}
             onPointerEnter={() => setHoverLink(p.linkId)} onPointerLeave={() => setHoverLink(null)}
             onDoubleClick={() => onOpen(item.cardId)}>
-            <TileFace item={item} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} chosen={selected.has(p.linkId)} steps={!!onQty} />
-            {onQty && <QtyStepper title={item.title} quantity={Number(item.quantity) || 1} onStep={(by) => onQty(p.linkId, by, Number(item.quantity) || 1)} />}
+            <TileFace item={item} size={sizeOf(p.linkId)} sizing={sizing === p.linkId} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} chosen={selected.has(p.linkId)} steps={!!onQty} />
+            {onQty && <QtyStepper top={photoH(sizeOf(p.linkId)) - 30} title={item.title} quantity={Number(item.quantity) || 1} onStep={(by) => onQty(p.linkId, by, Number(item.quantity) || 1)} />}
+            {canEdit && <SizeCorner linkId={p.linkId} title={item.title} size={sizeOf(p.linkId)} on={sizing === p.linkId} />}
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
               <Link href={productHref(item.cardId, projectId, "board")} aria-label={`Open ${item.title}`} className="tile-btn"><IconOut /></Link>
@@ -573,6 +602,22 @@ const FrameView = memo(function FrameView({
   );
 });
 
+/** Products glide to their new places when the others make room; still for people who asked for less motion. */
+const TILE_EASE = "transition-[left,top,width] duration-200 ease-out motion-reduce:transition-none";
+
+/**
+ * The corner that makes a photo larger or smaller (founder, 30 Dec 2026): a round knob at the photo's lower right that
+ * shows under the pointer. Pulled, the photo takes one of three sizes and the others make room at once.
+ */
+function SizeCorner({ linkId, title, size, on }: { linkId: string; title: string; size: TileSize; on: boolean }) {
+  return (
+    <div data-size-corner={linkId} title={on ? undefined : "Pull to resize"} aria-label={`Resize ${title}`}
+      className={`absolute grid h-6 w-6 place-items-center cursor-nwse-resize ${on ? "" : "opacity-0 group-hover:opacity-100"}`} style={{ right: -14, top: photoH(size) - 10 }}>
+      <span className="h-3 w-3 rounded-full border-2 border-[#161616] bg-white" />
+    </div>
+  );
+}
+
 /** How thick a border's grip is on screen (the canvas sets --inv to 1 / zoom, so it stays the same at any zoom). */
 const GRIP = "calc(10px * var(--inv, 1))";
 const HALF = "calc(-5px * var(--inv, 1))";
@@ -591,16 +636,17 @@ const EDGES: [string, string, React.CSSProperties][] = [
 ];
 
 /**
- * The frame after its `edge` borders moved by dx, dy. The opposite border stays where it is. Its `n` products
- * rearrange into as many columns as the new width takes, and the frame is never shorter than that grid.
+ * The frame after its `edge` borders moved by dx, dy. The opposite border stays where it is. Its products, of these `sizes` in line,
+ * rearrange into as many columns as the new width takes, and the frame is never smaller than they need.
  */
-function resized(start: Frame, edge: string, dx: number, dy: number, n: number): Frame {
+function resized(start: Frame, edge: string, dx: number, dy: number, sizes: number[]): Frame {
   // Each border that moves lands on the canvas grid; the opposite one stays where it is.
   const right = start.x + start.w, bottom = start.y + start.h;
   let { x, y, w, h } = start;
-  if (edge.includes("e")) w = Math.max(MIN_W, snap(right + dx) - x);
-  if (edge.includes("w")) { x = Math.min(snap(start.x + dx), right - MIN_W); w = right - x; }
-  const least = snapUp(Math.max(MIN_H, heightFor(Math.round(w), n)));
+  const slim = snapUp(widthFor(sizes));
+  if (edge.includes("e")) w = Math.max(slim, snap(right + dx) - x);
+  if (edge.includes("w")) { x = Math.min(snap(start.x + dx), right - slim); w = right - x; }
+  const least = snapUp(Math.max(MIN_H, heightFor(Math.round(w), sizes)));
   if (edge.includes("s")) h = Math.max(least, snap(bottom + dy) - y);
   else if (edge.includes("n")) { y = Math.min(snap(start.y + dy), bottom - least); h = bottom - y; }
   else h = Math.max(least, h);
@@ -677,10 +723,10 @@ function AreaMenu({ name, count, onClose, onRename, onDuplicate, onChooseAll, on
 }
 
 /** How many of this product the project needs: one click more or fewer, on the tile. It shows when the pointer is on the tile. */
-function QtyStepper({ title, quantity, onStep }: { title: string; quantity: number; onStep: (by: 1 | -1) => void }) {
+function QtyStepper({ top, title, quantity, onStep }: { top: number; title: string; quantity: number; onStep: (by: 1 | -1) => void }) {
   return (
     <div data-qty data-no-gesture className="absolute right-1.5 flex items-center h-6 rounded-full border border-hairline bg-surface shadow-card opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-      style={{ top: TILE_IMG_H - 30 }}>
+      style={{ top }}>
       <button type="button" data-qty-less disabled={quantity <= 1} aria-label={`One fewer ${title}`} title="One fewer"
         onClick={() => onStep(-1)} className="h-6 w-6 grid place-items-center rounded-full text-[14px] leading-none text-ink-secondary hover:text-ink disabled:opacity-35">−</button>
       <span className="num min-w-[16px] text-center text-[11.5px] font-medium text-ink" data-qty-n aria-label={`${quantity} of ${title}`}>{quantity}</span>
@@ -717,15 +763,15 @@ function StepMark({ step }: { step: Step }) {
  * A product on the board. The photo stays clean (founder, 24 Dec 2026: tiles with labels on the photo "look like shit"):
  * only the number of pieces sits on it. Where the product stands is one line under its name.
  */
-export function TileFace({ item, count, highlighted = false, lifted = false, chosen = false, loose = false, steps = false }: { item: Item; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean; /** Under the pointer a "− n +" takes the badge's place. */ steps?: boolean }) {
+export function TileFace({ item, size = 1, sizing = false, count, highlighted = false, lifted = false, chosen = false, loose = false, steps = false }: { item: Item; /** Its size on the board; the photo grows with it, the name doesn't. */ size?: TileSize; /** Its corner is being pulled. */ sizing?: boolean; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean; /** Under the pointer a "− n +" takes the badge's place. */ steps?: boolean }) {
   const qty = Number(item.quantity);
   const step = stepOfItem(item);
   return (
     <>
-      <div className={`relative rounded-[12px] bg-white overflow-hidden ${lifted ? "shadow-lift" : "shadow-card"} ${chosen ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
-        style={{ height: TILE_IMG_H }}>
+      <div data-photo className={`relative rounded-[12px] bg-white overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none ${sizing ? "outline-2 outline-offset-2 outline-[#161616]" : ""} ${lifted ? "shadow-lift" : "shadow-card"} ${chosen ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
+        style={{ height: photoH(size) }}>
         {item.imageUrl ? (
-          <Image src={item.imageUrl} alt="" fill sizes="296px" draggable={false} className="object-contain scale-[1.06] pointer-events-none" />
+          <Image src={item.imageUrl} alt="" fill sizes={`${2 * tileW(size)}px`} draggable={false} className="object-contain scale-[1.06] pointer-events-none" />
         ) : (
           <span className="absolute inset-0 grid place-items-center p-4 text-center font-display italic text-[15px] leading-snug text-[#6B645A]">{item.title}</span>
         )}

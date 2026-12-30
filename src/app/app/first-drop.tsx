@@ -87,7 +87,7 @@ export function FirstDrop() {
         void readDrop(e.dataTransfer).then(take);
       }}>
       <div className="flex flex-col items-center gap-6">
-        <EmptyHints onPickPictures={() => picker.current?.click()} onPickSheet={() => sheetPicker.current?.click()} onTake={(d) => void take(d)} busy={starting ? "Starting your project…" : null} />
+        <EmptyHints onPickPictures={() => picker.current?.click()} onPickSheet={() => sheetPicker.current?.click()} busy={starting ? "Starting your project…" : null} />
         <p className="text-[13px] text-ink-secondary text-center" aria-live="polite" data-first-note>
           {note ?? <>This starts your first project. You can name it afterwards, or <Link href="/app/projects/new" className="underline underline-offset-4 hover:text-ink">set one up by hand</Link>.</>}
         </p>

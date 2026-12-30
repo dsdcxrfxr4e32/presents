@@ -1,6 +1,6 @@
 "use server";
 import { SHEET_IMPORT } from "@/lib/sheet-switch";
-import { and, count, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { withTenantContext, schema } from "@/db";
@@ -81,9 +81,10 @@ export async function prepareImport(input: z.input<typeof PrepareInput>): Promis
         // The areas the project has, as tall as they will be drawn once their new lines are in. The new areas go in
         // rows under them, each large enough for its own lines, so nothing on the canvas covers anything else.
         const LZ = schema.projectLinkZones, PL = schema.projectLinks;
-        const held = new Map((await tx.select({ zoneId: LZ.zoneId, n: count() }).from(LZ).innerJoin(PL, eq(PL.id, LZ.projectLinkId))
-          .where(and(eq(LZ.projectId, projectId), inArray(PL.linkStatus, [...LIVE_LINK]))).groupBy(LZ.zoneId)).map((r) => [r.zoneId, r.n]));
-        const rects: Rect[] = zones.map((z) => ({ x: z.x, y: z.y, w: z.w, h: Math.max(z.h, heightFor(z.w, (held.get(z.id) ?? 0) + (coming.get(key(z.name))?.count ?? 0))) }));
+        const held = new Map<string, number[]>();
+        for (const r of await tx.select({ zoneId: LZ.zoneId, size: PL.boardSize }).from(LZ).innerJoin(PL, eq(PL.id, LZ.projectLinkId))
+          .where(and(eq(LZ.projectId, projectId), inArray(PL.linkStatus, [...LIVE_LINK]))).orderBy(LZ.canvasX, LZ.id)) held.set(r.zoneId, [...(held.get(r.zoneId) ?? []), r.size]);
+        const rects: Rect[] = zones.map((z) => ({ x: z.x, y: z.y, w: z.w, h: Math.max(z.h, heightFor(z.w, [...(held.get(z.id) ?? []), ...new Array<number>(coming.get(key(z.name))?.count ?? 0).fill(1)])) }));
         const left = rects.length ? Math.min(...rects.map((r) => r.x)) : 0;
         let x = left, y = rects.length ? Math.max(...rects.map((r) => r.y + r.h)) + FRAME_GAP : 0, rowH = 0;
         const [{ top }] = await tx.select({ top: max(Z.sortOrder) }).from(Z).where(eq(Z.projectId, projectId));
