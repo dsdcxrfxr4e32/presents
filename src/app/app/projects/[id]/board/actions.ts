@@ -164,7 +164,7 @@ export async function deleteFrame(input: z.input<typeof DeleteInput>): Promise<B
 
 const DuplicateInput = z.object({
   projectId: ID, fromZoneId: ID, zoneId: ID, name, x: coord, y: coord,
-  placements: z.array(z.object({ id: ID, linkId: ID, order: z.number().int().min(0).max(100_000) })).max(2000),
+  placements: z.array(z.object({ id: ID, linkId: ID, order: z.number().int().min(0).max(100_000), c: z.number().int().min(0).max(400).nullish(), r: z.number().int().min(0).max(20000).nullish() })).max(2000),
 });
 
 /** A second area like `fromZoneId`: same size, holding the same products (a product can sit in several areas, spec 3.4.2). */
@@ -187,7 +187,7 @@ export async function duplicateFrame(input: z.input<typeof DuplicateInput>): Pro
     const rows = d.data.placements.filter((p) => there.has(p.linkId));
     if (rows.length) {
       await tx.insert(schema.projectLinkZones).values(rows.map((p) => ({
-        id: p.id, firmId: s.firm.id, projectId, projectLinkId: p.linkId, zoneId, canvasX: p.order, canvasY: 0,
+        id: p.id, firmId: s.firm.id, projectId, projectLinkId: p.linkId, zoneId, canvasX: p.order, canvasY: 0, spotC: p.c ?? null, spotR: p.r ?? null,
       })));
     }
     await touch(tx, projectId);
@@ -255,17 +255,24 @@ export async function movePlacement(input: z.input<typeof MoveInput>): Promise<B
   });
 }
 
-const OrderInput = z.object({ projectId: ID, zoneId: ID, placementIds: z.array(ID).min(1).max(1000) });
+const CELL = z.object({ c: z.number().int().min(0).max(400), r: z.number().int().min(0).max(20000) }).nullable();
+const OrderInput = z.object({
+  projectId: ID, zoneId: ID, placementIds: z.array(ID).min(1).max(1000),
+  /** With it, where each of them was put, in the same order; null for one that takes the first free spot. */
+  spots: z.array(CELL).max(1000).optional(),
+});
 
 /** Saves the order of an area's products, first to last. Layout only, so no card's timeline is touched. */
 export async function orderArea(input: z.input<typeof OrderInput>): Promise<BoardResult> {
   const d = OrderInput.safeParse(input);
   if (!d.success) return { ok: false, error: MSG.invalid };
-  const { projectId, zoneId, placementIds } = d.data;
+  const { projectId, zoneId, placementIds, spots } = d.data;
+  if (spots && spots.length !== placementIds.length) return { ok: false, error: MSG.invalid };
   return onBoard(projectId, "canEdit", async (tx) => {
+    const pick = (k: "c" | "r") => sql`case ${sql.join(placementIds.map((id, i) => sql`when ${schema.projectLinkZones.id} = ${id} then ${spots?.[i]?.[k] ?? null}::integer`), sql` `)} end`;
     const rank = sql.join(placementIds.map((id, i) => sql`when ${schema.projectLinkZones.id} = ${id} then ${i}::double precision`), sql` `);
     // A product someone else took out a moment ago is simply not there to order; the rest keep their places.
-    await tx.update(schema.projectLinkZones).set({ canvasX: sql`case ${rank} end`, canvasY: 0 })
+    await tx.update(schema.projectLinkZones).set({ canvasX: sql`case ${rank} end`, canvasY: 0, ...(spots ? { spotC: pick("c"), spotR: pick("r") } : {}) })
       .where(and(eq(schema.projectLinkZones.projectId, projectId), eq(schema.projectLinkZones.zoneId, zoneId), inArray(schema.projectLinkZones.id, placementIds)));
   });
 }

@@ -380,7 +380,7 @@ export const projectLinks = pgTable("project_links", {
   index("links_firm_card_idx").on(t.firmId, t.productCardId),
   index("links_tracking_idx").on(t.firmId, t.trackingStatus, t.shipDate),
   check("links_quantity_positive", sql`${t.quantity} > 0`),
-  check("links_board_size", sql`${t.boardSize} between 1 and 2329`),
+  check("links_board_size", sql`${t.boardSize} between 1 and 6379`),
   check("links_rough_range", sql`${t.priceRoughPct} is null or (${t.priceRoughPct} > 0 and ${t.priceRoughPct} <= 100)`),
 ]);
 
@@ -395,6 +395,9 @@ export const projectLinkZones = pgTable("project_link_zones", {
   // Each area keeps its own position, so a card in two areas can sit differently in each. Null: auto-placed.
   canvasX: doublePrecision("canvas_x"),
   canvasY: doublePrecision("canvas_y"),
+  /** Where it was put inside its area (30 Dec 2026): dots across and down from the area's first spot. Null: it takes the first free spot. */
+  spotC: integer("spot_c"),
+  spotR: integer("spot_r"),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex("plz_link_zone_uq").on(t.firmId, t.projectLinkId, t.zoneId),
