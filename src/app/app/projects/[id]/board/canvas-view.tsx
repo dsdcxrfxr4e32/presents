@@ -17,7 +17,7 @@ import {
 import type { Can } from "./board";
 import {
   HEADER_H, ZOOM_MAX, ZOOM_MIN, MIN_H, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, looseSpots, resolvePositions, toWorld, zoomAt,
-  nearestFree, settle, photoH, pulledSize, sizesOf, tileH, tileW, widthFor,
+  nearestFree, settle, photoH, pulledSize, sizesOf, tileH, tileW, widthFor, wOf, hOf,
   type Camera, type Frame, type Item, type Placement, type Point, type SizeOf, type TileSize,
 } from "@/lib/board-geometry";
 
@@ -398,7 +398,7 @@ export function CanvasView({
       // On the bare canvas it stays where it was dropped, on the dotted grid; let go on top of something, it settles beside it.
       const n = sizeOf(g.linkId);
       const others = [...zones.map(frameRect), ...[...loosePos].flatMap(([id, r]) => (id === g.linkId ? [] : [r]))];
-      const at = nearestFree({ x: w.x - g.grab.x, y: w.y - g.grab.y, w: tileW(n), h: tileH(n) }, others);
+      const at = nearestFree({ x: w.x - g.grab.x, y: w.y - g.grab.y, w: tileW(wOf(n)), h: tileH(hOf(n)) }, others);
       if (g.from) { if (!e.altKey) onTakeOut(g.linkId, g.from.zoneId, at); } else onMoveLoose(g.linkId, at);
       return;
     }
@@ -509,7 +509,7 @@ export function CanvasView({
       {dragging && dragItem && cam && (
         <div ref={ghost} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[60]"
           style={{
-            width: tileW(sizeOf(dragging.linkId)), transformOrigin: `${dragging.grab.x}px ${dragging.grab.y}px`,
+            width: tileW(wOf(sizeOf(dragging.linkId))), transformOrigin: `${dragging.grab.x}px ${dragging.grab.y}px`,
             transform: `translate3d(${dragging.start.x - dragging.grab.x}px, ${dragging.start.y - dragging.grab.y}px, 0) scale(${cam.z * (reduce ? 1 : 1.03)})`,
           }}>
           <TileFace item={dragItem} size={sizeOf(dragging.linkId)} count={0} lifted loose={!dragging.zoneId} />
@@ -576,7 +576,7 @@ const FrameView = memo(function FrameView({
             onPointerEnter={() => setHoverLink(p.linkId)} onPointerLeave={() => setHoverLink(null)}
             onDoubleClick={() => onOpen(item.cardId)}>
             <TileFace item={item} size={sizeOf(p.linkId)} sizing={sizing === p.linkId} count={areasCount.get(p.linkId) ?? 1} highlighted={hoverLink === p.linkId && (areasCount.get(p.linkId) ?? 1) > 1} chosen={selected.has(p.linkId)} steps={!!onQty} />
-            {onQty && <QtyStepper top={photoH(sizeOf(p.linkId)) - 30} title={item.title} quantity={Number(item.quantity) || 1} onStep={(by) => onQty(p.linkId, by, Number(item.quantity) || 1)} />}
+            {onQty && <QtyStepper top={photoH(hOf(sizeOf(p.linkId))) - 30} title={item.title} quantity={Number(item.quantity) || 1} onStep={(by) => onQty(p.linkId, by, Number(item.quantity) || 1)} />}
             {canEdit && <SizeCorner linkId={p.linkId} title={item.title} size={sizeOf(p.linkId)} on={sizing === p.linkId} />}
             <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               {altFor && <AltButton projectId={altFor} linkId={p.linkId} title={item.title} back={`/app/projects/${altFor}/board`} />}
@@ -614,7 +614,7 @@ function SizeCorner({ linkId, title, size, on }: { linkId: string; title: string
   return (
     <div data-size-corner={linkId} title={on ? undefined : "Pull to resize"} aria-label={`Resize ${title}`}
       className={`absolute h-[34px] w-[34px] cursor-nwse-resize ${on ? "" : "opacity-0 group-hover:opacity-100"}`}
-      style={{ right: -9, top: photoH(size) - 25, clipPath: "polygon(100% 0, 100% 100%, 0 100%, 0 62%, 62% 62%, 62% 0)" }}>
+      style={{ right: -9, top: photoH(hOf(size)) - 25, clipPath: "polygon(100% 0, 100% 100%, 0 100%, 0 62%, 62% 62%, 62% 0)" }}>
       {/* While it is pulled the photo wears its outline, and the curve would only double it. */}
       <svg viewBox="0 0 34 34" className={`block h-full w-full ${on ? "invisible" : ""}`} fill="none" stroke="#161616" strokeWidth="3" strokeLinecap="round" aria-hidden>
         <path d="M30 4V13A17 17 0 0 1 13 30H4" />
@@ -768,15 +768,16 @@ function StepMark({ step }: { step: Step }) {
  * A product on the board. The photo stays clean (founder, 24 Dec 2026: tiles with labels on the photo "look like shit"):
  * only the number of pieces sits on it. Where the product stands is one line under its name.
  */
-export function TileFace({ item, size = 1, sizing = false, count, highlighted = false, lifted = false, chosen = false, loose = false, steps = false }: { item: Item; /** Its size on the board; the photo grows with it, the name doesn't. */ size?: TileSize; /** Its corner is being pulled. */ sizing?: boolean; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean; /** Under the pointer a "− n +" takes the badge's place. */ steps?: boolean }) {
+export function TileFace({ item, size = 1, sizing = false, count, highlighted = false, lifted = false, chosen = false, loose = false, steps = false }: { item: Item; /** Its size on the board, wide and tall each on its own; the photo grows with it and fills it, the name doesn't. */ size?: TileSize; /** Its corner is being pulled. */ sizing?: boolean; count: number; highlighted?: boolean; lifted?: boolean; chosen?: boolean; /** In no area: it takes no part in the project's steps, so it shows none. */ loose?: boolean; /** Under the pointer a "− n +" takes the badge's place. */ steps?: boolean }) {
   const qty = Number(item.quantity);
   const step = stepOfItem(item);
   return (
     <>
       <div data-photo className={`relative rounded-[12px] bg-white overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none ${sizing ? "outline-2 outline-offset-2 outline-[#161616]" : ""} ${lifted ? "shadow-lift" : "shadow-card"} ${chosen ? "outline-[2.5px] outline-offset-2 outline-[var(--ink-primary)]" : highlighted ? "outline-2 outline-offset-2 outline-[var(--ink-secondary)]" : ""}`}
-        style={{ height: photoH(size) }}>
+        style={{ height: photoH(hOf(size)) }}>
         {item.imageUrl ? (
-          <Image src={item.imageUrl} alt="" fill sizes={`${2 * tileW(size)}px`} draggable={false} className="object-contain scale-[1.06] pointer-events-none" />
+          // At the smallest size the whole photo shows, with white around it where its shape differs; enlarged, it fills the card (founder, 30 Dec 2026: "as immersive as possible").
+          <Image src={item.imageUrl} alt="" fill sizes={`${2 * tileW(wOf(size))}px`} draggable={false} className={`pointer-events-none ${size === 1 ? "object-contain scale-[1.06]" : "object-cover"}`} />
         ) : (
           <span className="absolute inset-0 grid place-items-center p-4 text-center font-display italic text-[15px] leading-snug text-[#6B645A]">{item.title}</span>
         )}

@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/session";
 import { can, getPermissions } from "@/lib/access";
 import { loadBoard } from "@/lib/board-load";
 import type { Frame, Item, Placement } from "@/lib/board-geometry";
+import { asSize, isSize } from "@/lib/board-geometry";
 import { setAsideLink } from "@/lib/project-archive";
 import { logCard } from "@/lib/cards";
 import { removeStored } from "@/lib/storage";
@@ -413,7 +414,7 @@ export async function moveLoose(input: z.input<typeof LooseInput>): Promise<Boar
   });
 }
 
-const SizeInput = z.object({ projectId: ID, linkId: ID, size: z.number().int().min(1).max(3) });
+const SizeInput = z.object({ projectId: ID, linkId: ID, size: z.number().int().refine(isSize) });
 
 /** How large a product is drawn on the board (founder, 30 Dec 2026). Layout only, so the card's timeline isn't touched. */
 export async function resizeTile(input: z.input<typeof SizeInput>): Promise<BoardResult> {
@@ -422,7 +423,7 @@ export async function resizeTile(input: z.input<typeof SizeInput>): Promise<Boar
   const { projectId, linkId } = d.data;
   return onBoard(projectId, "canEdit", async (tx) => {
     await loadLink(tx, projectId, linkId);
-    await tx.update(schema.projectLinks).set({ boardSize: d.data.size }).where(and(eq(schema.projectLinks.id, linkId), eq(schema.projectLinks.projectId, projectId)));
+    await tx.update(schema.projectLinks).set({ boardSize: asSize(d.data.size) }).where(and(eq(schema.projectLinks.id, linkId), eq(schema.projectLinks.projectId, projectId)));
   });
 }
 

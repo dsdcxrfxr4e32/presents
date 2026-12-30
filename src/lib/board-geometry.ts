@@ -57,13 +57,25 @@ const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
- * The three sizes of a product on the board (founder, 30 Dec 2026, his pick of three, "Set sizes, others make room"):
- * 1, 2 or 3 places wide and as many rows tall. The photo grows; the name under it keeps its size, so names line up.
+ * The size of a product on the board (founder, 30 Dec 2026, his pick of three, "Set sizes, others make room", and later
+ * that day "Pull wide or tall, photo fills"): 1, 2 or 3 places wide and 1, 2 or 3 rows tall, each on its own, so a sofa
+ * can be wide and a rug tall. The photo grows; the name under it keeps its size, so names line up.
+ * One number holds both: 1 is the smallest, and any other is ten times the width plus the height (32 is three wide,
+ * two tall). The 2 and 3 saved before width and height came apart read as 22 and 33.
  */
-export type TileSize = 1 | 2 | 3;
+export type TileSize = number;
 export const MAX_SIZE = 3;
 export type SizeOf = (linkId: string) => TileSize;
-export const asSize = (n: number | null | undefined): TileSize => (n === 2 || n === 3 ? n : 1);
+const part = (n: number) => n === 1 || n === 2 || n === 3;
+/** Whether this number is a size at all, in either way of writing it. */
+export const isSize = (n: number) => part(n) || (part(Math.floor(n / 10)) && part(n % 10));
+export const sizeCode = (w: number, h: number): TileSize => (w === 1 && h === 1 ? 1 : w * 10 + h);
+/** Places across and rows down of a size. */
+export const wOf = (n: number) => (n < 10 ? n : Math.floor(n / 10));
+export const hOf = (n: number) => (n < 10 ? n : n % 10);
+export const asSize = (n: number | null | undefined): TileSize => (n != null && isSize(n) ? sizeCode(wOf(n), hOf(n)) : 1);
+/** The widest of these sizes, in places. */
+const widest = (sizes: number[]) => Math.max(1, ...sizes.map(wOf));
 const single: SizeOf = () => 1;
 export const sizesOf = (items: { linkId: string; size?: number | null }[]): SizeOf => {
   const m = new Map(items.filter((it) => (it.size ?? 1) !== 1).map((it) => [it.linkId, asSize(it.size)]));
@@ -73,16 +85,16 @@ export const tileW = (n: number) => n * (TILE_W + GAP) - GAP;
 export const tileH = (n: number) => n * (TILE_H + GAP) - GAP;
 /** The photo's height: all of the tile but the room for its name. */
 export const photoH = (n: number) => tileH(n) - (TILE_H - TILE_IMG_H);
-/** The size a corner pulled this far asks for: the direction pulled furthest decides. */
+/** The size a corner pulled this far asks for: sideways sets how wide, downwards how tall. */
 export function pulledSize(from: number, dx: number, dy: number): TileSize {
-  const a = dx / (TILE_W + GAP), b = dy / (TILE_H + GAP);
-  return asSize(clamp(Math.round(from + (Math.abs(a) > Math.abs(b) ? a : b)), 1, MAX_SIZE));
+  const w = clamp(Math.round(wOf(from) + dx / (TILE_W + GAP)), 1, MAX_SIZE), h = clamp(Math.round(hOf(from) + dy / (TILE_H + GAP)), 1, MAX_SIZE);
+  return sizeCode(w, h);
 }
 
 /** How many places fit side by side in a frame of this width, never fewer than its widest product takes. */
 export const columnsFor = (frameWidth: number, widest = 1) => Math.max(widest, Math.floor((frameWidth - 2 * PAD + GAP) / (TILE_W + GAP)));
 /** The narrowest frame that still holds products of these sizes. */
-export const widthFor = (sizes: number[]) => Math.max(MIN_W, 2 * PAD + tileW(Math.max(1, ...sizes)));
+export const widthFor = (sizes: number[]) => Math.max(MIN_W, 2 * PAD + tileW(widest(sizes)));
 
 /**
  * Lays products of these sizes out in line order: each takes the first free place from the top left that is large
@@ -90,19 +102,20 @@ export const widthFor = (sizes: number[]) => Math.max(MIN_W, 2 * PAD + tileW(Mat
  */
 export function pack(sizes: number[], cols: number): { at: { c: number; r: number }[]; rows: number } {
   const taken: boolean[][] = [];
-  const free = (c: number, r: number, n: number) => {
-    for (let y = r; y < r + n; y++) for (let x = c; x < c + n; x++) if (taken[y]?.[x]) return false;
+  const free = (c: number, r: number, w: number, h: number) => {
+    for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (taken[y]?.[x]) return false;
     return true;
   };
   let first = 0, rows = 0;
   const at = sizes.map((n) => {
+    const w = wOf(n), h = hOf(n);
     // Every place before `first` is taken, so a long area is not searched from the top each time.
     while (taken[Math.floor(first / cols)]?.[first % cols]) first++;
     let i = first;
-    while (i % cols + n > cols || !free(i % cols, Math.floor(i / cols), n)) i++;
+    while (i % cols + w > cols || !free(i % cols, Math.floor(i / cols), w, h)) i++;
     const c = i % cols, r = Math.floor(i / cols);
-    for (let y = r; y < r + n; y++) { taken[y] ??= []; for (let x = c; x < c + n; x++) taken[y][x] = true; }
-    rows = Math.max(rows, r + n);
+    for (let y = r; y < r + h; y++) { taken[y] ??= []; for (let x = c; x < c + w; x++) taken[y][x] = true; }
+    rows = Math.max(rows, r + h);
     return { c, r };
   });
   return { at, rows };
@@ -123,9 +136,9 @@ export function gridOrder(placements: Placement[]): Placement[] {
 export function resolvePositions(frameWidth: number, placements: Placement[], sizeOf: SizeOf = single): Map<string, Rect> {
   const line = gridOrder(placements);
   const sizes = line.map((p) => sizeOf(p.linkId));
-  const { at } = pack(sizes, columnsFor(frameWidth, Math.max(1, ...sizes)));
+  const { at } = pack(sizes, columnsFor(frameWidth, widest(sizes)));
   return new Map(line.map((p, i) => [p.id, {
-    x: PAD + at[i].c * (TILE_W + GAP), y: HEADER_H + at[i].r * (TILE_H + GAP), w: tileW(sizes[i]), h: tileH(sizes[i]),
+    x: PAD + at[i].c * (TILE_W + GAP), y: HEADER_H + at[i].r * (TILE_H + GAP), w: tileW(wOf(sizes[i])), h: tileH(hOf(sizes[i])),
   }]));
 }
 
@@ -134,8 +147,8 @@ export function resolvePositions(frameWidth: number, placements: Placement[], si
  * by their sizes in line order: the one that brings it nearest to where it was dropped. Below the last row it goes last.
  */
 export function dropIndex(frameWidth: number, spot: Point, others: number[], size = 1): number {
-  const cols = columnsFor(frameWidth, Math.max(size, ...others, 1));
-  const col = clamp((spot.x - PAD) / (TILE_W + GAP), 0, cols - size);
+  const cols = columnsFor(frameWidth, widest([size, ...others]));
+  const col = clamp((spot.x - PAD) / (TILE_W + GAP), 0, cols - wOf(size));
   const row = Math.max(0, (spot.y - HEADER_H) / (TILE_H + GAP));
   if (Math.round(row) >= pack([...others, size], cols).rows) return others.length;
   let best = others.length, least = Infinity;
@@ -184,7 +197,7 @@ export const FRAME_GAP = GRID;
 
 /** How tall a frame of this width is drawn when it holds products of these sizes, in line order. */
 export function heightFor(width: number, sizes: number[]): number {
-  const { rows } = pack(sizes, columnsFor(width, Math.max(1, ...sizes)));
+  const { rows } = pack(sizes, columnsFor(width, widest(sizes)));
   return Math.max(MIN_H, HEADER_H + rows * (TILE_H + GAP) - GAP + PAD);
 }
 
@@ -335,8 +348,9 @@ export function looseSpots(loose: { linkId: string; looseX?: number | null; loos
   const out = new Map<string, Rect>();
   const taken = [...frames];
   const put = (id: string, r: Rect) => { taken.push(r); out.set(id, r); };
-  const dims = (id: string) => ({ w: tileW(sizeOf(id)), h: tileH(sizeOf(id)) });
-  const placed = loose.filter((it) => it.looseX != null && it.looseY != null).sort((a, b) => sizeOf(b.linkId) - sizeOf(a.linkId));
+  const dims = (id: string) => ({ w: tileW(wOf(sizeOf(id))), h: tileH(hOf(sizeOf(id))) });
+  const room = (id: string) => wOf(sizeOf(id)) * hOf(sizeOf(id));
+  const placed = loose.filter((it) => it.looseX != null && it.looseY != null).sort((a, b) => room(b.linkId) - room(a.linkId));
   for (const it of placed) {
     const r = { x: it.looseX!, y: it.looseY!, ...dims(it.linkId) };
     put(it.linkId, { ...r, ...nearestFree(r, taken) });
@@ -347,7 +361,7 @@ export function looseSpots(loose: { linkId: string; looseX?: number | null; loos
   for (const it of loose) {
     if (out.has(it.linkId)) continue;
     const n = sizeOf(it.linkId);
-    const at = (i: number) => ({ x: left - (Math.floor(i / LOOSE_ROWS) + n - 1) * LOOSE_DX, y: top + (i % LOOSE_ROWS) * LOOSE_DY, ...dims(it.linkId) });
+    const at = (i: number) => ({ x: left - (Math.floor(i / LOOSE_ROWS) + wOf(n) - 1) * LOOSE_DX, y: top + (i % LOOSE_ROWS) * LOOSE_DY, ...dims(it.linkId) });
     let i = slot;
     while (!clear(at(i), taken)) i++;
     // The places before a small one are all taken; a large one may leave some free for those after it.
