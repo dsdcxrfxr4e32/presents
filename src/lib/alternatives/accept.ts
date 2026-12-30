@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { uuidv7 } from "uuidv7";
 import { schema, withTenantContext } from "@/db";
-import { GAP, PAD, TILE_H, TILE_W, resolvePositions, type Placement } from "../board-geometry";
+import { GAP, PAD, TILE_H, TILE_W, resolvePositions, sizesOf, type Placement, type Rect } from "../board-geometry";
 import { checksToColumns } from "../capture/fields";
 import { fetchImage } from "../capture/fetch";
 import { logCard } from "../cards";
@@ -42,8 +42,8 @@ export async function copyPhotos(firmId: string, cardId: string, draft: Candidat
   return { urls: [...new Set(urls)], failed: results.filter((r) => r.status === "rejected").length };
 }
 
-const overlaps = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-  a.x < b.x + TILE_W && b.x < a.x + TILE_W && a.y < b.y + TILE_H && b.y < a.y + TILE_H;
+const overlaps = (a: { x: number; y: number }, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + TILE_W && a.y < b.y + b.h && b.y < a.y + TILE_H;
 
 /**
  * Where the alternative goes inside one area's frame: right of the original if that is free and inside the
@@ -55,18 +55,18 @@ async function besideSpot(tx: Tx, zoneId: string, originalLinkId: string): Promi
   if (!frame) return null;
   const rows = await tx.select({
     id: schema.projectLinkZones.id, linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId,
-    x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY, status: schema.projectLinks.linkStatus,
+    x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY, status: schema.projectLinks.linkStatus, size: schema.projectLinks.boardSize,
   }).from(schema.projectLinkZones).innerJoin(schema.projectLinks, eq(schema.projectLinks.id, schema.projectLinkZones.projectLinkId))
     .where(eq(schema.projectLinkZones.zoneId, zoneId)).orderBy(asc(schema.projectLinkZones.id));
   // The same placements the board draws: only products still in play.
   const live: Placement[] = rows.filter((r) => (LIVE_LINK as readonly string[]).includes(r.status))
     .map(({ id, linkId, zoneId: z, x, y }) => ({ id, linkId, zoneId: z, x, y }));
-  const pos = resolvePositions(frame.w, live);
+  const pos = resolvePositions(frame.w, live, sizesOf(rows));
   const mine = rows.find((r) => r.linkId === originalLinkId);
   const at = mine ? pos.get(mine.id) ?? (mine.x != null && mine.y != null ? { x: mine.x, y: mine.y } : null) : null;
   if (!at) return null;
   const taken = [...pos.values()];
-  const free = (p: { x: number; y: number }) => p.x >= 8 && !taken.some((t) => overlaps(t, p));
+  const free = (p: { x: number; y: number }) => p.x >= 8 && !taken.some((t) => overlaps(p, t));
   const step = { x: TILE_W + GAP, y: TILE_H + GAP };
   const spots = [
     ...(at.x + step.x + TILE_W + PAD <= frame.w ? [{ x: at.x + step.x, y: at.y }] : []),

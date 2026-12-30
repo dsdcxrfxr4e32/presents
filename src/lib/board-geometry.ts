@@ -6,7 +6,9 @@ export type Item = {
   linkId: string; cardId: string; title: string; brand: string | null; imageUrl: string | null;
   quantity: string; currency: string; clientPrice: string | null; publicPrice: string | null;
   supplierName: string | null; groupName: string | null;
-  /** Where it sits on the canvas while it is in no area; null until someone has put it somewhere. */
+  /** How large it is drawn on the board: 1, 2 or 3 places wide. */
+  size?: number | null;
+  /** Where it was put on the canvas while it is in no area; null until someone has put it somewhere. */
   looseX?: number | null; looseY?: number | null;
   /** The page the product came from, for the studio's own eyes only. */
   sourceUrl?: string | null;
@@ -54,8 +56,57 @@ export type Rect = { x: number; y: number; w: number; h: number };
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** How many products fit side by side in a frame of this width. */
-export const columnsFor = (frameWidth: number) => Math.max(1, Math.floor((frameWidth - 2 * PAD + GAP) / (TILE_W + GAP)));
+/**
+ * The three sizes of a product on the board (founder, 30 Dec 2026, his pick of three, "Set sizes, others make room"):
+ * 1, 2 or 3 places wide and as many rows tall. The photo grows; the name under it keeps its size, so names line up.
+ */
+export type TileSize = 1 | 2 | 3;
+export const MAX_SIZE = 3;
+export type SizeOf = (linkId: string) => TileSize;
+export const asSize = (n: number | null | undefined): TileSize => (n === 2 || n === 3 ? n : 1);
+const single: SizeOf = () => 1;
+export const sizesOf = (items: { linkId: string; size?: number | null }[]): SizeOf => {
+  const m = new Map(items.filter((it) => (it.size ?? 1) !== 1).map((it) => [it.linkId, asSize(it.size)]));
+  return m.size ? (id) => m.get(id) ?? 1 : single;
+};
+export const tileW = (n: number) => n * (TILE_W + GAP) - GAP;
+export const tileH = (n: number) => n * (TILE_H + GAP) - GAP;
+/** The photo's height: all of the tile but the room for its name. */
+export const photoH = (n: number) => tileH(n) - (TILE_H - TILE_IMG_H);
+/** The size a corner pulled this far asks for: the direction pulled furthest decides. */
+export function pulledSize(from: number, dx: number, dy: number): TileSize {
+  const a = dx / (TILE_W + GAP), b = dy / (TILE_H + GAP);
+  return asSize(clamp(Math.round(from + (Math.abs(a) > Math.abs(b) ? a : b)), 1, MAX_SIZE));
+}
+
+/** How many places fit side by side in a frame of this width, never fewer than its widest product takes. */
+export const columnsFor = (frameWidth: number, widest = 1) => Math.max(widest, Math.floor((frameWidth - 2 * PAD + GAP) / (TILE_W + GAP)));
+/** The narrowest frame that still holds products of these sizes. */
+export const widthFor = (sizes: number[]) => Math.max(MIN_W, 2 * PAD + tileW(Math.max(1, ...sizes)));
+
+/**
+ * Lays products of these sizes out in line order: each takes the first free place from the top left that is large
+ * enough, so the others make room for a large one and fill the places beside it. Gives each one's column and row.
+ */
+export function pack(sizes: number[], cols: number): { at: { c: number; r: number }[]; rows: number } {
+  const taken: boolean[][] = [];
+  const free = (c: number, r: number, n: number) => {
+    for (let y = r; y < r + n; y++) for (let x = c; x < c + n; x++) if (taken[y]?.[x]) return false;
+    return true;
+  };
+  let first = 0, rows = 0;
+  const at = sizes.map((n) => {
+    // Every place before `first` is taken, so a long area is not searched from the top each time.
+    while (taken[Math.floor(first / cols)]?.[first % cols]) first++;
+    let i = first;
+    while (i % cols + n > cols || !free(i % cols, Math.floor(i / cols), n)) i++;
+    const c = i % cols, r = Math.floor(i / cols);
+    for (let y = r; y < r + n; y++) { taken[y] ??= []; for (let x = c; x < c + n; x++) taken[y][x] = true; }
+    rows = Math.max(rows, r + n);
+    return { c, r };
+  });
+  return { at, rows };
+}
 
 /**
  * The order of an area's products. The stored x and y of a product are only its place in line (founder, 23 Dec 2026:
@@ -68,34 +119,48 @@ export function gridOrder(placements: Placement[]): Placement[] {
     .sort((a, b) => (a.r - b.r) || ((a.p.x ?? 0) - (b.p.x ?? 0)) || (a.i - b.i)).map((e) => e.p);
 }
 
-/** Where each product sits in a frame: always a tidy grid, as many across as the frame's width allows. */
-export function resolvePositions(frameWidth: number, placements: Placement[]): Map<string, Point> {
-  const out = new Map<string, Point>();
-  const cols = columnsFor(frameWidth);
-  gridOrder(placements).forEach((p, i) => out.set(p.id, { x: PAD + (i % cols) * (TILE_W + GAP), y: HEADER_H + Math.floor(i / cols) * (TILE_H + GAP) }));
-  return out;
+/** Where each product sits in a frame and how large it is drawn: always a tidy grid, as many places across as the frame's width allows. */
+export function resolvePositions(frameWidth: number, placements: Placement[], sizeOf: SizeOf = single): Map<string, Rect> {
+  const line = gridOrder(placements);
+  const sizes = line.map((p) => sizeOf(p.linkId));
+  const { at } = pack(sizes, columnsFor(frameWidth, Math.max(1, ...sizes)));
+  return new Map(line.map((p, i) => [p.id, {
+    x: PAD + at[i].c * (TILE_W + GAP), y: HEADER_H + at[i].r * (TILE_H + GAP), w: tileW(sizes[i]), h: tileH(sizes[i]),
+  }]));
 }
 
-/** The place in line a product dropped at `spot` (its corner, inside the frame) takes among `others` products. */
-export function dropIndex(frameWidth: number, spot: Point, others: number): number {
-  const cols = columnsFor(frameWidth);
-  const col = clamp(Math.round((spot.x - PAD) / (TILE_W + GAP)), 0, cols - 1);
-  const row = Math.max(0, Math.round((spot.y - HEADER_H) / (TILE_H + GAP)));
-  return Math.min(others, row * cols + col);
+/**
+ * The place in line a product of `size` dropped at `spot` (its corner, inside the frame) takes among the others, given
+ * by their sizes in line order: the one that brings it nearest to where it was dropped. Below the last row it goes last.
+ */
+export function dropIndex(frameWidth: number, spot: Point, others: number[], size = 1): number {
+  const cols = columnsFor(frameWidth, Math.max(size, ...others, 1));
+  const col = clamp((spot.x - PAD) / (TILE_W + GAP), 0, cols - size);
+  const row = Math.max(0, (spot.y - HEADER_H) / (TILE_H + GAP));
+  if (Math.round(row) >= pack([...others, size], cols).rows) return others.length;
+  let best = others.length, least = Infinity;
+  for (let i = 0; i <= others.length; i++) {
+    // Only the products before it decide where it lands.
+    const at = pack([...others.slice(0, i), size], cols).at[i];
+    // The row she aimed at counts first: right of the last product of a row still means that row.
+    const d = Math.hypot(at.c - col, (at.r - row) * cols);
+    if (d < least - 1e-9) { least = d; best = i; }
+  }
+  return best;
 }
 
 /** The smallest frame that still shows every product inside it. */
-export function contentSize(positions: Iterable<Point>): { w: number; h: number } {
+export function contentSize(positions: Iterable<Rect>): { w: number; h: number } {
   let w = MIN_W, h = MIN_H;
   for (const p of positions) {
-    w = Math.max(w, p.x + TILE_W + PAD);
-    h = Math.max(h, p.y + TILE_H + PAD);
+    w = Math.max(w, p.x + p.w + PAD);
+    h = Math.max(h, p.y + p.h + PAD);
   }
   return { w, h };
 }
 
 /** A frame grows to fit what's in it, so a product is never cut off by a frame drawn too small. */
-export function displaySize(frame: Frame, positions: Iterable<Point>): { w: number; h: number } {
+export function displaySize(frame: Frame, positions: Iterable<Rect>): { w: number; h: number } {
   const c = contentSize(positions);
   return { w: snapUp(Math.max(frame.w, c.w)), h: snapUp(Math.max(frame.h, c.h)) };
 }
@@ -106,8 +171,8 @@ export function clampInside(p: Point): Point {
 }
 
 /** Where a frame is drawn: its stored corner, grown to fit the products placed in it. */
-export function drawnRect(frame: Frame, placements: Placement[]): Rect {
-  const pos = resolvePositions(frame.w, placements.filter((p) => p.zoneId === frame.id));
+export function drawnRect(frame: Frame, placements: Placement[], sizeOf: SizeOf = single): Rect {
+  const pos = resolvePositions(frame.w, placements.filter((p) => p.zoneId === frame.id), sizeOf);
   return { x: frame.x, y: frame.y, ...displaySize(frame, pos.values()) };
 }
 
@@ -117,17 +182,17 @@ export const gridSlot = (i: number): Point => ({ x: (i % 3) * 528, y: Math.floor
 /** The smallest gap between two areas: one dot of the grid (founder, 23 Dec 2026: two was too far apart). */
 export const FRAME_GAP = GRID;
 
-/** How tall a frame of this width is drawn when it holds `n` products in its tidy grid. */
-export function heightFor(width: number, n: number): number {
-  const cols = columnsFor(width);
-  return Math.max(MIN_H, HEADER_H + Math.ceil(n / cols) * (TILE_H + GAP) - GAP + PAD);
+/** How tall a frame of this width is drawn when it holds products of these sizes, in line order. */
+export function heightFor(width: number, sizes: number[]): number {
+  const { rows } = pack(sizes, columnsFor(width, Math.max(1, ...sizes)));
+  return Math.max(MIN_H, HEADER_H + rows * (TILE_H + GAP) - GAP + PAD);
 }
 
 /** A frame for an area that arrives with `n` products at once: wide enough that it reads as a block, not a ribbon. */
 export function sizeFor(n: number): { w: number; h: number } {
   const cols = clamp(Math.ceil(Math.sqrt(n * 1.2)), 2, 8);
   const w = Math.max(NEW_W, 2 * PAD + cols * TILE_W + (cols - 1) * GAP);
-  return { w, h: Math.max(NEW_H, heightFor(w, n)) };
+  return { w, h: Math.max(NEW_H, heightFor(w, new Array<number>(n).fill(1))) };
 }
 
 /**
@@ -237,16 +302,57 @@ export const LOOSE_DX = 8 * GRID;
 export const LOOSE_DY = 10 * GRID;
 const LOOSE_ROWS = 6;
 
+/** Whether `r` keeps the usual gap to everything in `taken`. */
+const clear = (r: Rect, taken: Rect[]) => !taken.some((o) => r.x < o.x + o.w + FRAME_GAP && o.x < r.x + r.w + FRAME_GAP && r.y < o.y + o.h + FRAME_GAP && o.y < r.y + r.h + FRAME_GAP);
+
 /**
- * Where each product that is in no area sits on the canvas: where it was last put, or, until someone has moved it,
- * in columns left of the areas, in the order they arrived.
+ * The spot on the dotted grid nearest to `want` that touches nothing in `taken`. The candidates are the lines beside,
+ * above and below each thing in the way: the nearest free spot always lies on one of them.
  */
-export function looseSpots(loose: { linkId: string; looseX?: number | null; looseY?: number | null }[], frames: Rect[]): Map<string, Point> {
-  const out = new Map<string, Point>();
-  // They gather at the top left (founder, 24 Dec 2026): left of the leftmost area, three dots away, from the top of the
-  // highest area downwards; a full column starts another one further left. With no area yet they start at the origin.
+export function nearestFree(want: Rect, taken: Rect[]): Point {
+  const x = snap(want.x), y = snap(want.y);
+  if (clear({ ...want, x, y }, taken)) return { x, y };
+  const down = (v: number) => Math.floor(v / GRID) * GRID;
+  const xs = new Set([x]), ys = new Set([y]);
+  for (const o of taken) {
+    xs.add(snapUp(o.x + o.w + FRAME_GAP)); xs.add(down(o.x - want.w - FRAME_GAP));
+    ys.add(snapUp(o.y + o.h + FRAME_GAP)); ys.add(down(o.y - want.h - FRAME_GAP));
+  }
+  const spots = [...xs].flatMap((sx) => [...ys].map((sy) => ({ x: sx, y: sy, d: Math.hypot(sx - want.x, sy - want.y) }))).sort((a, b) => a.d - b.d);
+  // Right of everything is always free, so there is always an answer.
+  const s = spots.find((p) => clear({ ...want, x: p.x, y: p.y }, taken)) ?? { x, y };
+  return { x: s.x, y: s.y };
+}
+
+/**
+ * Where each product that is in no area sits on the canvas, and how large (founder, 30 Dec 2026: outside the areas
+ * "to be able to do the same", move and resize on the grid). One that was put somewhere stays there; the larger ones
+ * keep their place and the smaller ones make room. The rest gather at the top left (founder, 24 Dec 2026): left of the
+ * leftmost area, three dots away, from the top of the highest area downwards, a full column starting another one
+ * further left. Nothing lies on an area or on another product.
+ */
+export function looseSpots(loose: { linkId: string; looseX?: number | null; looseY?: number | null; size?: number | null }[], frames: Rect[], sizeOf: SizeOf = sizesOf(loose)): Map<string, Rect> {
+  const out = new Map<string, Rect>();
+  const taken = [...frames];
+  const put = (id: string, r: Rect) => { taken.push(r); out.set(id, r); };
+  const dims = (id: string) => ({ w: tileW(sizeOf(id)), h: tileH(sizeOf(id)) });
+  const placed = loose.filter((it) => it.looseX != null && it.looseY != null).sort((a, b) => sizeOf(b.linkId) - sizeOf(a.linkId));
+  for (const it of placed) {
+    const r = { x: it.looseX!, y: it.looseY!, ...dims(it.linkId) };
+    put(it.linkId, { ...r, ...nearestFree(r, taken) });
+  }
   const left = frames.length ? Math.min(...frames.map((f) => f.x)) - 3 * GRID - TILE_W : 0;
   const top = frames.length ? Math.min(...frames.map((f) => f.y)) : 0;
-  loose.forEach((it, i) => out.set(it.linkId, { x: left - Math.floor(i / LOOSE_ROWS) * LOOSE_DX, y: top + (i % LOOSE_ROWS) * LOOSE_DY }));
+  let slot = 0;
+  for (const it of loose) {
+    if (out.has(it.linkId)) continue;
+    const n = sizeOf(it.linkId);
+    const at = (i: number) => ({ x: left - (Math.floor(i / LOOSE_ROWS) + n - 1) * LOOSE_DX, y: top + (i % LOOSE_ROWS) * LOOSE_DY, ...dims(it.linkId) });
+    let i = slot;
+    while (!clear(at(i), taken)) i++;
+    // The places before a small one are all taken; a large one may leave some free for those after it.
+    if (n === 1) slot = i + 1;
+    put(it.linkId, at(i));
+  }
   return out;
 }

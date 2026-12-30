@@ -154,7 +154,8 @@ const TIPS: { how: string; what: string }[] = [
   { how: "Scroll or pinch", what: "zoom in and out" },
   { how: "Drag the background", what: "move around" },
   { how: "Click an empty spot", what: "add a product or an area" },
-  { how: "Drop or paste", what: "pictures and web links, anywhere" },
+  { how: "Drop or paste", what: "pictures, anywhere" },
+  { how: "Pull a photo\u2019s corner", what: "make it larger or smaller" },
   { how: "Drag an area by its title", what: "move it" },
   { how: "Hold \u2325 or Alt as you drop", what: "put a product in a second area" },
 ];

@@ -55,7 +55,7 @@ export function AddSpot({ at, areaName, product, area, mac, onTake, onArea, onPi
             </span>
             <span className="min-w-0">
               <span className="block text-[14px] font-medium text-ink">New product</span>
-              <span className="block text-[12px] text-ink-secondary truncate">{areaName ? <>Into {areaName}</> : <>Paste its link, or press {mac ? "⌘V" : "Ctrl+V"} now</>}</span>
+              <span className="block text-[12px] text-ink-secondary truncate">{areaName ? <>Into {areaName}</> : <>A photo or a web address</>}</span>
             </span>
           </button>
           <button type="button" role="menuitem" className={row} data-add="area" onClick={() => setStep("area")}>
@@ -64,7 +64,7 @@ export function AddSpot({ at, areaName, product, area, mac, onTake, onArea, onPi
             </span>
             <span className="min-w-0">
               <span className="block text-[14px] font-medium text-ink">New area</span>
-              <span className="block text-[12px] text-ink-secondary truncate">A room, a terrace, the curtains</span>
+              <span className="block text-[12px] text-ink-secondary truncate">A room or a terrace</span>
             </span>
           </button>
         </div>
