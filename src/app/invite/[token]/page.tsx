@@ -36,7 +36,7 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
       <section className="w-full max-w-[400px]" data-invite={state}>
         <h2 className="font-display text-ink text-[34px] leading-tight">{say[0]}</h2>
         <p className="mt-1.5 mb-[30px] text-[15px] text-ink-secondary">{say[1]}</p>
-        {state === "open" && <StartStudioForm root={ROOT_DOMAIN} invite={token} />}
+        {state === "open" && <StartStudioForm root={ROOT_DOMAIN} invite={token} email={invite!.email ?? undefined} />}
         {state === "started" && (
           <>
             <Notice error={error ? ERRORS[error] : undefined} />

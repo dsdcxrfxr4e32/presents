@@ -121,8 +121,11 @@ export const users = pgTable("users", {
 export const studioInvites = pgTable("studio_invites", {
   id: id(),
   token: text("token").notNull(),
-  /** The founder's own note of who it is for. Never shown to the person invited. */
+  /** Who it is for, as the founder's list says it: the email, or his own note on the first links. */
   label: text("label").notNull(),
+  /** Where the invitation was emailed; empty for the first links, which were sent by hand. */
+  email: citext("email"),
+  emailedAt: ts("emailed_at"),
   firmId: uuid("firm_id").references(() => firms.id, { onDelete: "cascade" }),
   usedAt: ts("used_at"),
   cancelledAt: ts("cancelled_at"),

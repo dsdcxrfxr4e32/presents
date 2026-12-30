@@ -46,14 +46,32 @@ export async function claimInvite(tx: Tx, token: string, firmId: string) {
   return done.length === 1;
 }
 
-/* The three below are the founder's: the Platform page and its actions check isFounder before calling them. */
+/* All below are the founder's: the Platform page and its actions check isFounder before calling them. */
 
 export const listInvites = () => systemDb().select().from(schema.studioInvites)
   .where(isNull(schema.studioInvites.cancelledAt)).orderBy(desc(schema.studioInvites.createdAt));
 
-export async function makeInvite(label: string) {
-  await systemDb().insert(schema.studioInvites).values({ label, token: randomToken(16) });
+/** Invites this address, or returns the invitation it already has. "taken" when it belongs to a studio. */
+export async function makeInvite(email: string) {
+  const db = systemDb();
+  if ((await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email)).limit(1)).length) return "taken" as const;
+  const [waiting] = await db.select().from(schema.studioInvites).where(and(
+    eq(schema.studioInvites.email, email), isNull(schema.studioInvites.usedAt), isNull(schema.studioInvites.cancelledAt),
+  )).limit(1);
+  if (waiting) return waiting;
+  const [made] = await db.insert(schema.studioInvites).values({ label: email, email, token: randomToken(16) }).returning();
+  return made;
 }
+
+/** An invitation nobody has used yet, to send again. */
+export async function waitingInvite(id: string) {
+  const [i] = await systemDb().select().from(schema.studioInvites).where(and(
+    eq(schema.studioInvites.id, id), isNull(schema.studioInvites.usedAt), isNull(schema.studioInvites.cancelledAt),
+  )).limit(1);
+  return i ?? null;
+}
+
+export const noteEmailed = (id: string) => systemDb().update(schema.studioInvites).set({ emailedAt: new Date() }).where(eq(schema.studioInvites.id, id));
 
 /** Only a link nobody has used can be taken back. */
 export async function takeBackInvite(id: string) {
