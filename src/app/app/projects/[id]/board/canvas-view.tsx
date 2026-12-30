@@ -606,14 +606,19 @@ const FrameView = memo(function FrameView({
 const TILE_EASE = "transition-[left,top,width] duration-200 ease-out motion-reduce:transition-none";
 
 /**
- * The corner that makes a photo larger or smaller (founder, 30 Dec 2026): a round knob at the photo's lower right that
- * shows under the pointer. Pulled, the photo takes one of three sizes and the others make room at once.
+ * The corner that makes a photo larger or smaller (founder, 30 Dec 2026): a dark curve that hugs the photo's own rounded
+ * lower right corner from outside and shows under the pointer (his pick of three, over the round knob: "i dont like it").
+ * Pulled, the photo takes one of three sizes and the others make room at once. The place to grab is larger than the line.
  */
 function SizeCorner({ linkId, title, size, on }: { linkId: string; title: string; size: TileSize; on: boolean }) {
   return (
     <div data-size-corner={linkId} title={on ? undefined : "Pull to resize"} aria-label={`Resize ${title}`}
-      className={`absolute grid h-6 w-6 place-items-center cursor-nwse-resize ${on ? "" : "opacity-0 group-hover:opacity-100"}`} style={{ right: -14, top: photoH(size) - 10 }}>
-      <span className="h-3 w-3 rounded-full border-2 border-[#161616] bg-white" />
+      className={`absolute h-[34px] w-[34px] cursor-nwse-resize ${on ? "" : "opacity-0 group-hover:opacity-100"}`}
+      style={{ right: -9, top: photoH(size) - 25, clipPath: "polygon(100% 0, 100% 100%, 0 100%, 0 62%, 62% 62%, 62% 0)" }}>
+      {/* While it is pulled the photo wears its outline, and the curve would only double it. */}
+      <svg viewBox="0 0 34 34" className={`block h-full w-full ${on ? "invisible" : ""}`} fill="none" stroke="#161616" strokeWidth="3" strokeLinecap="round" aria-hidden>
+        <path d="M30 4V13A17 17 0 0 1 13 30H4" />
+      </svg>
     </div>
   );
 }
