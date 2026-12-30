@@ -22,6 +22,7 @@ import { AddToProject } from "./add-to-project";
 import { findAlternatives } from "@/app/app/projects/[id]/alternatives/actions";
 import { FIND_ALTERNATIVES } from "@/lib/features";
 import { FactLine } from "./fact-line";
+import { NameLine } from "./name-line";
 import { PriceTrail } from "./price-trail";
 import { priceHistory } from "@/lib/price-history";
 import type { EditField } from "../field-actions";
@@ -186,7 +187,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
 
         <section className="min-w-0">
           <p className="eyebrow">{data.group ?? "Product"}</p>
-          <h1 className="page-title font-name mt-2">{card.title}</h1>
+          {perms.capture.canEdit && !archived ? <NameLine cardId={card.id} name={card.title} from={cameFrom?.projectId ?? null} /> : <h1 className="page-title font-name mt-2">{card.title}</h1>}
           <p className="mt-1.5 text-[15px] text-ink-secondary">{card.brand ? <>by {card.brand}</> : <span className="text-ink-muted">Brand not set</span>}</p>
           {card.isAiAlternative && (FIND_ALTERNATIVES || data.alternativeOf) && (
             <p className="mt-2 text-[13px] text-ink-secondary" data-alternative-of>

@@ -361,6 +361,39 @@ async function looseLink(tx: Tx, projectId: string, linkId: string) {
   return link;
 }
 
+const OffInput = z.object({ projectId: z.string().uuid(), linkIds: z.array(z.string().uuid()).min(1).max(500) });
+
+/**
+ * "Take off this project" for ticked products (founder, 30 Dec 2026: "How can I remove a selected thing completely
+ * from the project?"): each leaves its areas and the project in one step; its card stays in the library. One that is
+ * ready to order or ordered stays. A line that was shown, quoted or listed is kept in the project's archive, as with the x.
+ */
+export async function takeOffMany(input: z.input<typeof OffInput>): Promise<{ ok: true; off: string[]; kept: number } | { ok: false; error: string }> {
+  const d = OffInput.safeParse(input);
+  if (!d.success) return { ok: false, error: MSG.invalid };
+  const { projectId, linkIds } = d.data;
+  const s0 = await requireSession();
+  if (!(await can(s0, "capture", "canDelete"))) return { ok: false, error: "You don't have permission to remove products. Ask your studio admin." };
+  const off: string[] = [];
+  let kept = 0;
+  const r = await onBoard(projectId, "canEdit", async (tx, s) => {
+    for (const linkId of [...new Set(linkIds)]) {
+      const link = await loadLink(tx, projectId, linkId);
+      if (link.status !== "dump" && link.status !== "active") { kept += 1; continue; }
+      await tx.delete(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectLinkId, linkId));
+      const ties = await looseTies(tx, link);
+      if (ties.lineTies > 0) await setAsideLink(tx, s, projectId, linkId);
+      else {
+        await tx.delete(schema.projectLinks).where(eq(schema.projectLinks.id, linkId));
+        await logCard(tx, s, link.cardId, "updated", projectId, { removedFromProject: true });
+      }
+      off.push(linkId);
+    }
+    await touch(tx, projectId);
+  });
+  return r.ok ? { ok: true, off, kept } : r;
+}
+
 /** For a product standing outside the areas: may it be deleted for good, or is it used elsewhere in the studio (founder, 24 Dec 2026). */
 export async function looseFate(input: z.input<typeof FateInput>): Promise<{ ok: true; usedElsewhere: boolean } | { ok: false; error: string }> {
   const d = FateInput.safeParse(input);

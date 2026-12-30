@@ -12,7 +12,7 @@ import { isHttpUrl } from "@/lib/capture/draft";
 import { logCard } from "@/lib/cards";
 
 const TEXT = { skuCode: 80, dimensionsText: 300, materialsText: 500, finishSpecText: 300 } as const;
-const FIELDS = ["publicPrice", "tradePrice", "clientPrice", "skuCode", "dimensionsText", "materialsText", "finishSpecText", "supplierId", "sourceUrl"] as const;
+const FIELDS = ["title", "publicPrice", "tradePrice", "clientPrice", "skuCode", "dimensionsText", "materialsText", "finishSpecText", "supplierId", "sourceUrl"] as const;
 export type EditField = (typeof FIELDS)[number];
 
 /**
@@ -32,7 +32,11 @@ export async function setField(cardId: string, field: EditField, raw: string, fr
     const [card] = await tx.select().from(schema.productCards).where(eq(schema.productCards.id, cardId)).limit(1);
     if (!card) return { error: "This product no longer exists." };
     const set: Partial<typeof schema.productCards.$inferInsert> = {};
-    if (field === "publicPrice" || field === "tradePrice" || field === "clientPrice") {
+    if (field === "title") {
+      if (!value) return { error: "Give the product a name." };
+      if (value.length > 200) return { error: "Keep it under 200 letters." };
+      set.title = value;
+    } else if (field === "publicPrice" || field === "tradePrice" || field === "clientPrice") {
       let money: string | null;
       try { money = parseMoney(value); } catch { return { error: "That isn't a number. Use digits, for example 1.250,00." }; }
       if (field === "clientPrice") {
@@ -78,6 +82,8 @@ export async function setField(cardId: string, field: EditField, raw: string, fr
         pricingFormulaType: next.pricingFormulaType, pricingFormulaValue: next.pricingFormulaValue, isCustomPrice: next.isCustomPrice,
         updatedAt: new Date(),
       }).where(and(eq(L.productCardId, cardId), eq(L.projectId, projectId), inArray(L.linkStatus, ["dump", "active"])));
+      // The name follows on every line of that project, approved ones too (founder, 24 Dec 2026), as in the whole form.
+      if (changed.includes("title")) await tx.update(L).set({ snapshotTitle: next.title, updatedAt: new Date() }).where(and(eq(L.productCardId, cardId), eq(L.projectId, projectId)));
     }
     return { ok: true as const };
   });
