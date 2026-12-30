@@ -934,13 +934,27 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const router = useRouter();
   const [showOne, setShowOne] = useState<string | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
+  // Zen mode (founder, 30 Dec 2026): one area alone on the whole screen; the bars, the other areas and the loose products are hidden.
+  const [zen, setZen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!zen) return;
+    const key = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (e.key !== "Escape" || (t instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) || document.querySelector("[data-area-menu], dialog[open], [data-add-spot]")) return;
+      // With products chosen, the first Escape lets them go and the next one leaves.
+      if (selected.size === 0) setZen(null);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [zen, selected]);
+  const inZen = zen != null && shown === "canvas";
 
   return (
-    <div className="-m-4 md:-m-8 h-[calc(100dvh/var(--ui,1)-var(--bar))] flex flex-col bg-canvas" data-board data-dragging-over={over || undefined}
+    <div className={`${inZen ? "fixed inset-0 z-40" : "-m-4 md:-m-8 h-[calc(100dvh/var(--ui,1)-var(--bar))]"} flex flex-col bg-canvas`} data-board data-zen-on={inZen || undefined} data-dragging-over={over || undefined}
       onDragOver={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(e) => { if (can.addProduct && carriesSomething(e.dataTransfer)) { e.preventDefault(); onExternalDrop(e.dataTransfer, (e.target as HTMLElement).closest?.("[data-zone]")?.getAttribute("data-zone") ?? null); } }}>
-      <header className="min-h-14 md:h-[76px] shrink-0 border-b border-hairline bg-surface/80 backdrop-blur px-3 md:px-4 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2">
+      <header hidden={inZen} className="min-h-14 md:h-[76px] shrink-0 border-b border-hairline bg-surface/80 backdrop-blur px-3 md:px-4 py-2 md:py-0 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2">
         <div className="basis-full md:basis-0 flex-1 min-w-0 flex items-center gap-2.5">
           <Link href={`/app/projects/${project.id}`} aria-label="Back to the project"
             className="h-10 w-10 shrink-0 grid place-items-center rounded-[8px] text-[22px] leading-none text-ink-secondary hover:bg-hover hover:text-ink"><IconBack /></Link>
@@ -1026,6 +1040,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
             onAddArea={() => setNaming(true)} onExternalDrop={onExternalDrop} onSetAside={onSetAside} onQty={can.editRow ? onQty : null} onDeleteArea={onDeleteArea} onDuplicateArea={onDuplicateArea}
             onBackgroundClick={can.addProduct || can.createArea ? onBackgroundClick : null} onPickPictures={onPickPictures} onPickSheet={onPickSheet}
             selected={selected} onToggle={choosing ? onToggle : null} onChooseMany={choosing ? onChooseMany : null}
+            zen={inZen ? zen : null} onZen={setZen}
           />
         )}
         {spot && shown === "canvas" && (

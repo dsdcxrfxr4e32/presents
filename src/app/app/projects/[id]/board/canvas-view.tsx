@@ -1,6 +1,6 @@
 "use client";
 import { boxOf, px } from "@/lib/ui-scale";
-import { IconClose, IconOut } from "@/components/icons";
+import { IconClose, IconOut, IconZen } from "@/components/icons";
 import { productHref } from "@/lib/links";
 import Image from "next/image";
 import Link from "next/link";
@@ -17,7 +17,7 @@ import {
 } from "react";
 import type { Can } from "./board";
 import {
-  HEADER_H, ZOOM_MAX, ZOOM_MIN, MIN_H, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, spotsAfter, fitCamera, gridOrder, heightFor, looseSpots, resolvePositions, toWorld, zoomAt,
+  HEADER_H, ZOOM_MAX, ZOOM_MIN, MIN_H, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, spotsAfter, fitCamera, zenCamera, gridOrder, heightFor, looseSpots, resolvePositions, toWorld, zoomAt,
   nearestFree, settle, pulledSize, photoBox, sizesOf, PLAIN_SHAPE, tileH, tileW, widthFor, wOf, hOf,
   type Cell, type Camera, type Frame, type Item, type Placement, type Point, type SizeOf, type TileSize,
 } from "@/lib/board-geometry";
@@ -60,8 +60,10 @@ function useReducedMotion() {
 
 export function CanvasView({
   projectId, zones, setZones, items, placements, can, cam, setCam, viewport, fitSignal,
-  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onMoveLoose, onSize, onAddArea, onExternalDrop, onSetAside, onLooseFate, onRemoveLoose, onQty, onDeleteArea, onDuplicateArea, selected, onToggle, onChooseMany, onBackgroundClick, onPickPictures, onPickSheet,
+  onFrameChanged, onRename, onArrange, onPlace, onTakeOut, onMoveLoose, onSize, onAddArea, onExternalDrop, onSetAside, onLooseFate, onRemoveLoose, onQty, onDeleteArea, onDuplicateArea, selected, onToggle, onChooseMany, onBackgroundClick, onPickPictures, onPickSheet, zen, onZen,
 }: {
+  /** Zen mode: the one area that fills the screen while everything else is hidden. */
+  zen: string | null; onZen: (zoneId: string | null) => void;
   projectId: string;
   zones: Frame[]; setZones: Dispatch<SetStateAction<Frame[]>>;
   items: Item[]; placements: Placement[];
@@ -168,11 +170,27 @@ export function CanvasView({
     setCam(fitCamera(everything(), el.clientWidth, el.clientHeight));
   }, [fitSignal, everything, setCam, viewport]);
 
+  // Zen mode: the area fills the screen; leaving it brings the view back to where it was.
+  const beforeZen = useRef<Camera | null>(null);
+  const zenWas = useRef<string | null>(null);
+  const zenBox = zen ? shown.find((x) => x.id === zen) : undefined;
+  const zenRect = zenBox ? frameRect(zenBox) : null;
+  const zenKey = zenRect ? `${zen}:${zenRect.x}:${zenRect.y}:${zenRect.w}:${zenRect.h}` : null;
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (zenKey === zenWas.current || !el || sizing) return;
+    // It is fitted again when the area grows with a product that was made larger.
+    if (zenRect) { if (!zenWas.current) beforeZen.current = cam; setCam(zenCamera(zenRect, el.clientWidth, el.clientHeight, 44)); }
+    else if (beforeZen.current) setCam(beforeZen.current);
+    zenWas.current = zenKey;
+  }, [zenKey, zenRect, cam, setCam, viewport, sizing]);
+  useEffect(() => { if (zen && !zones.some((z) => z.id === zen)) onZen(null); }, [zen, zones, onZen]);
+
   useEffect(() => {
-    if (!cam) return;
+    if (!cam || zen) return;
     const t = window.setTimeout(() => { try { window.localStorage.setItem(camKey(projectId), JSON.stringify(cam)); } catch { /* private mode */ } }, 400);
     return () => window.clearTimeout(t);
-  }, [cam, projectId]);
+  }, [cam, projectId, zen]);
 
   /* ---------- wheel, pinch and keys ---------- */
 
@@ -253,6 +271,7 @@ export function CanvasView({
     if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
     const w = toWorld(cam, clientX - r.left, clientY - r.top);
     for (let i = zones.length - 1; i >= 0; i--) {
+      if (zen && zones[i].id !== zen) continue;
       const f = frameRect(zones[i]);
       if (w.x >= f.x && w.x <= f.x + f.w && w.y >= f.y && w.y <= f.y + f.h) return { kind: "frame", id: zones[i].id };
     }
@@ -331,6 +350,7 @@ export function CanvasView({
     if (g.kind === "pan") {
       setCam({ ...g.cam, x: g.cam.x + dx, y: g.cam.y + dy });
     } else if (g.kind === "frame") {
+      if (zen) return;
       if (!g.moved) {
         if (Math.hypot(dx, dy) < 3) return;
         g.moved = true;
@@ -388,7 +408,7 @@ export function CanvasView({
     }
     if (g.kind === "size") { setSizing(null); if (g.now !== g.from) onSize(g.linkId, g.now); return; }
     if (g.kind === "pan") {
-      if (g.spot && Math.hypot(px(e.clientX) - g.sx, px(e.clientY) - g.sy) < 4) onBackgroundClick?.(px(e.clientX), px(e.clientY), g.spot.zoneId);
+      if (g.spot && !(zen && !g.spot.zoneId) && Math.hypot(px(e.clientX) - g.sx, px(e.clientY) - g.sy) < 4) onBackgroundClick?.(px(e.clientX), px(e.clientY), g.spot.zoneId);
       return;
     }
     // A click that never became a drag chooses the product, or lets it go. One in no area takes no part in that.
@@ -399,6 +419,7 @@ export function CanvasView({
     if (!target || !el) return; // let go outside the canvas: it goes back where it was
     const r = boxOf(el);
     const w = toWorld(cam, px(e.clientX) - r.left, px(e.clientY) - r.top);
+    if (target.kind === "canvas" && zen) return; // in Zen mode nothing leaves the area
     if (target.kind === "canvas") {
       // On the bare canvas it stays where it was dropped, on the dotted grid; let go on top of something, it settles beside it.
       const n = sizeOf(g.linkId);
@@ -455,8 +476,8 @@ export function CanvasView({
         }}>
         <div className="absolute left-0 top-0 origin-top-left will-change-transform"
           style={{ transform: cam ? `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.z})` : undefined, visibility: cam ? "visible" : "hidden", ["--inv" as string]: cam ? 1 / cam.z : 1 }}>
-          {shown.map((f) => (
-            <FrameView key={f.id} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} sizeOf={sizeOf} sizing={sizing?.linkId ?? null} areasCount={areasCount}
+          {(zen ? shown.filter((f) => f.id === zen) : shown).map((f) => (
+            <FrameView key={f.id} zen={zen === f.id} onZen={onZen} frame={f} list={byZone.get(f.id) ?? EMPTY} items={itemsById} sizeOf={sizeOf} sizing={sizing?.linkId ?? null} areasCount={areasCount}
               hoverLink={hoverLink} setHoverLink={setHoverLink} isTarget={drop?.kind === "frame" && drop.id === f.id}
               draggingPlacement={dragging?.placementId ?? null} canEdit={can.edit} altFor={can.findAlternatives ? projectId : null} projectId={projectId}
               onRename={onRename} onOpen={onOpen} onSetAside={can.setAside ? onSetAside : null} onQty={onQty}
@@ -464,7 +485,7 @@ export function CanvasView({
               onDelete={can.deleteArea ? onDeleteArea : null} onDuplicate={can.createArea ? onDuplicateArea : null}
               selected={selected} onChooseMany={onChooseMany} />
           ))}
-          {can.seeProducts && unsorted.map((it) => {
+          {can.seeProducts && !zen && unsorted.map((it) => {
             const at = loosePos.get(it.linkId);
             if (!at) return null;
             return (
@@ -529,8 +550,9 @@ export function CanvasView({
 }
 
 const FrameView = memo(function FrameView({
-  frame, list, items, sizeOf, sizing, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onOpen, onQty, act, setAct, onDelete, onDuplicate, selected, onChooseMany,
+  frame, list, items, sizeOf, sizing, areasCount, hoverLink, setHoverLink, isTarget, draggingPlacement, canEdit, altFor, projectId, onRename, onOpen, onQty, act, setAct, onDelete, onDuplicate, selected, onChooseMany, zen, onZen,
 }: {
+  zen: boolean; onZen: (zoneId: string | null) => void;
   frame: Frame; list: Placement[]; items: Map<string, Item>; sizeOf: SizeOf; /** The product being resized, wherever it is. */ sizing: string | null; areasCount: Map<string, number>;
   hoverLink: string | null; setHoverLink: (id: string | null) => void; isTarget: boolean; draggingPlacement: string | null;
   canEdit: boolean; altFor: string | null; projectId: string;
@@ -564,6 +586,14 @@ const FrameView = memo(function FrameView({
           <h2 className="font-name text-[32px] leading-none pb-[9px] border-b border-strong truncate max-w-[75%]" data-area-title title={canEdit ? "Click to rename. Drag to move." : undefined}>
             {frame.name}
           </h2>
+        )}
+        {!renaming && (
+          <button type="button" data-no-gesture data-zen={zen ? "on" : "off"} aria-pressed={zen} title={zen ? "Leave Zen mode (Esc)" : "Zen mode: only this area, on the whole screen"}
+            className="group/zen mt-[1px] h-8 shrink-0 inline-flex items-center gap-2 rounded-[8px] px-2 text-ink-muted hover:bg-hover hover:text-ink"
+            onClick={() => onZen(zen ? null : frame.id)}>
+            <IconZen on={zen} size={18} />
+            <span className={`text-[13px] font-medium ${zen ? "" : "opacity-0 group-hover/zen:opacity-100 group-focus-visible/zen:opacity-100"}`}>{zen ? "Leave Zen mode" : "Zen mode"}</span>
+          </button>
         )}
         <span className="ml-auto pt-0.5 text-[11px] text-ink-muted num" data-area-count>{list.length || ""}</span>
       </div>
@@ -600,9 +630,9 @@ const FrameView = memo(function FrameView({
         </p>
       )}
       {canEdit && EDGES.map(([edge, cursor, style]) => (
-        <div key={edge} data-resize={edge} aria-hidden className={`absolute ${cursor}`} style={style} />
+        <div key={edge} data-resize={edge} hidden={zen} aria-hidden className={`absolute ${cursor}`} style={style} />
       ))}
-      {canEdit && (
+      {canEdit && !zen && (
         <div aria-hidden className="pointer-events-none absolute right-0 bottom-0 h-6 w-6 grid place-items-center text-ink-muted">
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2"><path d="M9 3 3 9M9 6.5 6.5 9" /></svg>
         </div>

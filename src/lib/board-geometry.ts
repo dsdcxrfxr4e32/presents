@@ -432,6 +432,12 @@ export function fitCamera(rects: Rect[], vw: number, vh: number): Camera {
   return { x: Math.round((vw - (maxX - minX) * z) / 2 - minX * z), y: Math.round(Math.max(margin, (vh - (maxY - minY) * z) / 2) - minY * z), z };
 }
 
+/** Zen mode: one area as large as the screen takes it, in the middle. */
+export function zenCamera(r: Rect, vw: number, vh: number, margin: number): Camera {
+  const z = clamp(Math.min((vw - 2 * margin) / r.w, (vh - 2 * margin) / r.h), ZOOM_MIN, ZOOM_MAX);
+  return { x: Math.round((vw - r.w * z) / 2 - r.x * z), y: Math.round((vh - r.h * z) / 2 - r.y * z), z };
+}
+
 /** A product in no area sits alone on the canvas (founder, 23 Dec 2026). These are its steps from one to the next. */
 export const LOOSE_DX = 8 * GRID;
 export const LOOSE_DY = 10 * GRID;
