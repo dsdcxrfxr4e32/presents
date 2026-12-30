@@ -11,6 +11,7 @@ import { RESERVED_SUBDOMAINS, ROOT_DOMAIN } from "@/lib/hosts";
 import { MODULES, DEFAULT_NOTIFICATION_EVENTS } from "@/lib/permissions";
 import { issueOtp } from "@/lib/otp";
 import { NEW_STUDIOS, NEW_STUDIOS_CLOSED } from "@/lib/features";
+import { FREE_PLAN, INVITE_CLOSED, claimInvite, findInvite, stateOf } from "@/lib/studio-invites";
 
 export type OnboardingState = { error?: string; values?: Record<string, string> };
 
@@ -22,6 +23,8 @@ const Input = z.object({
   email: z.string().trim().toLowerCase().email("That email address doesn't look right."),
 });
 
+class InviteGone extends Error {}
+
 const usable = (slug: string) => slug.length >= 2 && !RESERVED_SUBDOMAINS.has(slug);
 
 /**
@@ -31,7 +34,11 @@ const usable = (slug: string) => slug.length >= 2 && !RESERVED_SUBDOMAINS.has(sl
  */
 export async function createWorkspace(_prev: OnboardingState, form: FormData): Promise<OnboardingState> {
   const values = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
-  if (!NEW_STUDIOS) return { error: NEW_STUDIOS_CLOSED, values };
+  // An invitation opens the door for one studio, also while it is closed to everyone else (founder, 30 Dec 2026).
+  const token = values.invite || null;
+  if (token) {
+    if (stateOf(await findInvite(token)) !== "open") return { error: INVITE_CLOSED, values };
+  } else if (!NEW_STUDIOS) return { error: NEW_STUDIOS_CLOSED, values };
   const parsed = Input.safeParse(values);
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   const d = parsed.data;
@@ -62,7 +69,10 @@ export async function createWorkspace(_prev: OnboardingState, form: FormData): P
         id: firmId, slug, name: d.companyName,
         brandPrimaryColor: UNSET_BRAND_COLOR, brandSecondaryColor: "#F4F4F5", brandAccentColor: "#2563EB",
         defaultCurrency: d.currency, onboardingCompletedAt: new Date(),
+        ...(token ? { billingPlanModel: FREE_PLAN } : {}),
       });
+      // Two people pressing at once with the same link: only the first gets a studio, the other's is rolled back.
+      if (token && !(await claimInvite(tx, token, firmId))) throw new InviteGone();
       await tx.insert(schema.selectionGroups).values(DEFAULT_SELECTION_GROUPS.map((name, i) => ({
         firmId, name, slug: slugify(name), isSystemDefault: true, sortOrder: i,
       })));
@@ -82,11 +92,12 @@ export async function createWorkspace(_prev: OnboardingState, form: FormData): P
       })));
     });
   } catch (e) {
+    if (e instanceof InviteGone) return { error: INVITE_CLOSED, values };
     console.error("onboarding failed", e);
     return { error: "Your studio couldn't be started just now. Please try again.", values };
   }
 
   // The studio exists now; if the code email fails, the verify page says so and offers a resend.
   const sent = await issueOtp(d.email).then(() => true, (e) => { console.error("sign-in email failed", e); return false; });
-  redirect(`/login/verify?email=${encodeURIComponent(d.email)}&new=1${sent ? "" : "&error=send"}`);
+  redirect(`/login/verify?email=${encodeURIComponent(d.email)}&new=1${token ? `&invite=${encodeURIComponent(token)}` : ""}${sent ? "" : "&error=send"}`);
 }

@@ -8,7 +8,7 @@ import { addressOf, currencyOfLocale } from "@/lib/studio-address";
  * will see is made from the studio's name and shown as it forms, because it stays for good; she can change it here.
  * Logo, colour and contact details wait in Settings until her first client link needs them.
  */
-export function StartStudioForm({ root }: { root: string }) {
+export function StartStudioForm({ root, invite }: { root: string; invite?: string }) {
   const [state, action, pending] = useActionState<OnboardingState, FormData>(createWorkspace, {});
   const v = state.values ?? {};
   const [name, setName] = useState(v.companyName ?? "");
@@ -53,6 +53,7 @@ export function StartStudioForm({ root }: { root: string }) {
           )}
         </p>
       )}
+      {invite && <input type="hidden" name="invite" value={invite} />}
       <input type="hidden" name="currency" value={currency} />
 
       <button className="btn-primary w-full" disabled={pending} data-start-go>{pending ? "Starting your studio…" : "Start my studio"}</button>

@@ -10,8 +10,8 @@ const ERRORS: Record<string, string> = {
   send: "We couldn't send the code email just now. Wait a minute, then press “Send a new code” below.",
 };
 
-export default async function VerifyPage({ searchParams }: { searchParams: Promise<{ email?: string; error?: string; new?: string }> }) {
-  const { email = "", error, new: fresh } = await searchParams;
+export default async function VerifyPage({ searchParams }: { searchParams: Promise<{ email?: string; error?: string; new?: string; invite?: string }> }) {
+  const { email = "", error, new: fresh, invite } = await searchParams;
   // Without an address there is nobody to send a code to: back to the start.
   if (!email.trim()) redirect("/login");
   // Straight after starting a studio the email is certain to be ours, so the page can say so plainly.
@@ -27,6 +27,7 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
       <form action={checkCode} className="space-y-4">
         <input type="hidden" name="email" value={email} />
         {started && <input type="hidden" name="fresh" value="1" />}
+        {invite && <input type="hidden" name="invite" value={invite} />}
         <label className="block">
           <span className="field-label">6-digit code</span>
           <input className="input num text-center text-xl tracking-[0.5em] h-12" name="code" inputMode="numeric"
@@ -38,9 +39,11 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
         <form action={requestCode}>
           <input type="hidden" name="email" value={email} />
           {started && <input type="hidden" name="fresh" value="1" />}
+          {invite && <input type="hidden" name="invite" value={invite} />}
           <button className="underline underline-offset-4" data-resend>Send a new code</button>
         </form>
-        <Link href="/login" className="underline underline-offset-4">Use a different email</Link>
+        {/* A mistyped address would lock a new studio out: its invitation page lets the person correct it. */}
+        <Link href={invite ? `/invite/${encodeURIComponent(invite)}` : "/login"} className="underline underline-offset-4">{invite ? "Correct my email" : "Use a different email"}</Link>
       </div>
     </AuthCard>
   );

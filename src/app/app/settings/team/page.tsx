@@ -6,6 +6,7 @@ import { SettingsTabs } from "@/components/settings-tabs";
 import { inviteUser } from "./actions";
 import { RevokeButton, RoleSwitch } from "./person";
 import { type TeamRole } from "./roles";
+import { FREE_PLAN } from "@/lib/studio-invites";
 
 export const metadata = { title: "Team · presents.design" };
 
@@ -46,6 +47,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
       <section className="rounded-[24px] bg-surface border border-hairline shadow-card p-6">
         <h2 className="text-sm font-semibold">Invite a team member</h2>
+        {firm.billingPlanModel === FREE_PLAN && <p className="mt-1 text-sm text-ink-secondary" data-free-team>Your studio is on the free test. Everyone you invite is free too.</p>}
         <form action={inviteUser} className="mt-4 flex gap-3 items-end">
           <label className="flex-1"><span className="field-label">Full name</span><input className="input" name="fullName" required /></label>
           <label className="flex-1"><span className="field-label">Work email</span><input className="input" type="email" name="email" required /></label>
