@@ -17,9 +17,9 @@ import {
 } from "react";
 import type { Can } from "./board";
 import {
-  HEADER_H, ZOOM_MAX, ZOOM_MIN, MIN_H, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, dropIndex, fitCamera, gridOrder, heightFor, looseSpots, resolvePositions, toWorld, zoomAt,
+  HEADER_H, ZOOM_MAX, ZOOM_MIN, MIN_H, FRAME_GAP, resizeWithin, snap, snapUp, clampInside, displaySize, spotsAfter, fitCamera, gridOrder, heightFor, looseSpots, resolvePositions, toWorld, zoomAt,
   nearestFree, settle, pulledSize, photoBox, sizesOf, PLAIN_SHAPE, tileH, tileW, widthFor, wOf, hOf,
-  type Camera, type Frame, type Item, type Placement, type Point, type SizeOf, type TileSize,
+  type Cell, type Camera, type Frame, type Item, type Placement, type Point, type SizeOf, type TileSize,
 } from "@/lib/board-geometry";
 
 /** What a dragged product is over: an area, or the bare canvas, where it sits alone. */
@@ -69,8 +69,8 @@ export function CanvasView({
   viewport: RefObject<HTMLDivElement | null>; fitSignal: number;
   onFrameChanged: (next: Frame, before: Frame) => void;
   onRename: (zoneId: string, name: string) => void;
-  onArrange: (zoneId: string, placementIds: string[]) => void;
-  onPlace: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number) => void;
+  onArrange: (zoneId: string, placementIds: string[], spots?: Map<string, Cell | null>) => void;
+  onPlace: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number, spots?: Map<string, Cell | null>) => void;
   /** Out of one area; with a spot, it was dragged onto the bare canvas and stays there. */
   onTakeOut: (linkId: string, zoneId: string, at?: Point) => void;
   onMoveLoose: (linkId: string, at: Point) => void;
@@ -410,11 +410,14 @@ export function CanvasView({
     const frame = zones.find((z) => z.id === target.id);
     if (!frame) return;
     const spot = clampInside({ x: w.x - frame.x - g.grab.x, y: w.y - frame.y - g.grab.y });
-    // Products always sit in a grid: a drop picks the place in line, and the others move along.
-    const line = gridOrder(byZone.get(frame.id) ?? EMPTY).filter((p) => p.linkId !== g.linkId);
-    const at = dropIndex(frame.w, spot, line.map((p) => sizeOf(p.linkId)), sizeOf(g.linkId));
-    if (g.from && g.from.zoneId === frame.id) { const ids = line.map((p) => p.id); ids.splice(at, 0, g.from.placementId); onArrange(frame.id, ids); }
-    else onPlace(g.linkId, frame.id, g.from?.zoneId ?? null, spot.x, spot.y, e.altKey, at);
+    // It stays where it is let go, on the dots (founder, 30 Dec 2026: "anywhere we want, not snap"); the others keep
+    // their spots, and one let go on top of another settles beside it.
+    const there = byZone.get(frame.id) ?? EMPTY;
+    const line = gridOrder(there.filter((p) => p.linkId !== g.linkId));
+    const mine = there.find((p) => p.linkId === g.linkId);
+    const spots = spotsAfter(frame.w, there, { id: mine?.id ?? "new", linkId: g.linkId }, spot, sizeOf);
+    if (mine && g.from && g.from.zoneId === frame.id) onArrange(frame.id, [...line.map((p) => p.id), mine.id], spots);
+    else onPlace(g.linkId, frame.id, g.from?.zoneId ?? null, spot.x, spot.y, e.altKey, line.length, spots);
   };
 
   /** No product in the project yet: the canvas shows only how to bring the first ones in. */

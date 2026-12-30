@@ -35,7 +35,7 @@ export async function loadBoard(tx: Tx, projectId: string, perms: Permissions) {
   const liveIds = new Set(items.map((it) => it.linkId));
   const placements = await tx.select({
     id: schema.projectLinkZones.id, linkId: schema.projectLinkZones.projectLinkId, zoneId: schema.projectLinkZones.zoneId,
-    x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY,
+    x: schema.projectLinkZones.canvasX, y: schema.projectLinkZones.canvasY, c: schema.projectLinkZones.spotC, r: schema.projectLinkZones.spotR,
   }).from(schema.projectLinkZones).where(eq(schema.projectLinkZones.projectId, projectId)).orderBy(schema.projectLinkZones.id);
   const standing = await standingOf(tx, projectId, items.map((it) => it.linkId), { seeCost: perms.quotes.canView });
   // What the client wrote about each product on a link, newest first. The studio sees it beside the client's answer.

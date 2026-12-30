@@ -24,7 +24,7 @@ import { UNNAMED_PROJECT } from "@/lib/projects";
 import type { ClientAnswer } from "@/lib/item-steps";
 import { downscale } from "@/lib/images-client";
 import {
-  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, asSize, drawnRect, freeSpot, gridOrder, resizeWithin, reveal, settle, sizesOf, snap, toWorld, zoomAt, type Camera, type Frame, type Item, type Placement, type Point, type TileSize,
+  FRAME_GAP, NEW_H, NEW_W, ZOOM_MAX, ZOOM_MIN, asSize, drawnRect, freeSpot, gridOrder, resizeWithin, reveal, settle, sizesOf, snap, toWorld, zoomAt, type Cell, type Camera, type Frame, type Item, type Placement, type Point, type TileSize,
 } from "@/lib/board-geometry";
 
 type View = "canvas" | "areas" | "types" | "list";
@@ -130,7 +130,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   const acts = useRef<{
     onPlace?: (linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number) => void;
     onTakeOut?: (linkId: string, zoneId: string) => void;
-    onArrange?: (zoneId: string, ids: string[]) => void;
+    onArrange?: (zoneId: string, ids: string[], spots?: Map<string, Cell | null>) => void;
     onFrameChanged?: (moved: Frame, before: Frame) => void;
     setQty?: (linkId: string, quantity: number) => void;
     onMoveLoose?: (linkId: string, at: Point | null) => void;
@@ -256,21 +256,26 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
   }, [project.id, run]);
 
   /** Puts an area's products in this order, first to last. */
-  const onArrange = useCallback((zoneId: string, ids: string[]) => {
+  const onArrange = useCallback((zoneId: string, ids: string[], spots?: Map<string, Cell | null>) => {
     const before = latest.current.placements;
-    const was = gridOrder(before.filter((p) => p.zoneId === zoneId)).map((p) => p.id);
-    remember("The order is back as it was", () => acts.current.onArrange?.(zoneId, was));
+    const there = gridOrder(before.filter((p) => p.zoneId === zoneId));
+    const was = there.map((p) => p.id);
+    // The way back also puts every product on the spot it had, or lets it flow again if it had none.
+    const wasSpots = new Map(there.map((p) => [p.id, p.c != null && p.r != null ? { c: p.c, r: p.r } : null]));
+    remember(spots ? "It is back where it was" : "The order is back as it was", () => acts.current.onArrange?.(zoneId, was, wasSpots));
     const rank = new Map(ids.map((id, i) => [id, i]));
-    setPlacements((ps) => ps.map((p) => (rank.has(p.id) ? { ...p, x: rank.get(p.id)!, y: 0 } : p)));
-    run(() => orderArea({ projectId: project.id, zoneId, placementIds: ids }), () => setPlacements(before));
+    setPlacements((ps) => ps.map((p) => (rank.has(p.id) ? { ...p, x: rank.get(p.id)!, y: 0, ...(spots ? { c: spots.get(p.id)?.c ?? null, r: spots.get(p.id)?.r ?? null } : {}) } : p)));
+    run(() => orderArea({ projectId: project.id, zoneId, placementIds: ids, ...(spots ? { spots: ids.map((id) => spots.get(id) ?? null) } : {}) }), () => setPlacements(before));
   }, [project.id, run, remember]);
 
-  const onPlace = useCallback((linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number) => {
+  const onPlace = useCallback((linkId: string, toZoneId: string, fromZoneId: string | null, x: number, y: number, copy: boolean, at: number, spots?: Map<string, Cell | null>) => {
     const { placements, zones } = latest.current;
     const existing = placements.find((p) => p.linkId === linkId && p.zoneId === toZoneId);
     const from = fromZoneId ? placements.find((p) => p.linkId === linkId && p.zoneId === fromZoneId) ?? null : null;
     const moving = Boolean(from) && !copy;
     const added: Placement = existing ? { ...existing, x, y } : { id: uuidv7(), linkId, zoneId: toZoneId, x, y };
+    // The spot it was dropped on comes under the name "new" while it has no id of its own yet.
+    const spotOf = (id: string) => spots?.get(id) ?? (id === added.id ? spots?.get("new") : null) ?? null;
     // It takes the place in line it was dropped on; the products after it move along.
     const line = gridOrder(placements.filter((p) => p.zoneId === toZoneId && p.id !== added.id)).map((p) => p.id);
     line.splice(Math.min(at, line.length), 0, added.id);
@@ -288,13 +293,13 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     setPlacements((ps) => [
       ...ps.filter((p) => p.id !== added.id && !(moving && from && p.id === from.id)),
       added,
-    ].map((p) => (rank.has(p.id) ? { ...p, x: rank.get(p.id)!, y: 0 } : p)));
+    ].map((p) => (rank.has(p.id) ? { ...p, x: rank.get(p.id)!, y: 0, ...(spots ? { c: spotOf(p.id)?.c ?? null, r: spotOf(p.id)?.r ?? null } : {}) } : p)));
     if (existing && copy) toast(`It's already in ${zones.find((z) => z.id === toZoneId)?.name ?? "that area"}, so it was moved there.`);
     run(async () => {
       const placed = await placeProduct({ projectId: project.id, linkId, toZoneId, fromZoneId: from ? fromZoneId : null, placementId: added.id, x, y, copy });
       if (!placed.ok) return placed;
       // An older board may hold this product in that area under another id, so the order is saved by what the server has.
-      return orderArea({ projectId: project.id, zoneId: toZoneId, placementIds: line });
+      return orderArea({ projectId: project.id, zoneId: toZoneId, placementIds: line, ...(spots ? { spots: line.map(spotOf) } : {}) });
     }, () => setPlacements(placements));
   }, [project.id, run, toast, remember]);
 
@@ -910,7 +915,7 @@ export function Board({ project, initialZones, initialItems, initialPlacements, 
     setPlacements((ps) => [...ps, ...copies]);
     const el = viewport.current;
     if (el && cam) setCam(reveal(cam, copy, el.clientWidth, el.clientHeight));
-    run(() => duplicateFrame({ projectId: project.id, fromZoneId: zoneId, zoneId: copy.id, name, x: copy.x, y: copy.y, placements: copies.map((p, i) => ({ id: p.id, linkId: p.linkId, order: i })) }),
+    run(() => duplicateFrame({ projectId: project.id, fromZoneId: zoneId, zoneId: copy.id, name, x: copy.x, y: copy.y, placements: copies.map((p, i) => ({ id: p.id, linkId: p.linkId, order: i, c: p.c ?? null, r: p.r ?? null })) }),
       () => { setZones((zs) => zs.filter((z) => z.id !== copy.id)); setPlacements((ps) => ps.filter((p) => p.zoneId !== copy.id)); });
   };
 

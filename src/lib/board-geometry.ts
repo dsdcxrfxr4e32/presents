@@ -30,7 +30,12 @@ export type Item = {
   standing?: Standing;
 };
 /** A product's spot inside one area's frame, relative to the frame's corner. Null x/y: not placed by hand yet. */
-export type Placement = { id: string; linkId: string; zoneId: string; x: number | null; y: number | null };
+export type Placement = {
+  id: string; linkId: string; zoneId: string; x: number | null; y: number | null;
+  /** Where it was put inside its area, in dots across and down from the area's first spot (founder, 30 Dec 2026: "on the grid, but like anywhere we want"). None: it takes the first free spot. */
+  c?: number | null; r?: number | null;
+};
+export type Cell = { c: number; r: number };
 export type Point = { x: number; y: number };
 export type Camera = { x: number; y: number; z: number };
 
@@ -69,7 +74,7 @@ export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.ma
  * dots (1519 is 15 wide, 19 tall). The numbers saved while sizes were whole places (2, 3, and 11 to 33) still read.
  */
 export type TileSize = number;
-export const W_MIN = TILE_W / GRID, H_MIN = TILE_H / GRID, W_MAX = 23, H_MAX = 29;
+export const W_MIN = TILE_W / GRID, H_MIN = TILE_H / GRID, W_MAX = 63, H_MAX = 79;
 /** A wide photo makes a card that is lower than the smallest one: its photo and the name under it still fit. */
 export const H_LOW = 4;
 /** The room under the photo for the name. */
@@ -148,12 +153,42 @@ export const columnsFor = (frameWidth: number, widestDots = W_MIN) => Math.max(w
 export const widthFor = (sizes: number[]) => Math.max(MIN_W, 2 * PAD + tileW(widest(sizes)));
 
 /**
- * Lays products of these sizes out in line order on the dots: each takes the first free spot, from the top and then
- * from the left, where it fits with a dot of room around it, so the others make room for a large one and fill the
- * room beside it. Gives each one's dot across and dot down, and how many dots down the lot reaches.
+ * Lays products of these sizes out on the dots. One that was put somewhere (`fixed`) stays there, or beside it when
+ * something already stands on that spot; the others, in line order, each take the first free spot from the top and
+ * then from the left. A dot of room stays around every one. Gives each one's dot across and dot down, and how many
+ * dots down the lot reaches.
  */
-export function pack(sizes: number[], cells: number): { at: { c: number; r: number }[]; rows: number } {
+export function pack(sizes: number[], cells: number, fixed?: (Cell | null | undefined)[]): { at: Cell[]; rows: number } {
   const taken: Uint8Array[] = [];
+  const free = (c: number, r: number, w: number, h: number) => {
+    if (c < 0 || r < 0 || c + w > cells) return false;
+    for (let y = r; y < r + h; y++) { const t = taken[y]; if (t) for (let x = c; x < c + w; x++) if (t[x]) return false; }
+    return true;
+  };
+  let rows = 0;
+  const take = (c: number, r: number, w: number, h: number) => {
+    for (let y = r; y < r + h; y++) (taken[y] ??= new Uint8Array(cells)).fill(1, c, c + w);
+    rows = Math.max(rows, r + h);
+    return { c, r };
+  };
+  const at = new Array<Cell>(sizes.length);
+  // Those with a spot of their own first, so nothing that only flows can take it from them.
+  sizes.forEach((n, i) => {
+    const want = fixed?.[i];
+    if (!want) return;
+    const w = wOf(n) + 1, h = hOf(n) + 1;
+    const c0 = clamp(Math.round(want.c), 0, Math.max(0, cells - w)), r0 = Math.max(0, Math.round(want.r));
+    // The nearest free spot, ring by ring; far enough down there always is one.
+    for (let d = 0; ; d++) {
+      let found: Cell | null = null;
+      for (let dr = -d; dr <= d && !found; dr++) {
+        const dc = d - Math.abs(dr);
+        if (free(c0 + dc, r0 + dr, w, h)) found = { c: c0 + dc, r: r0 + dr };
+        else if (dc && free(c0 - dc, r0 + dr, w, h)) found = { c: c0 - dc, r: r0 + dr };
+      }
+      if (found) { at[i] = take(found.c, found.r, w, h); break; }
+    }
+  });
   /** Whether nothing more fits in this line of dots: no free stretch is as wide as the smallest product and its dot. */
   const full = (r: number) => {
     const t = taken[r];
@@ -161,8 +196,9 @@ export function pack(sizes: number[], cells: number): { at: { c: number; r: numb
     for (let x = 0, run = 0; x < cells; x++) { if (t[x]) run = 0; else if (++run > W_MIN) return false; }
     return true;
   };
-  let top = 0, rows = 0;
-  const at = sizes.map((n) => {
+  let top = 0;
+  sizes.forEach((n, i) => {
+    if (fixed?.[i]) return;
     const w = wOf(n) + 1, h = hOf(n) + 1;
     for (let r = top; ; r++) {
       let c = 0;
@@ -177,13 +213,18 @@ export function pack(sizes: number[], cells: number): { at: { c: number; r: numb
         c = hit + 1;
       }
       if (c + w > cells) continue;
-      for (let y = r; y < r + h; y++) (taken[y] ??= new Uint8Array(cells)).fill(1, c, c + w);
-      rows = Math.max(rows, r + h);
+      at[i] = take(c, r, w, h);
       while (full(top)) top++;
-      return { c, r };
+      return;
     }
   });
   return { at, rows };
+}
+
+const spotOf = (p: Placement): Cell | null => (p.c != null && p.r != null ? { c: p.c, r: p.r } : null);
+/** How many dots across an area of this width gives these products: its own width, or as far as one was put. */
+function cellsFor(frameWidth: number, line: Placement[], sizes: number[]): number {
+  return Math.max(columnsFor(frameWidth, widest(sizes)), ...line.map((p, i) => (p.c != null && p.r != null ? Math.round(p.c) + wOf(sizes[i]) + 1 : 0)));
 }
 
 /**
@@ -193,15 +234,18 @@ export function pack(sizes: number[], cells: number): { at: { c: number; r: numb
  */
 export function gridOrder(placements: Placement[]): Placement[] {
   const row = (p: Placement) => (p.y == null || p.x == null ? Infinity : Math.floor((p.y - HEADER_H + TILE_H / 2) / (TILE_H + GAP)));
+  // One that was put on a spot of its own reads by that spot, top to bottom and left to right, before those that flow.
+  const put = (p: Placement) => p.c != null && p.r != null;
   return placements.map((p, i) => ({ p, i, r: row(p) }))
-    .sort((a, b) => (a.r - b.r) || ((a.p.x ?? 0) - (b.p.x ?? 0)) || (a.i - b.i)).map((e) => e.p);
+    .sort((a, b) => (Number(put(b.p)) - Number(put(a.p))) || (put(a.p) && put(b.p) ? (a.p.r! - b.p.r!) || (a.p.c! - b.p.c!) : 0)
+      || (a.r - b.r) || ((a.p.x ?? 0) - (b.p.x ?? 0)) || (a.i - b.i)).map((e) => e.p);
 }
 
 /** Where each product sits in a frame and how large it is drawn: always a tidy grid, as many places across as the frame's width allows. */
 export function resolvePositions(frameWidth: number, placements: Placement[], sizeOf: SizeOf = single): Map<string, Rect> {
   const line = gridOrder(placements);
   const sizes = line.map((p) => sizeOf(p.linkId));
-  const { at } = pack(sizes, columnsFor(frameWidth, widest(sizes)));
+  const { at } = pack(sizes, cellsFor(frameWidth, line, sizes), line.map(spotOf));
   return new Map(line.map((p, i) => [p.id, {
     x: PAD + at[i].c * GRID, y: HEADER_H + at[i].r * GRID, w: tileW(wOf(sizes[i])), h: tileH(hOf(sizes[i])),
   }]));
@@ -221,6 +265,23 @@ export function dropIndex(frameWidth: number, spot: Point, others: number[], siz
     if (below || (!above && x + w / 2 > sx)) return i;
   }
   return others.length;
+}
+
+/**
+ * The spots of an area's products once `moved` is put down at `want` (the corner of its card, inside the frame):
+ * every other product keeps the spot it shows at, and the moved one takes the free spot nearest to where it was let
+ * go. Products stay where they are put, on the dots (founder, 30 Dec 2026: "anywhere we want, not snap").
+ */
+export function spotsAfter(frameWidth: number, there: Placement[], moved: { id: string; linkId: string }, want: Point, sizeOf: SizeOf = single): Map<string, Cell> {
+  // First where everything stands now, the moved one included, so that taking it out leaves the others as they are.
+  const now = gridOrder(there), nowSizes = now.map((p) => sizeOf(p.linkId));
+  const shown = pack(nowSizes, cellsFor(frameWidth, now, nowSizes), now.map(spotOf)).at;
+  const keep = now.map((p, i) => ({ p, at: shown[i], size: nowSizes[i] })).filter((e) => e.p.id !== moved.id);
+  const size = sizeOf(moved.linkId);
+  const cells = Math.max(columnsFor(frameWidth, wOf(size)), ...keep.map((e) => e.at.c + wOf(e.size) + 1));
+  const cell = { c: Math.round((want.x - PAD) / GRID), r: Math.round((want.y - HEADER_H) / GRID) };
+  const { at } = pack([...keep.map((e) => e.size), size], cells, [...keep.map((e) => e.at), cell]);
+  return new Map([...keep.map((e, i) => [e.p.id, at[i]] as const), [moved.id, at[keep.length]] as const]);
 }
 
 /** The smallest frame that still shows every product inside it. */
