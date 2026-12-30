@@ -1,0 +1,2 @@
+ALTER TABLE "project_links" DROP CONSTRAINT "links_board_size";--> statement-breakpoint
+ALTER TABLE "project_links" ADD CONSTRAINT "links_board_size" CHECK ("project_links"."board_size" in (1, 2, 3, 11, 12, 13, 21, 22, 23, 31, 32, 33));
