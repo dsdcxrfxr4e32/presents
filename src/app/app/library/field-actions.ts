@@ -11,8 +11,8 @@ import { CHECK_COLUMN, type CheckField } from "@/lib/capture/fields";
 import { isHttpUrl } from "@/lib/capture/draft";
 import { logCard } from "@/lib/cards";
 
-const TEXT = { skuCode: 80, dimensionsText: 300, materialsText: 500, finishSpecText: 300 } as const;
-const FIELDS = ["title", "publicPrice", "tradePrice", "clientPrice", "skuCode", "dimensionsText", "materialsText", "finishSpecText", "supplierId", "sourceUrl"] as const;
+const TEXT = { brand: 120, skuCode: 80, dimensionsText: 300, materialsText: 500, finishSpecText: 300 } as const;
+const FIELDS = ["title", "brand", "publicPrice", "tradePrice", "clientPrice", "skuCode", "dimensionsText", "materialsText", "finishSpecText", "supplierId", "sourceUrl"] as const;
 export type EditField = (typeof FIELDS)[number];
 
 /**
@@ -76,7 +76,7 @@ export async function setField(cardId: string, field: EditField, raw: string, fr
       const next = { ...card, ...set };
       const L = schema.projectLinks;
       await tx.update(L).set({
-        snapshotSkuCode: next.skuCode, snapshotDimensionsText: next.dimensionsText, snapshotMaterialsText: next.materialsText,
+        snapshotBrand: next.brand, snapshotSkuCode: next.skuCode, snapshotDimensionsText: next.dimensionsText, snapshotMaterialsText: next.materialsText,
         snapshotFinishSpecText: next.finishSpecText, snapshotSupplierId: next.supplierId ?? null,
         snapshotPublicPrice: next.publicPrice, snapshotTradePrice: next.tradePrice, snapshotClientPrice: next.clientPrice,
         pricingFormulaType: next.pricingFormulaType, pricingFormulaValue: next.pricingFormulaValue, isCustomPrice: next.isCustomPrice,
