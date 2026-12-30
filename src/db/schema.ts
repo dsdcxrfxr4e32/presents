@@ -114,6 +114,21 @@ export const users = pgTable("users", {
   index("users_firm_status_idx").on(t.firmId, t.status),
 ]);
 
+/**
+ * A link that lets one new studio in while new studios are closed (founder, 30 Dec 2026). Not a tenant table: it exists
+ * before the studio does, so the app's tenant role is refused it (drizzle/0028) and only src/lib/studio-invites.ts reads it.
+ */
+export const studioInvites = pgTable("studio_invites", {
+  id: id(),
+  token: text("token").notNull(),
+  /** The founder's own note of who it is for. Never shown to the person invited. */
+  label: text("label").notNull(),
+  firmId: uuid("firm_id").references(() => firms.id, { onDelete: "cascade" }),
+  usedAt: ts("used_at"),
+  cancelledAt: ts("cancelled_at"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("studio_invites_token_uq").on(t.token)]);
+
 export const authOtps = pgTable("auth_otps", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

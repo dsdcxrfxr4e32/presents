@@ -5,6 +5,7 @@ import { NEW_STUDIOS } from "@/lib/features";
 import { ROOT_DOMAIN } from "@/lib/hosts";
 import { requestCode } from "./login/actions";
 import { Logo, LOGO_INK } from "@/components/logo";
+import { Halves } from "@/components/halves";
 import { StartStudioForm } from "./onboarding/form";
 
 /** Where "Ask for a demonstration" writes to. The button shows only once DEMO_EMAIL is set (founder, 27 Dec 2026: no button until there is an address). */
@@ -61,32 +62,20 @@ export default async function Home() {
  */
 function TwoHalves() {
   return (
-    <main className="min-h-screen grid lg:grid-cols-[1.15fr_1fr] touch-lg" data-front>
-      <div className="flex flex-col justify-between gap-12 px-6 py-10 sm:px-12 lg:px-[72px] lg:py-14 bg-[light-dark(#EFE9DF,#231D18)]">
-        <div style={{ color: LOGO_INK }}><Logo height={34} /></div>
-        <div>
-          <h1 className="font-display text-ink text-[44px] sm:text-[60px] xl:text-[76px] leading-[1.02] max-w-[620px]">Interior designed for Interior Designers</h1>
-          <p className="mt-5 lg:mt-[26px] font-display text-[21px] sm:text-[27px] leading-[1.3] text-ink-secondary max-w-[540px]">
-            From inspiration to presentation, from suppliers to clients, and everything in between.
-          </p>
-        </div>
-        <div className="hidden lg:block"><Invitation /></div>
-      </div>
-      <div className="grid place-items-center px-6 py-12 sm:px-12 lg:p-14">
-        <section className="w-full max-w-[400px]" data-front-signin>
-          <h2 className="font-display text-ink text-[34px] leading-tight">Sign in</h2>
-          <p className="mt-1.5 text-[15px] text-ink-secondary">No password: we email you a 6-digit code.</p>
-          <form action={requestCode} className="mt-[30px]">
-            <label className="block">
-              <span className="field-label">Your work email</span>
-              <input className="input h-[52px] text-base" type="email" name="email" required autoComplete="email" />
-            </label>
-            <button className="btn-primary w-full min-h-[52px] mt-3.5 text-base">Email me a code</button>
-          </form>
-          <div className="mt-10 lg:hidden"><Invitation /></div>
-        </section>
-      </div>
-    </main>
+    <Halves foot={<Invitation />}>
+      <section className="w-full max-w-[400px]" data-front-signin>
+        <h2 className="font-display text-ink text-[34px] leading-tight">Sign in</h2>
+        <p className="mt-1.5 text-[15px] text-ink-secondary">No password: we email you a 6-digit code.</p>
+        <form action={requestCode} className="mt-[30px]">
+          <label className="block">
+            <span className="field-label">Your work email</span>
+            <input className="input h-[52px] text-base" type="email" name="email" required autoComplete="email" />
+          </label>
+          <button className="btn-primary w-full min-h-[52px] mt-3.5 text-base">Email me a code</button>
+        </form>
+        <div className="mt-10 lg:hidden"><Invitation /></div>
+      </section>
+    </Halves>
   );
 }
 

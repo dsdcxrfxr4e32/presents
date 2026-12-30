@@ -4,10 +4,12 @@ import { LocalTime } from "@/components/local-time";
 import { ROOT_DOMAIN } from "@/lib/hosts";
 import { SEAT_FLOOR_EUR, isFounder } from "@/lib/platform";
 import { requireSession } from "@/lib/session";
+import { FREE_PLAN, inviteUrl, listInvites } from "@/lib/studio-invites";
+import { StudioInvites, type InviteRow } from "./invites";
 
 export const metadata = { title: "Platform · presents.design" };
 
-const PLAN: Record<string, string> = { per_seat: "Per seat", per_active_project: "Per active project" };
+const PLAN: Record<string, string> = { per_seat: "Per seat", per_active_project: "Per active project", [FREE_PLAN]: "Free" };
 const eur = (n: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
 
 /**
@@ -17,7 +19,14 @@ const eur = (n: number) => new Intl.NumberFormat("en-GB", { style: "currency", c
 export default async function PlatformPage() {
   const s = await requireSession();
   if (!isFounder(s)) notFound();
-  const rows = await readPlatformUsage();
+  const [rows, invites] = await Promise.all([readPlatformUsage(), listInvites()]);
+  const inviteRows: InviteRow[] = invites.map((i) => {
+    const firm = rows.find((r) => r.firmId === i.firmId);
+    return {
+      id: i.id, label: i.label, url: inviteUrl(i.token), createdAt: i.createdAt.toISOString(),
+      state: !i.usedAt ? "waiting" : firm?.lastSignInAt ? "in" : "started", studio: firm?.name ?? null,
+    };
+  });
   const perSeat = rows.filter((r) => r.billingPlanModel === "per_seat");
   const sum = (list: typeof rows, f: (r: (typeof rows)[number]) => number) => list.reduce((a, r) => a + f(r), 0);
   const kpis = [
@@ -37,6 +46,8 @@ export default async function PlatformPage() {
           people and upcoming projects show under the counts; removed people and completed projects don&apos;t count.
         </p>
       </div>
+
+      <StudioInvites rows={inviteRows} />
 
       <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {kpis.map((k) => (
@@ -66,9 +77,9 @@ export default async function PlatformPage() {
               <tr key={r.firmId} data-studio={r.slug} className="align-top">
                 <td className="px-4 py-3">
                   <p className="font-medium">{r.name}</p>
-                  <p className="text-[12px] text-ink-muted">{r.slug}.{ROOT_DOMAIN} · since <LocalTime iso={r.createdAt.toISOString()} withTime={false} /></p>
+                  <p className="text-[12px] text-ink-muted whitespace-nowrap">{r.slug}.{ROOT_DOMAIN} · since <LocalTime iso={r.createdAt.toISOString()} withTime={false} /></p>
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 whitespace-nowrap">
                   {PLAN[r.billingPlanModel] ?? r.billingPlanModel}
                   {r.billingSeatLimit != null && <p className="text-[12px] text-ink-muted num">{r.billingSeatLimit} seats agreed</p>}
                 </td>
@@ -81,11 +92,11 @@ export default async function PlatformPage() {
                   {r.upcomingProjectCount > 0 && <p className="text-[12px] text-ink-muted num" data-upcoming>{r.upcomingProjectCount} upcoming</p>}
                 </td>
                 <td className="px-4 py-3 text-right num" data-ai>{r.aiRequestsThisMonth}</td>
-                <td className="px-4 py-3">{r.lastSignInAt ? <LocalTime iso={r.lastSignInAt.toISOString()} /> : <span className="text-ink-muted">Never</span>}</td>
+                <td className="px-4 py-3 whitespace-nowrap">{r.lastSignInAt ? <LocalTime iso={r.lastSignInAt.toISOString()} /> : <span className="text-ink-muted">Never</span>}</td>
                 <td className="px-4 py-3 text-right" data-floor>
                   {r.billingPlanModel === "per_seat"
                     ? <span className="num">{eur(r.activeUserCount * SEAT_FLOOR_EUR)}</span>
-                    : <span className="text-ink-muted">Priced per project</span>}
+                    : <span className="text-ink-muted">{r.billingPlanModel === FREE_PLAN ? "Free" : "Priced per project"}</span>}
                 </td>
               </tr>
             ))}
