@@ -380,7 +380,7 @@ export const projectLinks = pgTable("project_links", {
   index("links_firm_card_idx").on(t.firmId, t.productCardId),
   index("links_tracking_idx").on(t.firmId, t.trackingStatus, t.shipDate),
   check("links_quantity_positive", sql`${t.quantity} > 0`),
-  check("links_board_size", sql`${t.boardSize} in (1, 2, 3, 11, 12, 13, 21, 22, 23, 31, 32, 33)`),
+  check("links_board_size", sql`${t.boardSize} between 1 and 2329`),
   check("links_rough_range", sql`${t.priceRoughPct} is null or (${t.priceRoughPct} > 0 and ${t.priceRoughPct} <= 100)`),
 ]);
 
