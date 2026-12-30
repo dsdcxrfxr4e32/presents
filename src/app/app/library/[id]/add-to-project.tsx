@@ -1,14 +1,26 @@
 "use client";
 
 import { useState } from "react";
+import { useFormStatus } from "react-dom";
 import { linkToProject } from "../actions";
 
 type Area = { id: string; name: string };
 export type LinkableProject = { id: string; code: string; name: string; areas: Area[] };
 
 /** Adds the card to a project as a frozen snapshot, placed in any of that project's areas. */
-export function AddToProject({ cardId, projects, defaultProjectId, canPickAreas }: {
-  cardId: string; projects: LinkableProject[]; defaultProjectId: string | null; canPickAreas: boolean;
+/** One press adds once: the button waits while it saves, and says so when it is done (it used to say nothing in the pop-up, and a second and third press added the product again). */
+function AddButton({ off, added }: { off: boolean; added: boolean }) {
+  const { pending } = useFormStatus();
+  return (
+    <div className="flex items-center gap-3">
+      <button className="btn-primary" disabled={off || pending} data-add-to-project>{pending ? "Adding…" : "Add to project"}</button>
+      {added && !pending && <p className="text-sm font-medium text-[#1F5A38]" role="status" data-added>Added to the project.</p>}
+    </div>
+  );
+}
+
+export function AddToProject({ cardId, projects, defaultProjectId, canPickAreas, added = false }: {
+  cardId: string; projects: LinkableProject[]; defaultProjectId: string | null; canPickAreas: boolean; added?: boolean;
 }) {
   const [projectId, setProjectId] = useState(defaultProjectId ?? "");
   const project = projects.find((p) => p.id === projectId) ?? null;
@@ -49,7 +61,7 @@ export function AddToProject({ cardId, projects, defaultProjectId, canPickAreas 
           <p className="text-[13px] text-ink-muted">This project has no areas yet. The product will sit in the project until you place it.</p>
         )
       )}
-      <button className="btn-primary" disabled={!project}>Add to project</button>
+      <AddButton off={!project} added={added} />
     </form>
   );
 }

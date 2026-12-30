@@ -287,18 +287,6 @@ export function CardForm(props: {
           </Field>
         </Section>
 
-        <Section title="Specification">
-          <Field label="Dimensions" {...checkProps("dimensionsText")}>
-            <input name="dimensionsText" maxLength={300} placeholder="W 82 x D 78 x H 74 cm" defaultValue={initial.dimensionsText} className="input num" onChange={() => clear("dimensionsText")} />
-          </Field>
-          <Field label="Materials" {...checkProps("materialsText")}>
-            <input name="materialsText" maxLength={500} defaultValue={initial.materialsText} className="input" onChange={() => clear("materialsText")} />
-          </Field>
-          <Field label="Finish or colour" {...checkProps("finishSpecText")}>
-            <input name="finishSpecText" maxLength={300} defaultValue={initial.finishSpecText} className="input" onChange={() => clear("finishSpecText")} />
-          </Field>
-        </Section>
-
         <Section title="Supplier" note="Clients never see this.">
           <Field label="Supplier">
             <select name="supplierId" value={supplierChoice} onChange={(e) => setSupplierChoice(e.target.value)} className="input">
@@ -317,6 +305,18 @@ export function CardForm(props: {
               </Field>
             </div>
           )}
+        </Section>
+
+        <Section title="Specification">
+          <Field label="Dimensions" {...checkProps("dimensionsText")}>
+            <input name="dimensionsText" maxLength={300} placeholder="W 82 x D 78 x H 74 cm" defaultValue={initial.dimensionsText} className="input num" onChange={() => clear("dimensionsText")} />
+          </Field>
+          <Field label="Materials" {...checkProps("materialsText")}>
+            <input name="materialsText" maxLength={500} defaultValue={initial.materialsText} className="input" onChange={() => clear("materialsText")} />
+          </Field>
+          <Field label="Finish or colour" {...checkProps("finishSpecText")}>
+            <input name="finishSpecText" maxLength={300} defaultValue={initial.finishSpecText} className="input" onChange={() => clear("finishSpecText")} />
+          </Field>
         </Section>
 
         <Section title="Pricing" note="Clients see only the client price.">

@@ -199,6 +199,11 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           {perms.capture.canEdit && !archived && (
             <div className="mt-3" data-edit-product-top>
               <Link replace href={`/app/library/${card.id}/edit${cameFrom ? `?from=${cameFrom.projectId}${fromTab !== "overview" ? `&at=${fromTab}` : ""}` : ""}`} className="btn-quiet">Edit product</Link>
+              {/* Found in a photo, no shop page yet (founder, 30 Dec 2026): one click looks the photo up with Google Lens in a new tab. */}
+              {!card.sourceUrl && /^https:\/\//.test(card.primaryImageBlobUrl ?? "") && (
+                <a href={`https://lens.google.com/uploadbyurl?url=${encodeURIComponent(card.primaryImageBlobUrl ?? "")}`} target="_blank" rel="noopener noreferrer"
+                  className="btn-quiet ml-2" data-find-online title="Looks this photo up with Google Lens, in a new tab">Find it on the internet</a>
+              )}
             </div>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
@@ -220,6 +225,9 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           )}
 
           <dl className="mt-6 rounded-[24px] bg-surface border border-hairline shadow-card divide-y divide-[var(--border-hairline)] text-sm">
+            <Fact label="Supplier" value={supplier ? supplier.name : null}
+              link={supplier?.websiteUrl ?? undefined} edit={editIn && { ...editIn, field: "supplierId", raw: card.supplierId ?? "", options: data.suppliers }} />
+            <Fact label="Brand" value={card.brand} edit={editIn && { ...editIn, field: "brand", raw: card.brand ?? "" }} />
             <Fact label="Retail price" value={money(card.publicPrice)} edit={editIn && { ...editIn, field: "publicPrice", raw: card.publicPrice ?? "" }} />
             <Fact label="Supplier price" value={money(card.tradePrice)} under={priceTrail} edit={editIn && { ...editIn, field: "tradePrice", raw: card.tradePrice ?? "" }} />
             <Fact label="Client price" value={money(card.clientPrice)} strong note={card.isCustomPrice ? "Typed by hand" : FORMULA_LABEL[card.pricingFormulaType] + (card.pricingFormulaValue ? ` (${Number(card.pricingFormulaValue)}${card.pricingFormulaType === "trade_plus_fixed" ? "" : "%"})` : "")}
@@ -228,8 +236,6 @@ export default async function CardPage({ params, searchParams }: { params: Promi
             <Fact label="Dimensions" value={card.dimensionsText} edit={editIn && { ...editIn, field: "dimensionsText", raw: card.dimensionsText ?? "" }} />
             <Fact label="Materials" value={card.materialsText} edit={editIn && { ...editIn, field: "materialsText", raw: card.materialsText ?? "" }} />
             <Fact label="Finish or colour" value={card.finishSpecText} edit={editIn && { ...editIn, field: "finishSpecText", raw: card.finishSpecText ?? "" }} />
-            <Fact label="Supplier" value={supplier ? supplier.name : null}
-              link={supplier?.websiteUrl ?? undefined} edit={editIn && { ...editIn, field: "supplierId", raw: card.supplierId ?? "", options: data.suppliers }} />
             <Fact label="Product page" value={source} link={card.sourceUrl ?? undefined} edit={editIn && { ...editIn, field: "sourceUrl", raw: card.sourceUrl ?? "" }} />
           </dl>
 
@@ -375,7 +381,7 @@ export default async function CardPage({ params, searchParams }: { params: Promi
           {perms.capture.canCreate && !archived && (
             <div className={`p-5 border-t border-hairline ${pickFor ? "bg-subtle rounded-b-[24px]" : ""}`}>
               <h3 className="text-sm font-medium mb-3">{pickFor ? `Add to ${pickFor.code} ${pickFor.name}` : "Add to a project"}</h3>
-              <AddToProject cardId={card.id} projects={data.projects} defaultProjectId={pickFor?.id ?? null} canPickAreas={perms.zones.canEdit} />
+              <AddToProject cardId={card.id} projects={data.projects} defaultProjectId={pickFor?.id ?? null} canPickAreas={perms.zones.canEdit} added={sp.ok === "linked"} />
             </div>
           )}
         </section>
