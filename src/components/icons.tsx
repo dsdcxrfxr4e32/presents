@@ -14,6 +14,10 @@ export const IconPencil = (p: P) => <Svg {...p}><path d="M10.6 2.9l2.5 2.5M2.75 
 export const IconOut = (p: P) => <Svg {...p}><path d="M5 11L11 5M6 5h5v5" /></Svg>;
 export const IconBack = (p: P) => <Svg {...p}><path d="M13 8H3M7 4L3 8l4 4" /></Svg>;
 export const IconClose = (p: P) => <Svg {...p}><path d="M4 4l8 8M12 4l-8 8" /></Svg>;
+/** Zen mode: four corners that open out, or close in to leave it. */
+export const IconZen = ({ on, ...p }: P & { on?: boolean }) => (
+  <Svg {...p}><path d={on ? "M6 2.5V6H2.5M10 2.5V6h3.5M6 13.5V10H2.5M10 13.5V10h3.5" : "M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"} /></Svg>
+);
 export const IconCheck = (p: P) => <Svg {...p}><path d="M3.5 8.5l3 3 6-7" /></Svg>;
 export const IconNext = (p: P) => <Svg {...p}><path d="M6 3.5L10.5 8 6 12.5" /></Svg>;
 export const IconUp = (p: P) => <Svg {...p}><path d="M8 13V3M4 7l4-4 4 4" /></Svg>;
