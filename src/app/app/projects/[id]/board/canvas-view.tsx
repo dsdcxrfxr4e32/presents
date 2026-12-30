@@ -573,13 +573,14 @@ const FrameView = memo(function FrameView({
           onChooseAll={onChooseMany && list.length > 0 ? () => { setAct(null); onChooseMany(list.map((p) => p.linkId)); } : null}
           onDelete={onDelete ? () => { setAct(null); onDelete(frame.id); } : null} />
       )}
+      {/* A product let go is at its new spot at once: it never slides there from the old one. Only while a corner is pulled do the others glide aside. */}
       {list.map((p) => {
         const item = items.get(p.linkId);
         const at = pos.get(p.id);
         if (!item || !at) return null;
         return (
           <div key={p.id} data-tile data-placement={p.id} data-link={p.linkId} data-chosen={selected.has(p.linkId) || undefined}
-            className={`group absolute ${TILE_EASE} ${sizing === p.linkId ? "z-10" : ""} ${canEdit ? "cursor-grab" : ""} ${draggingPlacement === p.id ? "opacity-30" : ""}`}
+            className={`group absolute ${sizing ? TILE_EASE : ""} ${sizing === p.linkId ? "z-10" : ""} ${canEdit ? "cursor-grab" : ""} ${draggingPlacement === p.id ? "opacity-30" : ""}`}
             style={{ left: at.x, top: at.y, width: at.w }}
             onPointerEnter={() => setHoverLink(p.linkId)} onPointerLeave={() => setHoverLink(null)}
             onDoubleClick={() => onOpen(item.cardId)}>
